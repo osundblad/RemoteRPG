@@ -203,6 +203,7 @@ class CampaignTableSizeTests {
                 + " some in another project";
         refused(() -> rolls.roll(gm, owner, large, words), HttpStatus.BAD_REQUEST, said);
         refused(() -> rolls.rollForm(gm, owner, large, "note.txt", once), HttpStatus.BAD_REQUEST, said);
+        refused(() -> rolls.tableVariables(gm, owner, large, "words"), HttpStatus.BAD_REQUEST, said);
         refused(() -> campaignTables.rollForm(gm, sessionId, large, "note.txt", once), HttpStatus.BAD_REQUEST, said);
         assertThat(generator.table(gm, owner, large, "words").table().entries()).hasSize(1_200);
 

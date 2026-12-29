@@ -86,8 +86,10 @@ public class GeneratorRolls {
         this.forms = forms;
         this.json = json;
         this.evaluator = new BasicEvaluator();
-        this.parsed = new ParsedTables(projectId -> state.aside(() -> tables.findStoredByProjectId(projectId)),
-                sizes::of,
+        this.parsed = new ParsedTables(projectId -> {
+            sizes.of(projectId); // known from now on, so that rolling on what is kept asks for nothing
+            return state.aside(() -> tables.findStoredByProjectId(projectId));
+        }, this::requireRollable,
                 table -> parse(json, table.name(), table.content()), changes,
                 () -> order.hasTurn() ? ParsedTables.LONGEST_WAIT_WITH_TURN : ParsedTables.LONGEST_WAIT);
     }
@@ -132,8 +134,11 @@ public class GeneratorRolls {
     }
 
     private void requireRollable(UUID projectId) {
+        requireRollable(sizes.of(projectId));
+    }
+
+    private void requireRollable(long size) {
         long most = limits.of(Limit.CAMPAIGN_TABLE_BYTES);
-        long size = sizes.of(projectId);
         if (size > most) {
             throw Errors.overLimit("This project's tables are " + GeneratorService.megabytes(size)
                     + " MB and can be at most " + GeneratorService.megabytes(most)
@@ -263,6 +268,7 @@ public class GeneratorRolls {
                 throw Errors.notFound("No table called " + name);
             }
         });
+        requireRollable(projectId); // it may roll all the others, which are read then
         return variablesOf(projectId, name).stream()
                 .map(v -> new GeneratorVariableDto(v.name(), v.required(), v.text()))
                 .toList();

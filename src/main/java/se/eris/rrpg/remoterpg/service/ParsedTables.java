@@ -26,16 +26,16 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
+import java.util.function.LongConsumer;
 import java.util.function.Supplier;
-import java.util.function.ToLongFunction;
 
 /** The tables of the projects rolled on lately, read and kept until a project changes (see {@link #models}). */
 final class ParsedTables {
 
     /** The project's tables as stored; asked without keeping a connection while they are read. */
     private final Function<UUID, List<GeneratorTableRepository.Stored>> stored;
-    /** How large a project's tables count as ({@link TableSizes}). */
-    private final ToLongFunction<UUID> size;
+    /** Refuses to read tables that count as so large together. */
+    private final LongConsumer refuseTooLarge;
     /** Reads a stored table. */
     private final Function<GeneratorTableRepository.Stored, TableJson> read;
     private final TableProjectChanges changes;
@@ -43,12 +43,12 @@ final class ParsedTables {
     /** How long who asks may wait now for a project to be read. */
     private final Supplier<Duration> wait;
 
-    ParsedTables(Function<UUID, List<GeneratorTableRepository.Stored>> stored, ToLongFunction<UUID> size,
+    ParsedTables(Function<UUID, List<GeneratorTableRepository.Stored>> stored, LongConsumer refuseTooLarge,
                  Function<GeneratorTableRepository.Stored, TableJson> read, TableProjectChanges changes,
                  Supplier<Duration> wait) {
         this.wait = wait;
         this.stored = stored;
-        this.size = size;
+        this.refuseTooLarge = refuseTooLarge;
         this.read = read;
         this.changes = changes;
     }
@@ -152,17 +152,13 @@ final class ParsedTables {
         return joined(others, until);
     }
 
-    /**
-     * Reads the project's tables for {@code mine}, which others wait for, and keeps them unless they are too large or
-     * outdated.
-     */
+    /** Reads the project's tables for {@code mine}, which others wait for, and keeps them unless they are too large. */
     private List<Table> read(GeneratorProject project, long count, ReadingKey key,
                              CompletableFuture<List<Table>> mine) {
         try {
             Read read = parse(project.getId());
             synchronized (parsed) {
-                // One that changed meanwhile may be larger than was asked, and is read again anyway
-                if (read.size() <= MAX_PARSED && changes.of(project.getId()) == count) {
+                if (read.size() <= MAX_PARSED) {
                     keep(project.getId(), new Parsed(count, project.getUpdatedAt(), read.models(), read.size()));
                 } else {
                     letGo(parsed.remove(project.getId()));
@@ -300,8 +296,10 @@ final class ParsedTables {
     /** Reads the project's tables. */
     private @NonNull Read parse(UUID projectId) {
         List<Table> models = new ArrayList<>();
-        long sizeNow = size.applyAsLong(projectId); // first, so that it is known without asking from now on
-        for (GeneratorTableRepository.Stored table : stored.apply(projectId)) {
+        List<GeneratorTableRepository.Stored> texts = stored.apply(projectId);
+        long size = texts.stream().mapToLong(GeneratorTableRepository.Stored::size).sum();
+        refuseTooLarge.accept(size); // though it was looked at before: it may have grown while this waited
+        for (GeneratorTableRepository.Stored table : texts) {
             if (table.problem() != null) {
                 continue; // still to be fixed; rolling it says so
             }
@@ -316,6 +314,6 @@ final class ParsedTables {
                         .formatted(table.name()));
             }
         }
-        return new Read(List.copyOf(models), sizeNow);
+        return new Read(List.copyOf(models), size);
     }
 }

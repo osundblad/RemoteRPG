@@ -718,7 +718,7 @@ forms are no longer offered. The
 links go with neither the campaign settings file nor the campaign archive: link the projects again after importing one.
 
 The projects' tables can be at most 20 MB together (forms do not count, and short rows count for more than their text,
-up to four times, as they take more of the server's memory), unless the server's admins have set another
+usually up to four times, as they take more of the server's memory), unless the server's admins have set another
 limit; a project that would take them past it is not linked. If linked projects grow past it later, they stay linked and
 everything else can still be changed and saved, but their tables are not rolled on until you remove a project or its
 tables shrink, and the section says so: the derived values that roll a table show `–`, damage that needs one of them is
@@ -2798,8 +2798,8 @@ Människor` under it, then dvärg and rese, whose text has the word), and the li
 - A project can have 1,000 tables, 1,000 forms (hit location tables count too), and 20 MB of them together, unless the
   server's admins have set other limits. An upload that would go past one adds nothing and says why.
 - A project whose tables are larger than 20 MB cannot be rolled on, though it can still be changed: "This project's
-  tables are 23.4 MB and can be at most 20 MB to be rolled on". Short rows count for more than their text here, up to
-  four times. It is the same limit as for the tables of all the projects of a campaign.
+  tables are 23.4 MB and can be at most 20 MB to be rolled on". Short rows count for more than their text here,
+  usually up to four times. It is the same limit as for the tables of all the projects of a campaign.
 - A table can have 2,000 rows, counting its sub-tables', unless the server's admins have set another limit. The editor
   shows 200 at a time: **Previous**, **Next** and the list between them go to the others.
 - The **editor** shows the table's rows (weight, its share of the table, result) and its sub-tables below. Drag a

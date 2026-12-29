@@ -12,13 +12,13 @@ import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.function.LongConsumer;
 import java.util.stream.IntStream;
 import java.lang.ref.WeakReference;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -42,7 +42,10 @@ class ParsedTablesTests {
 
     private final TableProjectChanges changes = new TableProjectChanges();
     private volatile Duration wait = Duration.ofSeconds(30);
-    private final ParsedTables parsed = new ParsedTables(_ -> List.of(), _ -> 0,
+    /** Tables of any size are read. */
+    private static final LongConsumer ANY = _ -> {
+    };
+    private final ParsedTables parsed = new ParsedTables(_ -> List.of(), ANY,
             _ -> NO_TABLE, changes, () -> wait);
     private final UUID project = UUID.randomUUID();
     private final AtomicInteger reads = new AtomicInteger();
@@ -135,7 +138,7 @@ class ParsedTablesTests {
             Thread.currentThread().interrupt();
         }
         return List.of();
-    }, _ -> 0, _ -> NO_TABLE, changes, () -> wait);
+    }, ANY, _ -> NO_TABLE, changes, () -> wait);
 
     private CompletableFuture<List<Table>> asked(GeneratorProject project) {
         return CompletableFuture.supplyAsync(() -> slow.models(project, project.getOwner()),
@@ -168,8 +171,9 @@ class ParsedTablesTests {
                 "{\"name\": \"long\", \"entries\": [{\"result\": \"x\"}]}", TableJson.class);
         ParsedTables large = new ParsedTables(_ -> {
             read.incrementAndGet();
-            return List.of(new GeneratorTableRepository.Stored("long", "x", null));
-        }, _ -> ParsedTables.MAX_PARSED + 1, _ -> table, changes, () -> wait);
+            return List.of(new GeneratorTableRepository.Stored("long", "x", null,
+                    ParsedTables.MAX_PARSED + 1));
+        }, ANY, _ -> table, changes, () -> wait);
         GeneratorProject asked = project("anna");
 
         List<Table> first = large.models(asked, "anna");
@@ -190,7 +194,7 @@ class ParsedTablesTests {
         TableJson table = JsonMapper.builder().build().readValue(
                 "{\"name\": \"long\", \"entries\": [{\"result\": \"x\"}]}", TableJson.class);
         ParsedTables some = new ParsedTables(_ -> List.of(new GeneratorTableRepository.Stored("long",
-                "x", null)), _ -> ParsedTables.MAX_PARSED, _ -> table, changes, () -> wait);
+                "x", null, ParsedTables.MAX_PARSED)), ANY, _ -> table, changes, () -> wait);
         int most = (int) (ParsedTables.MAX_PARSED_IN_ALL / ParsedTables.MAX_PARSED);
         List<GeneratorProject> asked = IntStream.rangeClosed(0, most).mapToObj(_ -> project("anna")).toList();
 
@@ -213,7 +217,7 @@ class ParsedTablesTests {
                 "{\"name\": \"long\", \"entries\": [{\"result\": \"x\"}]}", TableJson.class);
         AtomicInteger length = new AtomicInteger((int) ParsedTables.MAX_PARSED);
         ParsedTables some = new ParsedTables(_ -> List.of(new GeneratorTableRepository.Stored("long",
-                "x", null)), _ -> length.get(), _ -> table, changes, () -> wait);
+                "x", null, length.get())), ANY, _ -> table, changes, () -> wait);
         GeneratorProject still = project("anna");
         GeneratorProject changing = project("bo");
         some.models(still, "anna");
@@ -228,18 +232,19 @@ class ParsedTablesTests {
         assertThat(some.kept(still.getId())).isNotNull();
     }
 
-    /** How large it counts as was asked before the change, so it may be far larger than that. */
+    /** Its size was looked at before it was asked for, but it may have grown while who asks waited for a place. */
     @Test
-    void aProjectThatChangedWhileItWasReadIsNotKept() {
-        ParsedTables some = new ParsedTables(id -> {
-            changes.changed(id);
-            return List.of();
-        }, _ -> 1, _ -> NO_TABLE, changes, () -> wait);
+    void aProjectThatIsTooLargeOnceItIsReadIsRefused_beforeAnythingIsMadeOfIt() {
+        ParsedTables some = new ParsedTables(_ -> List.of(new GeneratorTableRepository.Stored("a", "x", null, 6),
+                new GeneratorTableRepository.Stored("b", "x", null, 5)), size -> {
+            if (size > 10) {
+                throw new IllegalStateException("too large: " + size);
+            }
+        }, _ -> {
+            throw new AssertionError("read");
+        }, changes, () -> wait);
 
-        some.models(project("anna"), "anna");
-
-        assertThat(ReflectionTestUtils.getField(some, "parsedSize")).isEqualTo(0L);
-        assertThat((Map<?, ?>) ReflectionTestUtils.getField(some, "parsed")).isEmpty();
+        assertThatThrownBy(() -> some.models(project("anna"), "anna")).hasMessage("too large: 11");
     }
 
     /** One that changed since is read again: what the others wait for is from before the change. */
@@ -322,7 +327,7 @@ class ParsedTablesTests {
         ParsedTables broken = new ParsedTables(_ -> {
             begun.incrementAndGet();
             throw new IllegalStateException("away");
-        }, _ -> 0, _ -> NO_TABLE, changes, () -> wait);
+        }, ANY, _ -> NO_TABLE, changes, () -> wait);
         GeneratorProject asked = project("anna");
 
         for (int i = 1; i <= 2; i++) {

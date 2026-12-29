@@ -4,14 +4,11 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CompletionException;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.ToLongFunction;
 
 /**
  * How large the tables of each project count as ({@link
- * se.eris.rrpg.remoterpg.repository.GeneratorTableRepository#sizeOnceRead}), kept until the project changes ({@link
+ * se.eris.rrpg.remoterpg.domain.GeneratorTable#getSizeOnceRead}), kept until the project changes ({@link
  * TableProjectChanges}): asked before the tables are rolled on, which play does without asking the database.
  */
 final class TableSizes {
@@ -52,41 +49,11 @@ final class TableSizes {
             size = sizes.get(projectId);
         }
         if (size == null || size.changes() != count) {
-            return asked(projectId, count);
+            size = new Size(count, stored.applyAsLong(projectId));
+            synchronized (sizes) {
+                sizes.put(projectId, size);
+            }
         }
         return size.size();
     }
-
-    /** Asks for the size, once for all who want it meanwhile: the database reads all of the tables' text for it. */
-    private long asked(UUID projectId, long count) {
-        Asking key = new Asking(projectId, count);
-        CompletableFuture<Long> mine = new CompletableFuture<>();
-        CompletableFuture<Long> others = underWay.putIfAbsent(key, mine);
-        if (others != null) {
-            try {
-                return others.join();
-            } catch (CompletionException e) {
-                throw e.getCause() instanceof RuntimeException cause ? cause : e;
-            }
-        }
-        try {
-            long size = stored.applyAsLong(projectId);
-            synchronized (sizes) {
-                sizes.put(projectId, new Size(count, size));
-            }
-            mine.complete(size);
-            return size;
-        } catch (RuntimeException | Error e) {
-            mine.completeExceptionally(e);
-            throw e;
-        } finally {
-            underWay.remove(key);
-        }
-    }
-
-    /** A project's size being asked for, as it was when it had been changed {@code changes} times. */
-    private record Asking(UUID projectId, long changes) {
-    }
-
-    private final Map<Asking, CompletableFuture<Long>> underWay = new ConcurrentHashMap<>();
 }

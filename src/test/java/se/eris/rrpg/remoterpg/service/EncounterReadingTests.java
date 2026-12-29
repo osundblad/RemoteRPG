@@ -50,10 +50,11 @@ class EncounterReadingTests {
         String entry = "{\"result\":\"" + "x".repeat(20_000) + "\"}";
         String large = "{\"name\":\"large\",\"entries\":["
                 + String.join(",", Collections.nCopies(101, entry)) + "]}";
-        when(stored.sizeOnceRead(project.getId())).thenReturn(ParsedTables.MAX_PARSED + 1);
         when(stored.findStoredByProjectId(project.getId())).thenReturn(List.of(
-                new GeneratorTableRepository.Stored("calm", "{\"name\":\"calm\",\"entries\":[{\"result\":\" \"}]}", null),
-                new GeneratorTableRepository.Stored("large", large, null)));
+                new GeneratorTableRepository.Stored("calm",
+                        "{\"name\":\"calm\",\"entries\":[{\"result\":\" \"}]}", null, 60),
+                new GeneratorTableRepository.Stored("large", large, null,
+                        ParsedTables.MAX_PARSED + 1)));
         GameSession campaign = mock(GameSession.class);
         when(campaign.getRules()).thenReturn(CampaignRules.DEFAULT.withTablesProjectIds(List.of(project.getId())));
         when(sessions.require(gm.sessionId())).thenReturn(campaign);

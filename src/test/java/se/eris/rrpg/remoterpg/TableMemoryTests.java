@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import se.eris.rrpg.remoterpg.domain.GeneratorTable;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
 import se.eris.rrpg.remoterpg.generator.TableJson;
 import se.eris.rrpg.remoterpg.generator.engine.table.Table;
@@ -33,7 +34,7 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** What tables count as ({@link GeneratorTableRepository#sizeOnceRead}), beside the memory they take once read. */
+/** What tables count as ({@link GeneratorTable#getSizeOnceRead}), beside the memory they take once read. */
 @ApplicationTest
 class TableMemoryTests {
 
@@ -86,6 +87,8 @@ class TableMemoryTests {
                         + many(1_000, i -> "\"" + Integer.toString(i, 36) + "\"") + "]}")),
                 Arguments.of("many shared limits", rows(20, _ -> "{\"limits\":{"
                         + many(1_000, i -> "\"" + Integer.toString(i, 36) + "\":1") + "}}")),
+                Arguments.of("shared limits with a name of other letters", rows(20, _ -> "{\"limits\":{"
+                        + many(1_000, i -> "\"\u0141" + Integer.toString(i, 36) + "\":1") + "}}")),
                 Arguments.of("many sub-tables", rows(1, _ -> "{}") + ",\"subTables\":["
                         + many(1_000, i -> "{\"name\":\"" + i + "\",\"entries\":[{}]}") + "]"),
                 Arguments.of("references", rows(20, _ -> "{\"result\":\"" + "$1a".repeat(2_000) + "\"}")),
