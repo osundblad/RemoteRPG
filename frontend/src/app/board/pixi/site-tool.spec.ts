@@ -22,7 +22,7 @@ function setup(brush: Partial<Brush> = {}, viewer: Partial<Viewer> = {}) {
   const layer = new LandLayer();
   layer.sync(state);
   const signs = new TravelLayer(board);
-  signs.sync({ travel, partyImageUrl: null }, grid);
+  signs.sync({ travel, selectedPartyId: null, tokenImageUrl: (id) => id }, grid);
   const tool = new SiteTool(board, layer, signs);
   tool.setBrush({ ...FIRST_BRUSH, what: 'site', ...brush });
   const town = signs.layer.children[0].children[0];

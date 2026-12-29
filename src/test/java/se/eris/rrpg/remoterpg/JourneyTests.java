@@ -158,7 +158,7 @@ class JourneyTests {
 
             JourneyDto first = start(9, 10, 11);
             assertThat(first).isEqualTo(new JourneyDto(first.id(), 1, 3, 120, false, null));
-            assertThat(land(player).party().hex()).isEqualTo(9);
+            assertThat(land(player).parties().getFirst().hex()).isEqualTo(9);
             assertThat(land(player).terrain()[10]).as("not there yet").isZero();
             assertThat(now()).isEqualTo(MORNING);
 
@@ -167,7 +167,7 @@ class JourneyTests {
 
             assertThat(last).isEqualTo(new JourneyDto(first.id(), 3, 3, 360, true, MORNING + 6 * HOUR));
             assertThat(now()).isEqualTo(MORNING + 6 * HOUR);
-            assertThat(land(gm).party().hex()).isEqualTo(11);
+            assertThat(land(gm).parties().getFirst().hex()).isEqualTo(11);
             assertThat(log(player)).extracting(RollDto::note)
                     .containsExactly("Time: Day 1 · 08:00 → Day 1 · 14:00 (The party traveled 3 hexes)");
             refused(() -> controller.on(sessionId, travelId, first.id(), gm), HttpStatus.NOT_FOUND, "is over");
@@ -227,7 +227,7 @@ class JourneyTests {
 
             assertThat(over.over()).isTrue();
             assertThat(over.hexes()).isEqualTo(1);
-            assertThat(land(gm).party().hex()).isEqualTo(30);
+            assertThat(land(gm).parties().getFirst().hex()).isEqualTo(30);
             refused(() -> controller.undo(sessionId, travelId, journey.id(), gm), HttpStatus.CONFLICT, "moved on");
         }
 
@@ -322,13 +322,13 @@ class JourneyTests {
             place(LAKE - 1);
 
             JourneyDto over = controller.start(sessionId, travelId,
-                    new TravelCommand(List.of(LAKE, LAKE + 1), TravelWay.BOAT), gm);
+                    new TravelCommand(List.of(LAKE, LAKE + 1), TravelWay.BOAT, null), gm);
             assertThat(controller.on(sessionId, travelId, over.id(), gm).minutes()).isEqualTo(120);
-            assertThat(land(gm).party().hex()).isEqualTo(LAKE + 1);
+            assertThat(land(gm).parties().getFirst().hex()).isEqualTo(LAKE + 1);
 
             place(LAKE - 1);
             refused(() -> controller.start(sessionId, travelId,
-                    new TravelCommand(List.of(LAKE, LAKE + 1, LAKE + 2), TravelWay.BOAT), gm), HttpStatus.BAD_REQUEST,
+                    new TravelCommand(List.of(LAKE, LAKE + 1, LAKE + 2), TravelWay.BOAT, null), gm), HttpStatus.BAD_REQUEST,
                     "by boat");
         }
 
@@ -340,11 +340,11 @@ class JourneyTests {
             refused(() -> start(30), HttpStatus.BAD_REQUEST, "from hex to hex");
             refused(() -> start(), HttpStatus.BAD_REQUEST, "Which hexes");
             refused(() -> start(LAKE - 2, LAKE - 1), HttpStatus.BAD_REQUEST, "from hex to hex");
-            refused(() -> controller.start(sessionId, travelId, new TravelCommand(List.of(1), null), gm),
+            refused(() -> controller.start(sessionId, travelId, new TravelCommand(List.of(1), null, null), gm),
                     HttpStatus.BAD_REQUEST, "how is missing");
-            refused(() -> controller.start(sessionId, boardId, new TravelCommand(List.of(1), TravelWay.FOOT), gm),
+            refused(() -> controller.start(sessionId, boardId, new TravelCommand(List.of(1), TravelWay.FOOT, null), gm),
                     HttpStatus.BAD_REQUEST, "only be done on a travel map");
-            refused(() -> controller.start(sessionId, travelId, new TravelCommand(List.of(LAKE - 2), TravelWay.FOOT),
+            refused(() -> controller.start(sessionId, travelId, new TravelCommand(List.of(LAKE - 2), TravelWay.FOOT, null),
                     player), HttpStatus.FORBIDDEN, "Only the game master");
             JourneyDto journey = start(LAKE - 2, LAKE - 3);
             refused(() -> controller.on(sessionId, travelId, journey.id(), player), HttpStatus.FORBIDDEN,
@@ -358,7 +358,7 @@ class JourneyTests {
 
         @Test
         void fromNowhere_thereIsNoRoute() {
-            travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(null, List.of()));
+            travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(null, List.of(), null));
             refused(() -> start(9), HttpStatus.BAD_REQUEST, "not on the map yet");
         }
     }
@@ -378,7 +378,7 @@ class JourneyTests {
 
             controller.undo(sessionId, travelId, journey.id(), gm);
 
-            assertThat(land(gm).party().hex()).isEqualTo(8);
+            assertThat(land(gm).parties().getFirst().hex()).isEqualTo(8);
             assertThat(land(player).terrain()[9]).isZero();
             assertThat(land(player).terrain()[10]).isNotZero();
             assertThat(land(player).terrain()[11]).isZero();
@@ -402,14 +402,15 @@ class JourneyTests {
         void everybodySeesIt_untilThePartyMoves() {
             BoardEvent event = suggest(9, 10);
 
-            TravelSuggestionDto route = new TravelSuggestionDto(player.participantId(), List.of(9, 10), TravelWay.FOOT);
+            TravelSuggestionDto route = new TravelSuggestionDto(player.participantId(), List.of(9, 10), TravelWay.FOOT,
+                    travelId);
             assertThat(event.travelChange().suggestions()).containsExactly(route);
             assertThat(heard(event).suggestions()).containsExactly(route);
             assertThat(land(gm).suggestions()).containsExactly(route);
             assertThat(land(player).suggestions()).containsExactly(route);
 
             assertThat(heard(suggest(16)).suggestions()).as("one each").hasSize(1);
-            assertThat(heard(travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(9, null)))
+            assertThat(heard(travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(9, null, null)))
                     .suggestionsGone()).containsExactly(player.participantId());
             assertThat(land(player).suggestions()).isEmpty();
         }
@@ -434,7 +435,7 @@ class JourneyTests {
             ParticipantPrincipal bo = campaign.join(members, "Bo");
             suggest(9);
             BoardEvent event = travelMaps.suggest(bo, sessionId, travelId,
-                    new TravelCommand(List.of(16), TravelWay.FOOT));
+                    new TravelCommand(List.of(16), TravelWay.FOOT, null));
             assertThat(event.travelChange().suggestions()).extracting(TravelSuggestionDto::participantId)
                     .containsExactly(bo.participantId());
             assertThat(land(gm).suggestions()).hasSize(2);
@@ -488,7 +489,7 @@ class JourneyTests {
         @Test
         void whatIsNoRouteIsRefused_andSoIsTheGm() {
             refused(() -> suggest(30), HttpStatus.BAD_REQUEST, "from hex to hex");
-            refused(() -> travelMaps.suggest(gm, sessionId, travelId, new TravelCommand(List.of(9), TravelWay.FOOT)),
+            refused(() -> travelMaps.suggest(gm, sessionId, travelId, new TravelCommand(List.of(9), TravelWay.FOOT, null)),
                     HttpStatus.BAD_REQUEST, "Only players");
             reveal(false);
             refused(() -> suggest(9), HttpStatus.NOT_FOUND, "Map not found");
@@ -581,7 +582,7 @@ class JourneyTests {
 
             RollDto roll = dice.roll(gm, sessionId, new RollCommand("d20", false, travelId, true, null, null, null));
             assertThat(roll.pcs()).extracting(RollDto.PcRoll::name).containsExactly("Tove");
-            assertThat(rests.rest(gm, sessionId, new RestRequest("Rest", travelId)).rest().names())
+            assertThat(rests.rest(gm, sessionId, new RestRequest("Rest", travelId, null)).rest().names())
                     .containsExactly("Tove");
         }
 
@@ -597,7 +598,7 @@ class JourneyTests {
                 assertThat(pc.tokenId()).isNotNull().isNotEqualTo(tokenId);
                 assertThat(pc.results()).hasSize(1);
             });
-            assertThat(resourceController.rest(sessionId, new RestRequest("Rest", travelId), gm).names())
+            assertThat(resourceController.rest(sessionId, new RestRequest("Rest", travelId, null), gm).names())
                     .containsExactly("Prince");
 
             assertThat(dice.visibleTo(player, sessionId, false)).hasSize(2)
@@ -614,7 +615,7 @@ class JourneyTests {
 
             assertThat(dice.roll(gm, sessionId, new RollCommand("d20", false, boardId, true, null, null, null)).pcs())
                     .extracting(RollDto.PcRoll::name).containsExactly("A PC", "Alice's PC");
-            assertThat(resourceController.rest(sessionId, new RestRequest("Rest", boardId), gm).names())
+            assertThat(resourceController.rest(sessionId, new RestRequest("Rest", boardId, null), gm).names())
                     .containsExactly("Nobody's", "Prince");
 
             assertThat(dice.visibleTo(player, sessionId, false)).hasSize(2).allSatisfy(line -> assertThat(line
@@ -675,7 +676,7 @@ class JourneyTests {
                 token(TokenType.PC, "Pc %03d".formatted(i), player.participantId());
             }
 
-            assertThat(resourceController.rest(sessionId, new RestRequest("Rest", travelId), gm).names()).hasSize(103);
+            assertThat(resourceController.rest(sessionId, new RestRequest("Rest", travelId, null), gm).names()).hasSize(103);
 
             RollDto line = dice.visibleTo(player, sessionId, false).getLast();
             assertThat(line.note()).startsWith("Rest: Pc 000, Pc 001").endsWith("Pc 098, Pc 099 and 3 more");
@@ -703,8 +704,8 @@ class JourneyTests {
         void isNobody_whileNoPlayerHasAPc() {
             refused(() -> dice.roll(gm, sessionId, new RollCommand("d20", false, travelId, true, null, null, null)),
                     HttpStatus.BAD_REQUEST, "No player has a PC");
-            refused(() -> rests.rest(gm, sessionId, new RestRequest("Rest", travelId)), HttpStatus.BAD_REQUEST,
-                    "No player has a PC");
+            refused(() -> rests.rest(gm, sessionId, new RestRequest("Rest", travelId, null)), HttpStatus.BAD_REQUEST,
+                    "The party has no PC");
         }
 
         private UUID token(TokenType type, String label, UUID owner) {
@@ -728,11 +729,11 @@ class JourneyTests {
     }
 
     private JourneyDto start(Integer... hexes) {
-        return controller.start(sessionId, travelId, new TravelCommand(List.of(hexes), TravelWay.FOOT), gm);
+        return controller.start(sessionId, travelId, new TravelCommand(List.of(hexes), TravelWay.FOOT, null), gm);
     }
 
     private BoardEvent suggest(Integer... hexes) {
-        return travelMaps.suggest(player, sessionId, travelId, new TravelCommand(List.of(hexes), TravelWay.FOOT));
+        return travelMaps.suggest(player, sessionId, travelId, new TravelCommand(List.of(hexes), TravelWay.FOOT, null));
     }
 
     private BoardEvent dismiss(ParticipantPrincipal actor, UUID participantId) {
@@ -740,7 +741,7 @@ class JourneyTests {
     }
 
     private void place(int hex) {
-        travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(hex, null));
+        travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(hex, null, null));
     }
 
     private void reveal(boolean revealed) {

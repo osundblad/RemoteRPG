@@ -1,6 +1,6 @@
 import { hexesOf, HexLand, USUAL_HEIGHT } from '../app/travel/land';
 import { NO_VEGETATION, PLAIN } from '../app/travel/land-kinds';
-import { TravelMap, TravelSite, TravelTimes } from '../app/core/models';
+import { TravelMap, TravelParty, TravelSite, TravelTimes } from '../app/core/models';
 
 /** A hex of plain land with nothing on it. */
 export const PLAIN_LAND: HexLand = {
@@ -53,7 +53,7 @@ export function travelMap(
     painted: btoa(String.fromCharCode(...painted)),
     picture: null,
     explored: btoa('\0'.repeat(Math.ceil((columns * rows) / 8))),
-    party: { hex: null, name: 'The party', imageId: null },
+    parties: [travelParty()],
     sites: [],
     rules: { exploredAround: 1, times: TRAVEL_TIMES, encounters: [] },
   };
@@ -71,6 +71,15 @@ export function travelSite(fields: Partial<TravelSite> = {}): TravelSite {
     gmText: '',
     hidden: false,
     localMapId: null,
+    ...fields,
+  };
+}
+
+/** A party as the server sends it to the GM: the first one of the map m1, on no hex yet, with these fields. */
+export function travelParty(fields: Partial<TravelParty> = {}): TravelParty {
+  return {
+    ...{ id: 'm1', kind: 'PLAYERS', hex: null, name: 'The party', imageId: null },
+    ...{ hidden: false, behind: 0, members: [] },
     ...fields,
   };
 }

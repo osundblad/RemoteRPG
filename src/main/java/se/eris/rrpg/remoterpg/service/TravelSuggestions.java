@@ -16,9 +16,10 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.ConcurrentSkipListMap;
+import java.util.function.Predicate;
 
 /**
- * The routes the players suggest on the travel maps, one each on a map, from where the party is: gone when it moves, or
+ * The routes the players suggest on the travel maps, one each on a map, from where a party is: gone when it moves, or
  * {@link #KEEP} after they were suggested ({@code ws/OldSuggestions}, which tells the boards). Kept in this server's
  * memory only (see "One instance" in CLAUDE.md).
  */
@@ -74,10 +75,9 @@ public class TravelSuggestions {
         return routes != null && routes.byPlayer().remove(participantId) != null;
     }
 
-    /** Takes every route on the map away. Whose they were. */
-    @NonNull List<UUID> clear(UUID mapId) {
-        Routes routes = byMap.remove(mapId);
-        return routes == null ? List.of() : List.copyOf(routes.byPlayer().keySet());
+    /** Takes every route for a party of the map away. Whose they were. */
+    @NonNull List<UUID> clear(UUID mapId, UUID partyId) {
+        return removeIf(mapId, suggested -> suggested.route().partyId().equals(partyId));
     }
 
     /** Forgets the routes of a participant who left the campaign, on all its maps. */
@@ -102,14 +102,18 @@ public class TravelSuggestions {
     /** Lets go of the routes on the map that are too old, and of the map when that leaves none. Whose they were. */
     public @NonNull List<UUID> removeOld(UUID mapId) {
         Instant oldest = oldest();
+        return removeIf(mapId, suggested -> suggested.at().isBefore(oldest));
+    }
+
+    private @NonNull List<UUID> removeIf(UUID mapId, Predicate<Suggested> which) {
         List<UUID> whose = new ArrayList<>();
         byMap.computeIfPresent(mapId, (_, routes) -> {
             routes.byPlayer().values().removeIf(suggested -> {
-                boolean old = suggested.at().isBefore(oldest);
-                if (old) {
+                boolean gone = which.test(suggested);
+                if (gone) {
                     whose.add(suggested.route().participantId());
                 }
-                return old;
+                return gone;
             });
             return routes.byPlayer().isEmpty() ? null : routes;
         });

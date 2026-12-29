@@ -30,6 +30,8 @@ import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
 import se.eris.rrpg.remoterpg.domain.TravelMap;
+import se.eris.rrpg.remoterpg.domain.TravelParty;
+import se.eris.rrpg.remoterpg.domain.TravelPartyKind;
 import se.eris.rrpg.remoterpg.domain.TravelPicture;
 import se.eris.rrpg.remoterpg.domain.TravelSite;
 import se.eris.rrpg.remoterpg.domain.TravelSiteType;
@@ -66,6 +68,8 @@ import se.eris.rrpg.remoterpg.store.Rows.TokenStateRow;
 import se.eris.rrpg.remoterpg.store.Rows.TokenWeaponRow;
 import se.eris.rrpg.remoterpg.store.Rows.TokenWoundRow;
 import se.eris.rrpg.remoterpg.store.Rows.TravelMapRow;
+import se.eris.rrpg.remoterpg.store.Rows.TravelPartyMemberRow;
+import se.eris.rrpg.remoterpg.store.Rows.TravelPartyRow;
 import se.eris.rrpg.remoterpg.store.Rows.TravelSiteRow;
 import se.eris.rrpg.remoterpg.store.Rows.WallRow;
 
@@ -595,25 +599,50 @@ public final class Kinds {
 
     /** What is on a travel map; its layers are copied both ways, as the fog's bitmaps are. */
     public static final Kind<TravelMap> TRAVEL_MAP = new Kind<>("travel map", TravelMap.class,
-            RowTable.of("travel_map", TravelMapRow.class, "map_id"), List.of(), Policy.DELAYED, null, "map_id",
-            TravelMap::getMapId, TravelMap::getMapId, TravelMap::getMapId,
+            RowTable.of("travel_map", TravelMapRow.class, "map_id"),
+            List.of(RowTable.child("travel_party", TravelPartyRow.class, "map_id"),
+                    RowTable.child("travel_party_member", TravelPartyMemberRow.class, "map_id")),
+            Policy.DELAYED, null, "map_id", TravelMap::getMapId, TravelMap::getMapId, TravelMap::getMapId,
             t -> {
                 TravelPicture picture = t.getPicture();
-                return Stored.of(new TravelMapRow(t.getMapId(), t.getColumns(), t.getRows(), copy(t.getTerrain()),
+                return new Stored(new TravelMapRow(t.getMapId(), t.getColumns(), t.getRows(), copy(t.getTerrain()),
                         copy(t.getVegetation()), copy(t.getAltitude()), copy(t.getLines()), copy(t.getExplored()),
-                        t.getPartyHex(), t.getPartyName(), t.getPartyImageId(),
                         picture == null ? null : picture.imageId(), picture == null ? null : picture.scale(),
                         picture == null ? null : picture.x(), picture == null ? null : picture.y(),
-                        copy(t.getPainted()), copy(t.getSideRoads())));
+                        copy(t.getPainted()), copy(t.getSideRoads())), List.of(partyRows(t), memberRows(t)));
             },
             stored -> {
                 TravelMapRow row = (TravelMapRow) stored.row();
                 return new TravelMap(row.mapId(), row.columns(), row.rows(), copy(row.terrain()),
                         copy(row.vegetation()), copy(row.altitude()), copy(row.lines()), copy(row.explored()),
-                        copy(row.painted()), copy(row.sideRoads()), row.partyHex(), row.partyName(),
-                        row.partyImageId(), row.pictureId() == null ? null : new TravelPicture(row.pictureId(),
-                                row.pictureScale(), row.pictureOffsetX(), row.pictureOffsetY()));
+                        copy(row.painted()), copy(row.sideRoads()), parties(stored), row.pictureId() == null ? null
+                        : new TravelPicture(row.pictureId(), row.pictureScale(), row.pictureOffsetX(),
+                                row.pictureOffsetY()));
             });
+
+    private static @NonNull List<TravelPartyRow> partyRows(TravelMap map) {
+        List<TravelPartyRow> rows = new ArrayList<>();
+        for (TravelParty p : map.getParties()) {
+            rows.add(new TravelPartyRow(map.getMapId(), p.id(), rows.size(), p.kind().name(), p.hex(), p.name(),
+                    p.imageId(), p.hidden(), p.behind()));
+        }
+        return rows;
+    }
+
+    private static @NonNull List<TravelPartyMemberRow> memberRows(TravelMap map) {
+        List<TravelPartyMemberRow> rows = new ArrayList<>();
+        map.getParties().forEach(party -> party.members().forEach(character ->
+                rows.add(new TravelPartyMemberRow(map.getMapId(), party.id(), character, rows.size()))));
+        return rows;
+    }
+
+    private static @NonNull List<TravelParty> parties(Stored stored) {
+        List<TravelPartyMemberRow> members = stored.children(1);
+        return new ArrayList<>(map(stored.<TravelPartyRow>children(0), p -> new TravelParty(p.id(),
+                TravelPartyKind.valueOf(p.kind()), p.hex(), p.name(), p.imageId(), p.hidden(), p.behind(),
+                members.stream().filter(m -> m.partyId().equals(p.id())).map(TravelPartyMemberRow::characterId)
+                        .toList())));
+    }
 
     public static final Kind<TravelSite> TRAVEL_SITE = new Kind<>("site", TravelSite.class,
             RowTable.of("travel_site", TravelSiteRow.class, "id"), List.of(), Policy.DELAYED, "session_id", "map_id",

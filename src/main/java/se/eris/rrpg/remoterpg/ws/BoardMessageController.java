@@ -57,6 +57,7 @@ import se.eris.rrpg.remoterpg.dto.HandCommand;
 import se.eris.rrpg.remoterpg.dto.HatchingColorCommand;
 import se.eris.rrpg.remoterpg.dto.HatchingCommand;
 import se.eris.rrpg.remoterpg.dto.HeartbeatCommand;
+import se.eris.rrpg.remoterpg.dto.HidePartyCommand;
 import se.eris.rrpg.remoterpg.dto.ImageOffsetCommand;
 import se.eris.rrpg.remoterpg.dto.ImageScaleCommand;
 import se.eris.rrpg.remoterpg.dto.KeepCardCommand;
@@ -77,6 +78,8 @@ import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.MoveWallsCommand;
 import se.eris.rrpg.remoterpg.dto.OpenHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.PartyLookCommand;
+import se.eris.rrpg.remoterpg.dto.PartyMemberCommand;
+import se.eris.rrpg.remoterpg.dto.PartyTimeCommand;
 import se.eris.rrpg.remoterpg.dto.PingCommand;
 import se.eris.rrpg.remoterpg.dto.PlacePartyCommand;
 import se.eris.rrpg.remoterpg.dto.PlaceStrokesCommand;
@@ -87,6 +90,7 @@ import se.eris.rrpg.remoterpg.dto.RemoveFloorCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveObjectCommand;
+import se.eris.rrpg.remoterpg.dto.RemovePartyCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveSiteCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RenameMapCommand;
@@ -123,6 +127,7 @@ import se.eris.rrpg.remoterpg.dto.TemplateClearCommand;
 import se.eris.rrpg.remoterpg.dto.TemplateCommand;
 import se.eris.rrpg.remoterpg.dto.TravelCommand;
 import se.eris.rrpg.remoterpg.dto.TravelHexes;
+import se.eris.rrpg.remoterpg.dto.TravelPartyDto;
 import se.eris.rrpg.remoterpg.dto.TravelSiteDto;
 import se.eris.rrpg.remoterpg.dto.TurnsCommand;
 import se.eris.rrpg.remoterpg.dto.UndoIdCommand;
@@ -156,6 +161,7 @@ import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
 import se.eris.rrpg.remoterpg.service.TableSignals;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TravelMaps;
+import se.eris.rrpg.remoterpg.service.TravelParties;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.service.WallCommands;
@@ -215,6 +221,7 @@ public class BoardMessageController {
     private final AbandonedDrags abandoned;
     /** The land on the travel maps. */
     private final TravelMaps travelMaps;
+    private final TravelParties travelParties;
 
     public BoardMessageController(TokenCommands tokenCommands, BoardSettings boardSettings, TurnTracker turnTracker,
                                   NoteCommands noteCommands, ObjectCommands objectCommands,
@@ -226,7 +233,9 @@ public class BoardMessageController {
                                   DragSnapshots dragSnapshots, UnfinishedDrags unfinished, GmViewRequests gmView,
                                   CommandThrottles throttles, CombatTracker combats, SheetRolls sheetRolls,
                                   HandoutCommands handoutCommands, TableSignals signals, SafetyCards safetyCards,
-                                  ClockCommands clockCommands, AbandonedDrags abandoned, TravelMaps travelMaps) {
+                                  ClockCommands clockCommands, AbandonedDrags abandoned, TravelMaps travelMaps,
+                                  TravelParties travelParties) {
+        this.travelParties = travelParties;
         this.travelMaps = travelMaps;
         this.abandoned = abandoned;
         this.clockCommands = clockCommands;
@@ -771,7 +780,37 @@ public class BoardMessageController {
     @MessageMapping("/session/{sessionId}/map/{mapId}/travel/party-look")
     public void setPartyLook(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                              @Payload PartyLookCommand cmd, ParticipantPrincipal actor) {
-        publisher.publish(sessionId, travelMaps.setPartyLook(actor, sessionId, mapId, cmd));
+        publisher.publish(sessionId, travelParties.setLook(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/party/add")
+    public void addParty(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                         @Payload TravelPartyDto cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, travelParties.add(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/party/remove")
+    public void removeParty(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                            @Payload RemovePartyCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, travelParties.remove(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/party/member")
+    public void joinParty(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                          @Payload PartyMemberCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, travelParties.join(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/party/hidden")
+    public void hideParty(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                          @Payload HidePartyCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, travelParties.hide(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/party/behind")
+    public void setPartyBehind(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                               @Payload PartyTimeCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, travelParties.setBehind(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/travel/rules")

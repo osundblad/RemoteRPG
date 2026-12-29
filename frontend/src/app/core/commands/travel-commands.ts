@@ -1,6 +1,16 @@
 import { inject, Injectable } from '@angular/core';
 import { LandGrid } from '../../travel/land-grid';
 import { Land } from '../../travel/land';
+import {
+  partyById,
+  withAdded,
+  withJoined,
+  withParties,
+  withRemoved,
+  caughtUp,
+  partyOf,
+  firstParty,
+} from '../../travel/parties';
 import { withTravel } from '../board-state';
 import { BoardStore } from '../board.store';
 import { isHexes } from '../hexes';
@@ -23,14 +33,26 @@ export type TravelStep =
   /** Hexes marked as explored, or as not. */
   | { readonly does: 'explore'; readonly hexes: readonly number[]; readonly explored: boolean }
   /**
-   * The party put in a hex, which explores what is around it; or, with {@code unexplore}, put back where it was before
+   * A party put in a hex, which explores what is around it; or, with {@code unexplore}, put back where it was before
    * (null: nowhere yet), those hexes hidden again.
    */
   | {
       readonly does: 'party';
+      readonly partyId: string;
       readonly hex: number | null;
       readonly unexplore: readonly number[] | null;
     }
+  /**
+   * A party that is new, or back as it was; {@code first}: how far the first was behind then, as it has caught up with
+   * the one that joined it since.
+   */
+  | { readonly does: 'add-party'; readonly party: TravelParty; readonly first?: number }
+  /** A party taken off the map, its PCs in the first again. */
+  | { readonly does: 'remove-party'; readonly partyId: string }
+  /** A PC, by its character, in another party. */
+  | { readonly does: 'join'; readonly characterId: string; readonly partyId: string }
+  /** How many seconds a party is behind the in-game time: none once it has waited for it. */
+  | { readonly does: 'behind'; readonly partyId: string; readonly behind: number }
   /** A site as it is to be; null for none. */
   | { readonly does: 'site'; readonly id: string; readonly site: TravelSite | null }
   /**
@@ -54,7 +76,7 @@ export function moveHides(travel: TravelMap, site: TravelSite, hex: number): boo
   return !site.hidden && land.isExplored(hex) && !land.isExplored(site.hex);
 }
 
-/** GM: travel maps, the land on them, what of it is explored, the party and the sites. */
+/** GM: travel maps, the land on them, what of it is explored, the parties and the sites. */
 @Injectable({ providedIn: 'root' })
 export class TravelCommands {
   private readonly store = inject(BoardStore);
@@ -90,24 +112,69 @@ export class TravelCommands {
         return { does: 'explore', hexes, explored: !step.explored };
       }
       case 'party': {
-        const { hex, unexplore } = step;
-        const before = travel.party.hex;
-        if (hex === before && !unexplore?.length) {
+        const { partyId, hex, unexplore } = step;
+        const now = partyById(travel, partyId);
+        if (!now || (hex === now.hex && !unexplore?.length)) {
           return null;
         }
-        const party = { ...travel.party, hex };
+        const before = now.hex;
+        const parties = [{ ...now, hex }];
         if (unexplore || hex === null) {
-          this.change(mapId, { party, unexplored: [...(unexplore ?? [])] });
-          this.store.sendToMap('travel/party', { hex, unexplore: unexplore ?? [] }, mapId);
-          return { does: 'party', hex: before, unexplore: null };
+          this.change(mapId, { parties, unexplored: [...(unexplore ?? [])] });
+          this.store.sendToMap('travel/party', { hex, unexplore: unexplore ?? [], partyId }, mapId);
+          return { does: 'party', partyId, hex: before, unexplore: null };
         }
         const grid = new LandGrid(map.gridShape, travel.columns, travel.rows);
-        const explored = grid
-          .around(hex, travel.rules?.exploredAround ?? 1)
-          .filter((near) => !land.isExplored(near));
-        this.change(mapId, { party, explored });
-        this.store.sendToMap('travel/party', { hex }, mapId);
-        return { does: 'party', hex: before, unexplore: explored };
+        const explored =
+          now.kind === 'NPC' // the players learn nothing of where they are
+            ? []
+            : grid
+                .around(hex, travel.rules?.exploredAround ?? 1)
+                .filter((near) => !land.isExplored(near));
+        this.change(mapId, { parties, explored });
+        this.store.sendToMap('travel/party', { hex, partyId }, mapId);
+        return { does: 'party', partyId, hex: before, unexplore: explored };
+      }
+      case 'add-party': {
+        const { party, first } = step;
+        if (partyById(travel, party.id)) {
+          return null;
+        }
+        this.setParties(mapId, withAdded(travel.parties, party));
+        this.store.sendToMap('travel/party/add', party, mapId);
+        if (first) {
+          this.setBehind(mapId, firstParty(travel).id, first);
+        }
+        return { does: 'remove-party', partyId: party.id };
+      }
+      case 'remove-party': {
+        const party = partyById(travel, step.partyId);
+        const first = firstParty(travel);
+        if (!party || party === first) {
+          return null;
+        }
+        this.setParties(mapId, withRemoved(travel.parties, party.id));
+        this.store.sendToMap('travel/party/remove', { partyId: party.id }, mapId);
+        return { does: 'add-party', party, ...(first.behind ? { first: first.behind } : {}) };
+      }
+      case 'join': {
+        const { characterId, partyId } = step;
+        const from = partyOf(travel, characterId);
+        if (from.id === partyId || !partyById(travel, partyId)) {
+          return null;
+        }
+        this.setParties(mapId, withJoined(travel.parties, characterId, partyId));
+        this.store.sendToMap('travel/party/member', { characterId, partyId }, mapId);
+        return { does: 'join', characterId, partyId: from.id };
+      }
+      case 'behind': {
+        const { partyId, behind } = step;
+        const party = partyById(travel, partyId);
+        if (!party || (party.behind ?? 0) === behind) {
+          return null;
+        }
+        this.setBehind(mapId, partyId, behind);
+        return { does: 'behind', partyId, behind: party.behind ?? 0 };
       }
       case 'site': {
         const before = travel.sites.find((site) => site.id === step.id) ?? null;
@@ -151,9 +218,34 @@ export class TravelCommands {
     this.store.flushThrottled((key) => key.endsWith(`/travel/site/${id}`));
   }
 
-  /** What the party is called on the map, and its picture there. */
-  setPartyLook(mapId: string, look: Pick<TravelParty, 'name' | 'imageId'>): void {
-    this.store.sendToMap('travel/party-look', look, mapId);
+  /** What a party is called on the map, and its picture there. */
+  setPartyLook(mapId: string, look: Pick<TravelParty, 'id' | 'name' | 'imageId'>): void {
+    const { id: partyId, name, imageId } = look;
+    this.store.sendToMap('travel/party-look', { name, imageId, partyId }, mapId);
+  }
+
+  /** Whether the players know of a party of NPCs, where they have explored. */
+  setPartyHidden(mapId: string, party: TravelParty, hidden: boolean): void {
+    this.change(mapId, { parties: [{ ...party, hidden }] });
+    this.store.sendToMap('travel/party/hidden', { partyId: party.id, hidden }, mapId);
+  }
+
+  private setBehind(mapId: string, partyId: string, behind: number): void {
+    const travel = this.store.board()?.maps.find((m) => m.id === mapId)?.travel;
+    const party = travel && partyById(travel, partyId);
+    if (party) {
+      this.setParties(mapId, caughtUp(withParties(travel.parties, [{ ...party, behind }])));
+      this.store.sendToMap('travel/party/behind', { partyId, behind }, mapId);
+    }
+  }
+
+  /** The parties are these now, shown here before the server says so. */
+  private setParties(mapId: string, parties: TravelParty[]): void {
+    const before = this.store.board()?.maps.find((m) => m.id === mapId)?.travel?.parties ?? [];
+    const partiesGone = before
+      .map(({ id }) => id)
+      .filter((id) => !parties.some((p) => p.id === id));
+    this.change(mapId, { parties, partiesGone });
   }
 
   /** Paints the map over a picture, or none (its id null), or puts it somewhere else under the hexes. */

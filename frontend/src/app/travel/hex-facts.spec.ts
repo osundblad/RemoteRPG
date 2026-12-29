@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { travelMap, travelSite } from '../../testing/travel-map';
+import { travelMap, travelSite, travelParty } from '../../testing/travel-map';
 import { hexFacts } from './hex-facts';
 import { Land } from './land';
 import { FOREST, HILLS, UNEXPLORED } from './land-kinds';
@@ -29,8 +29,8 @@ describe('hexFacts', () => {
       explored: false,
       site: { id: 'weis' },
     });
-    const after = Land.changed(travel, { explored: [2], party: { ...travel.party, hex: 2 } });
-    expect(hexFacts(after, 2)).toMatchObject({ explored: true, partyIsHere: true });
+    const after = Land.changed(travel, { explored: [2], parties: [travelParty({ hex: 2 })] });
+    expect(hexFacts(after, 2)).toMatchObject({ explored: true, parties: after.parties });
   });
 
   it('says nothing of a hex the viewer does not know', () => {

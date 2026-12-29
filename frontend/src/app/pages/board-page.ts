@@ -371,6 +371,7 @@ interface SheetSource {
         [movedSite]="travel.placing()?.siteId ?? null"
         [landShare]="landShare()"
         [pickedHex]="travel.pickedHex()"
+        [selectedPartyId]="travel.severalParties() ? (travel.party()?.id ?? null) : null"
         [ways]="journey.ways()"
         (hexPicked)="travel.pickHex($event)"
         (hexOpened)="travel.openHex($event)"
@@ -894,9 +895,9 @@ export class BoardPage implements BoardView {
   protected readonly metShown = computed(
     () => this.journey.met() !== null && this.store.seesAsGm(),
   );
-  /** The PCs and NPCs whose sheets open in windows: those on the map shown, on a travel map the party. */
+  /** The PCs and NPCs whose sheets open in windows: those on the map shown, on a travel map those in its parties. */
   protected readonly sheetTokens = computed(() =>
-    this.store.activeMap()?.travel ? this.journey.party() : (this.store.activeMap()?.tokens ?? []),
+    this.store.activeMap()?.travel ? this.travel.ownPcs() : (this.store.activeMap()?.tokens ?? []),
   );
   /** The tool the board has: the one in hand, or what a panel has it wait for clicks for. */
   protected readonly toolInHand = computed(() =>
@@ -1124,7 +1125,7 @@ export class BoardPage implements BoardView {
         if (this.paintsNext) {
           this.paintsNext = false;
           this.toolbar()?.showPaint();
-        } else if (mapId !== opened && this.painting() && this.travel.travel()?.party.hex != null) {
+        } else if (mapId !== opened && this.painting() && this.travel.party()?.hex != null) {
           this.toolbar()?.showTravel();
         }
         opened = mapId;

@@ -533,7 +533,7 @@ class GameTimeTests {
         }
 
         private RestDto rest(String name, UUID map) {
-            return resourceController.rest(sessionId, new RestRequest(name, map), gm);
+            return resourceController.rest(sessionId, new RestRequest(name, map, null), gm);
         }
 
         @Test

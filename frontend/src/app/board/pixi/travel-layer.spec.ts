@@ -1,7 +1,7 @@
 import { BitmapText, Container, Graphics, Sprite } from 'pixi.js';
 import { describe, expect, it, vi } from 'vitest';
 import { fakeBoard } from '../../../testing/pixi-board';
-import { travelMap, travelSite } from '../../../testing/travel-map';
+import { travelMap, travelSite, travelParty } from '../../../testing/travel-map';
 import { hexAt, hexCenter } from '../../core/hexes';
 import type { TravelMap } from '../../core/models';
 import { LandGrid } from '../../travel/land-grid';
@@ -14,8 +14,15 @@ const center = (hex: number) => hexCenter(grid.shape, grid.hex(hex));
 function setup() {
   const { board } = fakeBoard();
   const layer = new TravelLayer(board);
-  const show = (fields: Partial<TravelMap>, partyImageUrl: string | null = null) =>
-    layer.sync({ travel: { ...travelMap(), ...fields }, partyImageUrl }, grid);
+  const show = (fields: Partial<TravelMap>, selectedPartyId: string | null = null) =>
+    layer.sync(
+      {
+        travel: { ...travelMap(), ...fields },
+        selectedPartyId,
+        tokenImageUrl: (id) => `${id}.png`,
+      },
+      grid,
+    );
   const [sites, party] = layer.layer.children as Container[];
   const names = (of: Container) =>
     of.children.flatMap((c) =>
@@ -24,7 +31,9 @@ function setup() {
   return { board, layer, show, sites, party, names };
 }
 
-const partyIn = (hex: number | null) => ({ hex, name: 'The Few', imageId: null });
+const partyIn = (hex: number | null, imageId: string | null = null) => [
+  travelParty({ hex, name: 'The Few', imageId }),
+];
 
 describe('TravelLayer', () => {
   it('draws each site in its hex with its name, one hidden from the players fainter', () => {
@@ -42,12 +51,12 @@ describe('TravelLayer', () => {
 
   it('draws the party once it is somewhere, beside a site in its hex', () => {
     const { show, party, names } = setup();
-    show({ party: partyIn(null) });
+    show({ parties: partyIn(null) });
     expect(party.children).toHaveLength(0);
-    show({ party: partyIn(3) });
+    show({ parties: partyIn(3) });
     expect(names(party)).toEqual(['The Few']);
     expect(party.children[0].x).toBe(center(3).x);
-    show({ party: partyIn(3), sites: [travelSite({ hex: 3 })] });
+    show({ parties: partyIn(3), sites: [travelSite({ hex: 3 })] });
     expect(party.children[0].x).not.toBe(center(3).x);
     expect(names(party)).toEqual([]); // the site's name stands there
   });
@@ -88,10 +97,10 @@ describe('TravelLayer', () => {
       places
         .filter(({ y }) => (above ? y < center(11).y - 5 : y > center(11).y + 5))
         .map(({ place }) => place);
-    show({ party: partyIn(11), sites: [travelSite({ hex: 11, place: byName(true)[0] })] });
+    show({ parties: partyIn(11), sites: [travelSite({ hex: 11, place: byName(true)[0] })] });
     expect(party.children[0].x).toBe(center(11).x);
     expect(names(party)).toEqual(['The Few']);
-    show({ party: partyIn(11), sites: [travelSite({ hex: 11, place: byName(false)[0] })] });
+    show({ parties: partyIn(11), sites: [travelSite({ hex: 11, place: byName(false)[0] })] });
     expect(party.children[0].x).toBe(center(11).x);
     expect(names(party)).toEqual([]);
   });
@@ -99,12 +108,30 @@ describe('TravelLayer', () => {
   it('shows the party’s picture, and lets go of it for another', async () => {
     const { board, show, party } = setup();
     const release = vi.spyOn(board.textures, 'release');
-    show({ party: partyIn(3) }, 'few.png');
+    show({ parties: partyIn(3, 'few') });
     await Promise.resolve();
     await Promise.resolve();
     expect(party.children[0].children.some((c) => c instanceof Sprite)).toBe(true);
-    show({ party: partyIn(3) }, null);
+    show({ parties: partyIn(3) });
     expect(release).toHaveBeenCalledExactlyOnceWith('few.png');
+  });
+
+  it('draws several parties beside each other in one hex, the one selected ringed, one hidden fainter', () => {
+    const { show, party, names } = setup();
+    const scouts = travelParty({ id: 'scouts', name: 'Scouts', hex: 3 });
+    const patrol = { ...scouts, id: 'patrol', name: 'Patrol', kind: 'NPC' as const, hidden: true };
+    const parties = [...partyIn(3), scouts, { ...patrol, hex: 20 }];
+    show({ parties }, 'scouts');
+    const [first, second, third] = party.children;
+    const unringed = first.children.length;
+    expect(first.x).toBeLessThan(center(3).x);
+    expect(second.x).toBeGreaterThan(center(3).x);
+    expect(first.scale.x).toBeLessThan(1);
+    expect(second.children).toHaveLength(unringed + 1); // the ring
+    expect([second.alpha, third.alpha < 1]).toEqual([1, true]);
+    expect(names(party)).toEqual(['Patrol']); // the others' would lie over each other
+    show({ parties }, null);
+    expect(party.children[1].children).toHaveLength(unringed);
   });
 
   it('keeps the names readable when the whole map is in view', () => {
@@ -123,8 +150,8 @@ describe('TravelLayer', () => {
 
   it('draws nothing on another map', () => {
     const { layer, show, sites, party } = setup();
-    show({ party: partyIn(3), sites: [travelSite()] });
-    layer.sync({ travel: null, partyImageUrl: null }, null);
+    show({ parties: partyIn(3), sites: [travelSite()] });
+    layer.sync({ travel: null, selectedPartyId: null, tokenImageUrl: (id) => id }, null);
     expect(layer.layer.visible).toBe(false);
     expect([...sites.children, ...party.children]).toHaveLength(0);
   });

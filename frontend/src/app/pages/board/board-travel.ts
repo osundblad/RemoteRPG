@@ -1,12 +1,15 @@
 import { computed, inject, Injectable, linkedSignal, signal } from '@angular/core';
 import { BoardStore } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';
+import { durationText } from '../../core/game-time';
 import { imageSize, imageSizeFromUrl } from '../../core/commands/map-commands';
 import { moveHides, TravelCommands } from '../../core/commands/travel-commands';
 import { hexCenter, isHexes } from '../../core/hexes';
 import {
   TravelEncounter,
+  Token,
   TravelParty,
+  TravelPartyKind,
   TravelPicture,
   TravelRules,
   TravelSite,
@@ -19,6 +22,7 @@ import { HexFacts, hexFacts } from '../../travel/hex-facts';
 import { Land } from '../../travel/land';
 import { LandGrid } from '../../travel/land-grid';
 import { PictureSize, pictureOver } from '../../travel/paint-over';
+import { firstParty, partyById, partyOf } from '../../travel/parties';
 import { siteName } from '../../travel/site-kinds';
 import { NoticeService } from '../../ui/notices';
 import { BoardUndo } from './board-undo';
@@ -72,9 +76,48 @@ export class BoardTravel {
   /** Whether the GM has the Paint section open, where no hex is picked: its card would send the party off. */
   readonly painting = signal(false);
 
+  /** The PCs the players control, each character once, by name, wherever they stand, as far as the viewer knows. */
+  readonly pcs = computed<Token[]>(() => {
+    const characters = new Map<string, Token>();
+    for (const token of (this.store.board()?.maps ?? []).flatMap((map) => map.tokens ?? [])) {
+      if (token.type === 'PC' && token.ownerParticipantId && !characters.has(whose(token))) {
+        characters.set(whose(token), token);
+      }
+    }
+    return [...characters.values()].sort((a, b) => a.label.localeCompare(b.label));
+  });
+  /** Those of the viewer: for the GM all of them. */
+  readonly ownPcs = computed(() => {
+    const me = this.store.isGm() ? null : this.store.me()?.participantId;
+    return this.pcs().filter((pc) => !me || pc.ownerParticipantId === me);
+  });
+
+  /** The id of the party the GM selected on the map shown; null for none. */
+  private readonly selectedParty = linkedSignal<unknown, string | null>({
+    source: this.shown,
+    computation: () => null,
+  });
+  /**
+   * The party that travels, rests and is placed: the one the GM selected, for a player the one their PC is in, or else
+   * the first; null on a map that is not a travel map.
+   */
+  readonly party = computed<TravelParty | null>(() => {
+    const travel = this.travel();
+    if (!travel) {
+      return null;
+    }
+    const [own] = this.ownPcs();
+    return (
+      partyById(travel, this.selectedParty()) ??
+      (this.store.isGm() || !own ? firstParty(travel) : partyOf(travel, own.characterId))
+    );
+  });
+  /** Whether there is more than one party, so that it has to be said which is meant. */
+  readonly severalParties = computed(() => (this.travel()?.parties.length ?? 0) > 1);
+
   readonly picked = computed(() => this.factsOf(this.pickedHex()));
-  /** What the Travel section tells about: the hex picked, or else the one the party is in. */
-  readonly here = computed(() => this.picked() ?? this.factsOf(this.travel()?.party.hex ?? null));
+  /** What the Travel section tells about: the hex picked, or else the one the selected party is in. */
+  readonly here = computed(() => this.picked() ?? this.factsOf(this.party()?.hex ?? null));
   readonly openSites = computed(() =>
     this.openIds()
       .map((id) => this.site(id))
@@ -132,18 +175,74 @@ export class BoardTravel {
     }
   }
 
-  // The party, and what is explored.
+  // The parties, and what is explored.
 
-  /** GM: puts the party in a hex, which explores what is around it. No time passes. */
+  /** GM: the party that travels, rests and is placed from now on; {@code show}: it is brought into view. */
+  selectParty(id: string, show = false): void {
+    this.selectedParty.set(id);
+    const hex = this.party()?.hex ?? null;
+    const center = show && hex !== null ? this.centerOf(hex) : null;
+    if (center) {
+      this.view().centerOn(center.x, center.y);
+    }
+  }
+
+  /** GM: puts the selected party in a hex, which explores what is around it if it is the players'. No time passes. */
   placeParty(hex: number): void {
-    const travel = this.travel();
-    if (travel) {
+    const party = this.party();
+    if (party) {
       this.pickedHex.set(null);
       this.doStep(
-        { does: 'party', hex, unexplore: null },
-        travel.party.hex === null ? 'The party starts here' : 'The party was placed here',
+        { does: 'party', partyId: party.id, hex, unexplore: null },
+        `${party.name} placed here`,
       );
     }
+  }
+
+  /** GM: adds a party of PCs, in the hex of the first, or of NPCs, on no hex yet and hidden; it is selected. */
+  addParty(kind: TravelPartyKind, name: string, members: readonly string[] = []): void {
+    const travel = this.travel();
+    if (!travel) {
+      return;
+    }
+    const players = kind === 'PLAYERS';
+    const party: TravelParty = {
+      id: crypto.randomUUID(),
+      ...{ kind, name, imageId: null, hidden: !players, members: [...members] },
+      hex: players ? firstParty(travel).hex : null,
+      behind: players ? firstParty(travel).behind : 0,
+    };
+    this.doStep({ does: 'add-party', party }, `${name} added`);
+    this.selectParty(party.id);
+  }
+
+  /** GM: takes a party off the map; its PCs are in the first again. */
+  removeParty(party: TravelParty): void {
+    this.doStep({ does: 'remove-party', partyId: party.id }, `${party.name} deleted`);
+  }
+
+  /** GM: a PC joins another party. */
+  joinParty(pc: Token, party: TravelParty): void {
+    if (pc.characterId) {
+      const { characterId } = pc;
+      this.doStep(
+        { does: 'join', characterId, partyId: party.id },
+        `${pc.label} joined ${party.name}`,
+      );
+    }
+  }
+
+  /** GM: a party behind the in-game time waits for it. */
+  waitForTime(party: TravelParty): void {
+    this.doStep(
+      { does: 'behind', partyId: party.id, behind: 0 },
+      `${party.name} waited ${durationText(party.behind ?? 0)}`,
+    );
+  }
+
+  /** GM: hides a party of NPCs from the players, or stops hiding it. */
+  setPartyHidden(party: TravelParty, hidden: boolean): void {
+    this.withMap((mapId) => this.commands.setPartyHidden(mapId, party, hidden));
   }
 
   /** GM: hexes were marked as explored, or as not, in one stroke. */
@@ -180,22 +279,24 @@ export class BoardTravel {
     }
   }
 
-  setPartyLook(look: Partial<Pick<TravelParty, 'name' | 'imageId'>>): void {
-    const party = this.travel()?.party;
+  setPartyLook(id: string, look: Partial<Pick<TravelParty, 'name' | 'imageId'>>): void {
+    const travel = this.travel();
+    const party = travel && partyById(travel, id);
     if (party) {
       const { name, imageId } = { ...party, ...look };
-      this.withMap((mapId) => this.commands.setPartyLook(mapId, { name, imageId }));
+      this.withMap((mapId) => this.commands.setPartyLook(mapId, { id, name, imageId }));
     }
   }
 
-  /** Uploads a picture file and makes it the party's, on the map shown as it was picked. */
-  async setPartyPicture(file: File): Promise<void> {
+  /** Uploads a picture file and makes it a party's, on the map shown as it was picked. */
+  async setPartyPicture(id: string, file: File): Promise<void> {
     const mapId = this.store.activeMap()?.id;
     try {
       const imageId = await this.images.uploadImage(file, 'TOKEN');
-      const party = this.store.board()?.maps.find((map) => map.id === mapId)?.travel?.party;
+      const travel = this.store.board()?.maps.find((map) => map.id === mapId)?.travel;
+      const party = travel && partyById(travel, id);
       if (mapId && party) {
-        this.commands.setPartyLook(mapId, { name: party.name, imageId });
+        this.commands.setPartyLook(mapId, { id, name: party.name, imageId });
       }
     } catch (e) {
       this.store.showError(uploadFailure('party picture', e));
@@ -414,4 +515,9 @@ export class BoardTravel {
       act(map.id);
     }
   }
+}
+
+/** Whose token it is: tokens of one character on several maps are the same. */
+export function whose(token: Token): string {
+  return token.characterId ?? token.id;
 }

@@ -19,7 +19,7 @@ import {
   withTokenPosition,
 } from './board-state';
 import type { TravelChange } from './models';
-import { PLAIN_LAND, travelMap, travelSite } from '../../testing/travel-map';
+import { PLAIN_LAND, travelMap, travelSite, travelParty } from '../../testing/travel-map';
 import { HILLS } from '../travel/land-kinds';
 import { hexesOf, Land } from '../travel/land';
 import {
@@ -1193,14 +1193,23 @@ describe('travel maps', () => {
     expect(Land.of(next.maps[0].travel!).at(2).terrain).toBe(HILLS);
   });
 
+  it('takes the parties that are new, changed or gone', () => {
+    const scouts = travelParty({ id: 'scouts', name: 'Scouts' });
+    const added = applyEvent(board, changed({ parties: [scouts] }));
+    expect(added.maps[0].travel!.parties.map(({ id }) => id)).toEqual(['m1', 'scouts']);
+    const partiesGone = ['scouts'];
+    const after = applyEvent(added, changed({ parties: [travelParty({ hex: 7 })], partiesGone }));
+    expect(after.maps[0].travel!.parties).toEqual([travelParty({ hex: 7 })]);
+  });
+
   it('takes where the party is, what is explored, and the sites', () => {
-    const party = { hex: 4, name: 'The Few', imageId: null };
+    const parties = [travelParty({ hex: 4, name: 'The Few' })];
     const site = travelSite();
-    const next = applyEvent(board, changed({ party, explored: [4], sites: [site] }));
-    expect(next.maps[0].travel).toMatchObject({ party, sites: [site] });
+    const next = applyEvent(board, changed({ parties, explored: [4], sites: [site] }));
+    expect(next.maps[0].travel).toMatchObject({ parties, sites: [site] });
     expect(Land.of(next.maps[0].travel!).isExplored(4)).toBe(true);
     const gone = applyEvent(next, changed({ sitesGone: [site.id] }));
-    expect(gone.maps[0].travel).toMatchObject({ party, sites: [] });
+    expect(gone.maps[0].travel).toMatchObject({ parties, sites: [] });
   });
 
   it('leaves another map as it is', () => {

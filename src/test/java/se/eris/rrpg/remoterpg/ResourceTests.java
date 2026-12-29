@@ -476,7 +476,7 @@ class ResourceTests {
         }
 
         private RestDto rest(String name) {
-            return controller.rest(sessionId, new RestRequest(name, mapId), gm);
+            return controller.rest(sessionId, new RestRequest(name, mapId, null), gm);
         }
 
         private int current(String name) {
@@ -542,7 +542,7 @@ class ResourceTests {
 
         @Test
         void onlyTheGmGivesOrTakesBackARest() {
-            refused(() -> controller.rest(sessionId, new RestRequest("Short rest", mapId), player),
+            refused(() -> controller.rest(sessionId, new RestRequest("Short rest", mapId, null), player),
                     HttpStatus.FORBIDDEN, "game master");
             RestDto rest = rest("Short rest");
             refused(() -> controller.undoRest(sessionId, new RestUndoRequest(rest.undoId()), player),
@@ -552,9 +552,9 @@ class ResourceTests {
         @Test
         void theRestAndTheMapMustBeTheCampaigns() {
             refused(() -> rest("Nap"), HttpStatus.BAD_REQUEST, "no rest called Nap");
-            refused(() -> controller.rest(sessionId, new RestRequest("Short rest", UUID.randomUUID()), gm),
+            refused(() -> controller.rest(sessionId, new RestRequest("Short rest", UUID.randomUUID(), null), gm),
                     HttpStatus.NOT_FOUND, "Map not found");
-            refused(() -> controller.rest(sessionId, new RestRequest(null, mapId), gm), HttpStatus.BAD_REQUEST,
+            refused(() -> controller.rest(sessionId, new RestRequest(null, mapId, null), gm), HttpStatus.BAD_REQUEST,
                     "Choose a rest");
         }
 
@@ -562,7 +562,7 @@ class ResourceTests {
         void aMapWithoutPcsHasNobodyToRest() {
             UUID cave = maps.addMap(gm, sessionId, new AddMapCommand("Cave")).map().id();
 
-            refused(() -> controller.rest(sessionId, new RestRequest("Short rest", cave), gm),
+            refused(() -> controller.rest(sessionId, new RestRequest("Short rest", cave, null), gm),
                     HttpStatus.BAD_REQUEST, "no PCs");
         }
 

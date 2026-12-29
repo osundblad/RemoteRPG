@@ -230,6 +230,16 @@ public class TimeKeeper {
         return passedOn(map, sessions.require(map.getSessionId()).getTime().turnSeconds());
     }
 
+    /** Whether the campaign keeps its in-game time. */
+    boolean keeps(UUID sessionId) {
+        return sessions.require(sessionId).getTime().running();
+    }
+
+    /** Whether the players see the in-game time. */
+    boolean playersSee(UUID sessionId) {
+        return sessions.require(sessionId).getTime().playersSee();
+    }
+
     /** How often the campaign's waiting time was dropped: what waited at another count than now never passes. */
     int timesDropped(UUID sessionId) {
         return dropped.getOrDefault(sessionId, 0);

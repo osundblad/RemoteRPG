@@ -44,7 +44,7 @@ import static se.eris.rrpg.remoterpg.Refusals.refused;
 /** What the party meets is rolled without the campaign's turn, which only its line in the Dice log takes. */
 class JourneyControllerTests {
 
-    private static final TravelCommand ROUTE = new TravelCommand(List.of(1), TravelWay.FOOT);
+    private static final TravelCommand ROUTE = new TravelCommand(List.of(1), TravelWay.FOOT, null);
 
     private final UUID sessionId = UUID.randomUUID();
     private final UUID mapId = UUID.randomUUID();

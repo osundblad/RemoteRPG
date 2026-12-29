@@ -38,6 +38,7 @@ import se.eris.rrpg.remoterpg.service.MapFileService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TravelMaps;
+import se.eris.rrpg.remoterpg.service.TravelParties;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -74,6 +75,8 @@ class TravelShoreTests {
     MapService maps;
     @Autowired
     TravelMaps travelMaps;
+    @Autowired
+    TravelParties travelParties;
     @Autowired
     PlayerFilter filter;
     @Autowired
@@ -115,7 +118,7 @@ class TravelShoreTests {
         assertThat(land(gm).picture()).isEqualTo(new TravelPicture(scan, 1.5, -20, 30));
         assertThat(land(gm).painted()).containsOnly(0);
         travelMaps.explore(gm, sessionId, travelId, new ExploreHexesCommand(List.of(MIDDLE), true));
-        travelMaps.setPartyLook(gm, sessionId, travelId, new PartyLookCommand("The Few", null));
+        travelParties.setLook(gm, sessionId, travelId, new PartyLookCommand("The Few", null, null));
 
         assertThat(json.writeValueAsString(board(snapshots, player, sessionId)))
                 .doesNotContain(scan.toString(), "\"painted\"", "\"picture\"");
@@ -163,7 +166,7 @@ class TravelShoreTests {
         refused(() -> images.contentType(player, sessionId, scan), HttpStatus.NOT_FOUND, "Image not found");
         refused(() -> images.bytes(player, sessionId, scan), HttpStatus.NOT_FOUND, "Image not found");
 
-        travelMaps.setPartyLook(gm, sessionId, travelId, new PartyLookCommand("The Few", scan));
+        travelParties.setLook(gm, sessionId, travelId, new PartyLookCommand("The Few", scan, null));
         assertThat(images.contentType(player, sessionId, scan)).isEqualTo("image/png");
     }
 
@@ -174,7 +177,7 @@ class TravelShoreTests {
             assertThat(use.name()).isEqualTo("The March");
             assertThat(use.mapId()).isEqualTo(travelId);
         });
-        travelMaps.setPartyLook(gm, sessionId, travelId, new PartyLookCommand("The Few", scan));
+        travelParties.setLook(gm, sessionId, travelId, new PartyLookCommand("The Few", scan, null));
         assertThat(references.uses(sessionId, scan).message())
                 .isEqualTo("Used by 1 travel map: change or delete it first");
 

@@ -87,8 +87,8 @@ describe('SidePanel section order', () => {
     expect(sideSectionsFor(true, false, 3)).toEqual(['Map', 'Tokens', 'Dice']);
     expect(sideSectionsFor(false, true, 0)).toEqual(['Tokens', 'Dice']);
     expect(sideSectionsFor(false, false, 1)).toEqual(['Tokens', 'Objects', 'Dice']);
-    expect(sideSectionsFor(true, true, 0, true)).toEqual(['Map', 'Sites', 'Dice']);
-    expect(sideSectionsFor(false, true, 0, true)).toEqual(['Sites', 'Dice']);
+    expect(sideSectionsFor(true, true, 0, true)).toEqual(['Map', 'Sites', 'Tokens', 'Dice']);
+    expect(sideSectionsFor(false, true, 0, true)).toEqual(['Sites', 'Tokens', 'Dice']);
   });
 
   it('leaves Objects out for the GM of a campaign without the tool', () => {

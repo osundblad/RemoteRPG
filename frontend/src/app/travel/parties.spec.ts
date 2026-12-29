@@ -1,0 +1,62 @@
+import { describe, expect, it } from 'vitest';
+import { travelMap, travelParty } from '../../testing/travel-map';
+import type { Token } from '../core/models';
+import {
+  caughtUp,
+  partyOf,
+  pcsIn,
+  withAdded,
+  withJoined,
+  withParties,
+  withRemoved,
+} from './parties';
+
+const first = travelParty({ hex: 1 });
+const scouts = travelParty({ id: 'scouts', name: 'Scouts', members: ['ari', 'bo'], behind: 60 });
+const patrol = travelParty({ id: 'patrol', kind: 'NPC', name: 'Patrol' });
+
+describe('who is in a party', () => {
+  const travel = { ...travelMap(), parties: [first, scouts, patrol] };
+  const pcs = ['ari', 'cia', null].map((characterId) => ({ characterId }) as Token);
+
+  it('is the first for those in no other', () => {
+    expect(partyOf(travel, 'ari')).toBe(scouts);
+    expect(partyOf(travel, 'cia')).toBe(first);
+    expect(partyOf(travel, null)).toBe(first);
+    expect(pcsIn(travel, scouts, pcs)).toEqual([pcs[0]]);
+    expect(pcsIn(travel, first, pcs)).toEqual([pcs[1], pcs[2]]);
+    expect(pcsIn(travel, patrol, pcs)).toEqual([]);
+  });
+
+  it('is told of one party at a time', () => {
+    const rear = travelParty({ id: 'rear', members: ['bo'] });
+    const added = withAdded([first, scouts], rear);
+    expect(added.map(({ members }) => members)).toEqual([[], ['ari'], ['bo']]);
+    const joined = withJoined(added, 'ari', 'rear');
+    expect(joined.map(({ members }) => members)).toEqual([[], [], ['bo', 'ari']]);
+    expect(withJoined(joined, 'bo', 'm1').map(({ members }) => members)).toEqual([[], [], ['ari']]);
+  });
+});
+
+describe('how far the parties are behind', () => {
+  it('is nothing for the one furthest on', () => {
+    const late = [{ ...first, behind: 100 }, scouts, patrol];
+    expect(caughtUp(late).map(({ behind }) => behind)).toEqual([40, 0, 0]);
+    expect(caughtUp([first, scouts])).toEqual([first, scouts]);
+  });
+
+  it('is as little for the first as for the one whose PCs joined it', () => {
+    const late = [
+      { ...first, behind: 60 },
+      { ...scouts, behind: 0 },
+    ];
+    expect(withRemoved(late, 'scouts')).toEqual([first]);
+    const alone = withRemoved([{ ...first, behind: 60 }, scouts, { ...patrol }], 'patrol');
+    expect(alone.map(({ behind }) => behind)).toEqual([0, 0]);
+  });
+});
+
+it('puts changed parties where they were, and new ones last', () => {
+  const placed = { ...first, hex: 9 };
+  expect(withParties([first, scouts], [patrol, placed])).toEqual([placed, scouts, patrol]);
+});

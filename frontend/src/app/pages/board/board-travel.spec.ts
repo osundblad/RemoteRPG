@@ -3,7 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../../testing/board-store';
 import { stubPictureSizes } from '../../../testing/picture-sizes';
-import { TRAVEL_TIMES, travelMap, travelSite } from '../../../testing/travel-map';
+import { TRAVEL_TIMES, travelMap, travelSite, travelParty } from '../../../testing/travel-map';
 import { CampaignImages } from '../../core/commands/campaign-images';
 import { TravelCommands, TravelStep } from '../../core/commands/travel-commands';
 import type { MapState, TravelMap } from '../../core/models';
@@ -14,7 +14,10 @@ import { BoardTravel } from './board-travel';
 import { BoardUndo } from './board-undo';
 import { BoardView } from './board-view';
 
-function setup(fields: Partial<TravelMap> = {}, { gm = true, on = true } = {}) {
+function setup(
+  fields: Partial<TravelMap> = {},
+  { gm = true, on = true, tokens = [] as object[] } = {},
+) {
   const travelOf = (more: Partial<TravelMap>) => ({ ...travelMap(), ...more });
   const map = (id: string) =>
     ({ id, gridShape: 'HEX_FLAT', travel: travelOf(fields) }) as unknown as MapState;
@@ -24,8 +27,10 @@ function setup(fields: Partial<TravelMap> = {}, { gm = true, on = true } = {}) {
   const store = {
     activeMapId,
     activeMap: computed(() => maps().find((m) => m.id === activeMapId())),
-    board: computed(() => ({ maps: maps() })),
+    board: computed(() => ({ maps: [...maps(), { id: 'm3', tokens }] })),
     seesAsGm,
+    isGm: seesAsGm,
+    me: signal({ participantId: 'p1' }),
     viewAsPlayers: signal(false),
     showError: vi.fn(),
     imageUrl: (id: string) => id,
@@ -35,6 +40,7 @@ function setup(fields: Partial<TravelMap> = {}, { gm = true, on = true } = {}) {
     flushSite: vi.fn(),
     setRules: vi.fn(),
     setPartyLook: vi.fn(),
+    setPartyHidden: vi.fn(),
     setPicture: vi.fn(),
   };
   const undo = { travel: vi.fn<(mapId: string, step: TravelStep, told?: string) => void>() };
@@ -64,11 +70,11 @@ describe('BoardTravel', () => {
   beforeEach(() => vi.restoreAllMocks());
 
   it('tells about the hex picked, or else the one the party is in', () => {
-    const party = { hex: 5, name: 'The party', imageId: null };
-    const { travel } = setup({ party, sites: [travelSite({ hex: 9 })] });
-    expect(travel.here()).toMatchObject({ hex: 5, partyIsHere: true, site: null });
+    const parties = [travelParty({ hex: 5 })];
+    const { travel } = setup({ parties, sites: [travelSite({ hex: 9 })] });
+    expect(travel.here()).toMatchObject({ hex: 5, parties, site: null });
     travel.pickedHex.set(9);
-    expect(travel.here()).toMatchObject({ hex: 9, partyIsHere: false, site: { name: 'Weis' } });
+    expect(travel.here()).toMatchObject({ hex: 9, parties: [], site: { name: 'Weis' } });
   });
 
   it('forgets what is picked, placed and open when another map is shown', () => {
@@ -81,17 +87,17 @@ describe('BoardTravel', () => {
     expect(travel.openSites()).toEqual([]);
   });
 
-  it('says that the party starts, and later that it was placed', () => {
+  it('says that the party was placed, at first and later', () => {
     const { travel, undo, change } = setup();
     travel.pickedHex.set(4);
     travel.placeParty(4);
-    const step = { does: 'party', hex: 4, unexplore: null };
-    expect(undo.travel).toHaveBeenLastCalledWith('m1', step, 'The party starts here');
+    const step = { does: 'party', partyId: 'm1', hex: 4, unexplore: null };
+    expect(undo.travel).toHaveBeenLastCalledWith('m1', step, 'The party placed here');
     expect(travel.pickedHex()).toBeNull();
 
-    change({ party: { hex: 4, name: 'The party', imageId: null } });
+    change({ parties: [travelParty({ hex: 4 })] });
     travel.placeParty(6);
-    expect(undo.travel.mock.lastCall![2]).toBe('The party was placed here');
+    expect(undo.travel.mock.lastCall![2]).toBe('The party placed here');
   });
 
   it.each([
@@ -219,20 +225,22 @@ describe('BoardTravel', () => {
 
   it('changes the party’s name or picture and keeps the other', async () => {
     const { travel, commands, images, store } = setup({
-      party: { hex: 1, name: 'The Few', imageId: 'old' },
+      parties: [travelParty({ hex: 1, name: 'The Few', imageId: 'old' })],
     });
-    travel.setPartyLook({ imageId: null });
+    travel.setPartyLook('m1', { imageId: null });
     expect(commands.setPartyLook).toHaveBeenLastCalledWith('m1', {
+      id: 'm1',
       name: 'The Few',
       imageId: null,
     });
-    await travel.setPartyPicture(new File([], 'few.png'));
+    await travel.setPartyPicture('m1', new File([], 'few.png'));
     expect(commands.setPartyLook).toHaveBeenLastCalledWith('m1', {
+      id: 'm1',
       name: 'The Few',
       imageId: 'up-1',
     });
     images.uploadImage.mockRejectedValueOnce(new Error('too large'));
-    await travel.setPartyPicture(new File([], 'few.png'));
+    await travel.setPartyPicture('m1', new File([], 'few.png'));
     expect(store.showError).toHaveBeenCalledOnce();
   });
 
@@ -383,6 +391,78 @@ describe('BoardTravel', () => {
       expect(commands.setPicture).toHaveBeenLastCalledWith('m1', { ...picture, imageId: null });
       notices.act(notices.notices()[0].id);
       expect(commands.setPicture).toHaveBeenLastCalledWith('m1', picture);
+    });
+  });
+
+  describe('with several parties', () => {
+    const token = (id: string, owner: string | null, type = 'PC') => ({
+      ...{ id, label: id, type, ownerParticipantId: owner, characterId: `c-${id}` },
+    });
+    const tokens = [token('Tove', 'p1'), token('Bo', 'p2'), token('Tove', 'p1')];
+    const first = travelParty({ hex: 5 });
+    const scouts = travelParty({
+      ...{ id: 'scouts', name: 'Scouts', hex: 9, behind: 7200, members: ['c-Tove'] },
+    });
+    const parties = [first, scouts];
+
+    it('knows the PCs players have, each once, and which of them are the viewer’s', () => {
+      const others = [token('Nobody', null), token('Wolf', 'p1', 'NPC')];
+      const gm = setup({}, { tokens: [...tokens, ...others] }).travel;
+      expect(gm.pcs().map((pc) => pc.id)).toEqual(['Bo', 'Tove']);
+      expect(gm.ownPcs()).toHaveLength(2);
+      TestBed.resetTestingModule();
+      const player = setup({}, { tokens, gm: false }).travel;
+      expect(player.ownPcs().map((pc) => pc.id)).toEqual(['Tove']);
+    });
+
+    it('is about the first until the GM selects another, and for a player about the one their PC is in', () => {
+      const { travel, view, change, activeMapId } = setup({ parties }, { tokens });
+      expect(travel.severalParties()).toBe(true);
+      expect(travel.party()).toBe(first);
+      travel.selectParty('scouts', true);
+      expect(travel.here()!.hex).toBe(9);
+      expect(view.centerOn).toHaveBeenCalledOnce();
+      change({ parties: [first] });
+      expect(travel.party()).toBe(first); // the one selected is gone
+      change({ parties });
+      activeMapId.set('m2');
+      expect(travel.party()).toBe(first);
+      TestBed.resetTestingModule();
+      expect(setup({ parties }, { tokens, gm: false }).travel.party()).toBe(scouts);
+    });
+
+    it('adds one where the first is, and NPCs nowhere yet, hidden; what is new is selected', () => {
+      const { travel, undo } = setup({ parties });
+      travel.addParty('PLAYERS', 'Rear guard', ['c-Bo']);
+      const [, step, told] = undo.travel.mock.lastCall!;
+      expect(told).toBe('Rear guard added');
+      expect(step).toMatchObject({
+        does: 'add-party',
+        party: { name: 'Rear guard', hex: 5, hidden: false, members: ['c-Bo'] },
+      });
+      travel.addParty('NPC', 'Patrol');
+      expect(undo.travel.mock.lastCall![1]).toMatchObject({
+        party: { kind: 'NPC', hex: null, hidden: true, members: [] },
+      });
+    });
+
+    it('places, waits, joins and deletes, each telling whom', () => {
+      const { travel, undo, commands } = setup({ parties }, { tokens });
+      travel.selectParty('scouts');
+      travel.placeParty(12);
+      const placed = { does: 'party', partyId: 'scouts', hex: 12, unexplore: null };
+      expect(undo.travel).toHaveBeenLastCalledWith('m1', placed, 'Scouts placed here');
+      travel.waitForTime(scouts);
+      const waited = { does: 'behind', partyId: 'scouts', behind: 0 };
+      expect(undo.travel).toHaveBeenLastCalledWith('m1', waited, 'Scouts waited 2 hours');
+      travel.joinParty(travel.pcs()[0], scouts);
+      const joined = { does: 'join', characterId: 'c-Bo', partyId: 'scouts' };
+      expect(undo.travel).toHaveBeenLastCalledWith('m1', joined, 'Bo joined Scouts');
+      travel.removeParty(scouts);
+      const gone = { does: 'remove-party', partyId: 'scouts' };
+      expect(undo.travel).toHaveBeenLastCalledWith('m1', gone, 'Scouts deleted');
+      travel.setPartyHidden(scouts, true);
+      expect(commands.setPartyHidden).toHaveBeenCalledWith('m1', scouts, true);
     });
   });
 });

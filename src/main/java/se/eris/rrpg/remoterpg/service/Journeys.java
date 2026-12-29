@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.TravelParty;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.JourneyDto;
 import se.eris.rrpg.remoterpg.dto.TravelCommand;
@@ -26,9 +27,9 @@ import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.ConcurrentMap;
 
 /**
- * The party's journeys over the travel maps. The server holds the route, and the GM's board asks for one hex of it
+ * The parties' journeys over the travel maps. The server holds the route, and the GM's board asks for one hex of it
  * after another, so that the GM can halt the party on the way and nobody is sent what lies beyond. The in-game time
- * moves on once, as the journey is over ({@link TimeKeeper}). One journey is under way on a map at most: one whose GM
+ * moves on once, as the journey is over ({@link TimeKeeper}), by what the party was not behind it ({@link TravelParties}). One journey is under way on a map at most: one whose GM
  * went away in the middle is over as the next begins, or as the party is found somewhere else.
  *
  * <p>A journey can be taken back for {@link #KEEP}: the party goes back to where it began, the hexes it explored are
@@ -47,6 +48,7 @@ public class Journeys {
 
     private final TravelMaps travelMaps;
     private final BoardAccess access;
+    private final TravelParties parties;
     private final TimeKeeper time;
     private final Clock clock;
     /**
@@ -56,11 +58,12 @@ public class Journeys {
     private final ConcurrentMap<UUID, Deque<Journey>> journeys = new ConcurrentHashMap<>();
 
     @Autowired
-    public Journeys(TravelMaps travelMaps, BoardAccess access, TimeKeeper time) {
-        this(travelMaps, access, time, Clock.systemUTC());
+    public Journeys(TravelMaps travelMaps, TravelParties parties, BoardAccess access, TimeKeeper time) {
+        this(travelMaps, parties, access, time, Clock.systemUTC());
     }
 
-    Journeys(TravelMaps travelMaps, BoardAccess access, TimeKeeper time, Clock clock) {
+    Journeys(TravelMaps travelMaps, TravelParties parties, BoardAccess access, TimeKeeper time, Clock clock) {
+        this.parties = parties;
         this.travelMaps = travelMaps;
         this.access = access;
         this.time = time;
@@ -82,6 +85,9 @@ public class Journeys {
     private static final class Journey {
         private final UUID id = UUID.randomUUID();
         private final UUID mapId;
+        private final UUID partyId;
+        /** What the party was called as it set out: it may be off the map before the journey is over. */
+        private final String name;
         private final TravelMaps.Route route;
         private final List<Integer> explored = new ArrayList<>();
         private int hexes;
@@ -97,7 +103,12 @@ public class Journeys {
         /** {@link TimeKeeper#timesDropped} as it began to wait. */
         private int dropped;
 
-        private Journey(UUID mapId, TravelMaps.Route route, Instant begun) {
+        /** How the time passed for the parties; null while it goes on, or when no time is kept. */
+        private TravelParties.@Nullable Spent spent;
+
+        private Journey(UUID mapId, TravelParty party, TravelMaps.Route route, Instant begun) {
+            this.partyId = party.id();
+            this.name = party.name();
             this.begun = begun;
             this.mapId = mapId;
             this.route = route;
@@ -121,7 +132,8 @@ public class Journeys {
      */
     public @NonNull Step start(ParticipantPrincipal actor, UUID sessionId, UUID mapId, TravelCommand wanted) {
         GameMap map = travelMaps.travelable(actor, sessionId, mapId);
-        Journey journey = new Journey(mapId, travelMaps.route(map, wanted), clock.instant());
+        TravelMaps.Route route = travelMaps.route(map, wanted); // refuses a party that is not there
+        Journey journey = new Journey(mapId, travelMaps.party(map, wanted.partyId()), route, clock.instant());
         List<BoardEvent> events = new ArrayList<>();
         List<Line> lines = new ArrayList<>();
         kept(sessionId).stream().filter(j -> j.mapId.equals(mapId) && j.over == null)
@@ -165,7 +177,7 @@ public class Journeys {
      *
      * @return the events
      * @throws org.springframework.web.server.ResponseStatusException 404 when it can no longer be taken back; 409 when
-     *                                                                the party has moved on since
+     *                                                                the party has moved on since, or another traveled
      */
     public @NonNull List<BoardEvent> undo(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UUID id) {
         GameMap map = access.gmTravelMap(actor, sessionId, mapId);
@@ -177,9 +189,16 @@ public class Journeys {
         if (!isWhereItCame(map, journey)) {
             throw Errors.conflict("The party has moved on since: take that back first");
         }
+        if (journey.spent != null && kept.stream().dropWhile(j -> j != journey).anyMatch(later -> later.spent != null
+                && later.mapId.equals(mapId) && !later.partyId.equals(journey.partyId))) {
+            throw Errors.conflict("Another party has traveled since: take that back first");
+        }
         kept.remove(journey);
         List<BoardEvent> events = new ArrayList<>();
-        events.add(travelMaps.goBack(map, journey.route.from(), journey.explored));
+        events.add(travelMaps.goBack(map, journey.partyId, journey.route.from(), journey.explored));
+        if (journey.spent != null) {
+            events.addAll(parties.takeBack(journey.spent));
+        }
         if (journey.waits != 0 && journey.dropped == time.timesDropped(sessionId)) {
             // It waits no longer, or, when the map was shown meanwhile and it passed, it goes back.
             events.addAll(time.passedOn(map, -journey.waits));
@@ -197,13 +216,14 @@ public class Journeys {
     }
 
     private boolean isWhereItCame(GameMap map, Journey journey) {
-        return Objects.equals(travelMaps.partyHex(map), journey.at());
+        TravelParty party = travelMaps.party(map, journey.partyId);
+        return party != null && Objects.equals(party.hex(), journey.at());
     }
 
     /** The party goes one hex further, and the journey is over when that was the last. */
     private void go(GameMap map, Journey journey, List<BoardEvent> events, List<Line> lines) {
         int next = journey.route.hexes().get(journey.hexes);
-        BoardEvent event = travelMaps.goTo(map, next);
+        BoardEvent event = travelMaps.goTo(map, journey.partyId, next);
         journey.minutes += journey.route.minutes().get(journey.hexes);
         journey.hexes++;
         if (event.travelChange().explored() != null) {
@@ -220,9 +240,20 @@ public class Journeys {
         journey.over = clock.instant();
         // Hidden meanwhile, the map is the GM's again, and so is what the party on it is called now.
         boolean hidden = !map.isRevealed();
-        String traveled = travelMaps.partyName(map) + " traveled "
+        TravelParty party = travelMaps.party(map, journey.partyId);
+        String traveled = (party == null ? journey.name : party.name()) + " traveled "
                 + (journey.hexes == 1 ? "1 hex" : journey.hexes + " hexes");
         long seconds = journey.minutes * 60L;
+        if (time.keeps(map.getSessionId())) {
+            journey.spent = parties.spend(map, journey.partyId, seconds);
+            events.addAll(journey.spent.events());
+            seconds = journey.spent.passed();
+        }
+        if (seconds == 0 && journey.minutes != 0) {
+            lines.add(new Line(journey.id, traveled + ", " + duration(journey.minutes) + " (catching up with the time)",
+                    hidden || !time.playersSee(map.getSessionId())));
+            return;
+        }
         if (time.waits(map)) {
             events.addAll(time.passedOn(map, seconds));
             journey.waits = seconds;

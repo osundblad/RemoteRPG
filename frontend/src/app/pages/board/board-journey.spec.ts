@@ -2,19 +2,19 @@ import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../../testing/board-store';
-import { TRAVEL_TIMES, travelMap, travelSite } from '../../../testing/travel-map';
+import { TRAVEL_TIMES, travelMap, travelSite, travelParty } from '../../../testing/travel-map';
 import { Journey, JourneyCommands } from '../../core/commands/journey-commands';
 import { MapCommands } from '../../core/commands/map-commands';
 import { HOUR } from '../../core/game-time';
-import type { TravelMap } from '../../core/models';
+import type { Token, TravelMap } from '../../core/models';
 import { LAKE, MOUNTAINS } from '../../travel/land-kinds';
 import { NoticeService } from '../../ui/notices';
 import { BoardJourney } from './board-journey';
 import { BoardTokens } from './board-tokens';
-import { BoardTravel } from './board-travel';
+import { BoardTravel, whose } from './board-travel';
 import { BoardUndo } from './board-undo';
 
-const PARTY = { hex: 0, name: 'The party', imageId: null };
+const PARTY = travelParty({ hex: 0 });
 const AREA = { x: 100, y: 200, width: 40, height: 60 };
 
 const pc = (id: string, owner: string | null, fields: object = {}) => ({
@@ -29,7 +29,7 @@ function setup(
   const maps = signal<object[]>([
     {
       ...{ id: 'm1', name: 'The March', gridShape: 'HEX_POINTY', revealed, tokens: [] },
-      travel: { ...travelMap(), party: PARTY, ...travel },
+      travel: { ...travelMap(), parties: [PARTY], ...travel },
     },
     { id: 'm2', name: 'The town', gridShape: 'SQUARE', revealed: true, tokens },
     {
@@ -65,6 +65,24 @@ function setup(
     dismiss: vi.fn(),
   };
   const pickedHex = signal<number | null>(null);
+  const travelShown = computed(
+    () => (store.activeMap() as { travel?: TravelMap } | undefined)?.travel ?? null,
+  );
+  const selected = signal<string | null>(null);
+  const boardTravel = {
+    travel: travelShown,
+    pickedHex,
+    party: computed(() => {
+      const parties = travelShown()?.parties ?? [];
+      return parties.find((party) => party.id === selected()) ?? parties[0] ?? null;
+    }),
+    selectParty: vi.fn((id: string) => selected.set(id)),
+    pcs: signal(
+      [...new Map(([...there, ...tokens] as Token[]).map((t) => [whose(t), t])).values()].filter(
+        (t) => t.type === 'PC' && t.ownerParticipantId,
+      ),
+    ),
+  };
   const mapCommands = { setMapRevealed: vi.fn() };
   const tokenService = { importTokens: vi.fn() };
   const undo = { traveled: vi.fn() };
@@ -76,19 +94,14 @@ function setup(
       { provide: MapCommands, useValue: mapCommands },
       { provide: BoardTokens, useValue: tokenService },
       { provide: BoardUndo, useValue: undo },
-      {
-        provide: BoardTravel,
-        useValue: {
-          travel: computed(() => (store.activeMap() as { travel?: TravelMap })?.travel ?? null),
-          pickedHex,
-        },
-      },
+      { provide: BoardTravel, useValue: boardTravel },
     ],
   });
   return {
     journey: TestBed.inject(BoardJourney),
     notices: TestBed.inject(NoticeService),
     ...{ store, commands, pickedHex, mapCommands, tokenService, undo, activeMapId, maps },
+    boardTravel,
   };
 }
 
@@ -110,14 +123,14 @@ describe('the way to the hex picked', () => {
 
   it('is none from nowhere, or over water on foot; by boat there may be one', () => {
     const lake = travelMap({ 1: { terrain: LAKE } });
-    const { journey, pickedHex } = setup({ ...lake, party: PARTY });
+    const { journey, pickedHex } = setup({ ...lake, parties: [PARTY] });
     pickedHex.set(1);
     expect(journey.asked()).toBe(true);
     expect(journey.route()).toBeNull();
     journey.way.set('BOAT');
     expect(journey.route()!.minutes).toEqual([60]);
     TestBed.resetTestingModule();
-    const nowhere = setup({ party: { ...PARTY, hex: null } });
+    const nowhere = setup({ parties: [{ ...PARTY, hex: null }] });
     nowhere.pickedHex.set(1);
     expect(nowhere.journey.asked()).toBe(false);
   });
@@ -139,7 +152,7 @@ describe('a journey', () => {
     commands.on.mockResolvedValueOnce(at(2)).mockResolvedValueOnce(at(3, true));
     const going = journey.go(journey.route()!);
     expect(pickedHex()).toBeNull();
-    expect(commands.start).toHaveBeenCalledWith('m1', [1, 2, 3], 'FOOT');
+    expect(commands.start).toHaveBeenCalledWith('m1', [1, 2, 3], 'FOOT', 'm1');
     await vi.advanceTimersByTimeAsync(0);
     expect(journey.underWay()).toEqual({ hexes: 1, of: 3 });
     expect(commands.on).not.toHaveBeenCalled();
@@ -226,7 +239,7 @@ describe('what is met on the way', () => {
     const { journey, commands, route, pickedHex, mapCommands, activeMapId } = underWayTo(3);
     commands.encounters.mockResolvedValue([wolves, bear]);
     await journey.go(route);
-    expect(commands.encounters).toHaveBeenCalledExactlyOnceWith('m1', [1, 2, 3], 'FOOT');
+    expect(commands.encounters).toHaveBeenCalledExactlyOnceWith('m1', [1, 2, 3], 'FOOT', 'm1');
     expect(commands.start).not.toHaveBeenCalled();
     expect(pickedHex()).toBeNull();
     expect(journey.met()).toMatchObject({
@@ -235,7 +248,7 @@ describe('what is met on the way', () => {
 
     commands.start.mockResolvedValue(done(2));
     await journey.stopThere();
-    expect(commands.start).toHaveBeenCalledExactlyOnceWith('m1', [1, 2], 'FOOT');
+    expect(commands.start).toHaveBeenCalledExactlyOnceWith('m1', [1, 2], 'FOOT', 'm1');
     expect(journey.met()).toMatchObject({ asked: false, what: '5 wolves' });
 
     journey.takeEveryoneToMet('m3');
@@ -255,7 +268,7 @@ describe('what is met on the way', () => {
     expect(commands.start).not.toHaveBeenCalled();
     await journey.ignore();
     expect(journey.met()).toBeNull();
-    expect(commands.start).toHaveBeenCalledExactlyOnceWith('m1', [1, 2, 3], 'FOOT');
+    expect(commands.start).toHaveBeenCalledExactlyOnceWith('m1', [1, 2, 3], 'FOOT', 'm1');
     expect(commands.encounters).toHaveBeenCalledTimes(1);
   });
 
@@ -306,7 +319,7 @@ describe('what is met on the way', () => {
 });
 
 describe('what the players suggest', () => {
-  const mine = { participantId: 'p1', hexes: [8, 9], way: 'FOOT' as const };
+  const mine = { participantId: 'p1', partyId: 'm1', hexes: [8, 9], way: 'FOOT' as const };
 
   it('is drawn in their colors, without those who are gone', () => {
     const { journey } = setup({ suggestions: [mine, { ...mine, participantId: 'gone' }] });
@@ -348,7 +361,7 @@ describe('what the players suggest', () => {
     const land = travelMap({ 1: { terrain: LAKE } });
     const { journey } = setup({
       ...land,
-      party: PARTY,
+      parties: [PARTY],
       suggestions: [{ ...mine, hexes: [1, 2] }],
     });
     journey.look(journey.suggestions()[0]);
@@ -363,7 +376,7 @@ describe('what the players suggest', () => {
     expect(journey.mySuggestion()).toMatchObject({ participantId: 'p1' });
     pickedHex.set(1);
     journey.suggest(journey.route()!);
-    expect(commands.suggest).toHaveBeenCalledWith('m1', [1], 'FOOT');
+    expect(commands.suggest).toHaveBeenCalledWith('m1', [1], 'FOOT', 'm1');
     info.mock.lastCall![1]!.run();
     expect(commands.dismiss).toHaveBeenCalledWith('m1');
     expect(pickedHex()).toBeNull();
@@ -380,20 +393,6 @@ describe('the party', () => {
     pc('Wolf', 'p1', { type: 'NPC' }),
   ];
   const there = [pc('Tove', 'p1', { id: 't9', characterId: 'c1', x: 70, y: 80 })];
-
-  it('is the PCs the players have, each once; a player’s list has their own', () => {
-    expect(
-      setup({}, { tokens, there })
-        .journey.party()
-        .map((t) => t.label),
-    ).toEqual(['Bosse', 'Tove']);
-    TestBed.resetTestingModule();
-    expect(
-      setup({}, { tokens, there, gm: false })
-        .journey.party()
-        .map((t) => t.id),
-    ).toEqual(['Tove']);
-  });
 
   it('goes to a site’s map, which is shown, and tells who is not there', () => {
     const { journey, store, mapCommands, notices, tokenService } = setup({}, { tokens, there });
@@ -434,10 +433,69 @@ describe('the party', () => {
 it('adds up what the hexes take', () => {
   const { journey, pickedHex } = setup({
     ...travelMap({ 1: { terrain: MOUNTAINS } }),
-    party: PARTY,
+    parties: [PARTY],
   });
   expect(journey.breakdown()).toEqual([]);
   pickedHex.set(1);
   expect(journey.breakdown()).toEqual([{ land: 'Mountains', hexes: 1, minutes: 360 }]);
   expect(journey.guesses()).toBe(false);
+});
+
+describe('several parties', () => {
+  const scouts = travelParty({
+    ...{ id: 'scouts', name: 'Scouts', hex: 3, behind: 2 * HOUR, members: ['c1'] },
+  });
+  const tokens = [pc('Tove', 'p1', { characterId: 'c1' }), pc('Bosse', 'p2')];
+
+  it('has the selected one travel, from where it is and by its own time', async () => {
+    const { journey, boardTravel, pickedHex, commands, undo } = setup({ parties: [PARTY, scouts] });
+    boardTravel.selectParty('scouts');
+    pickedHex.set(4);
+    expect(journey.ways()).toEqual([{ hexes: [3, 4], color: '#ffffff' }]);
+    expect(journey.arrival()).toBe('Day 1 · 08:00');
+    const over = { id: 'j1', hexes: 1, of: 1, minutes: 120, over: true, to: null };
+    commands.start.mockResolvedValue(over);
+    await journey.go(journey.route()!);
+    expect(commands.start).toHaveBeenCalledWith('m1', [4], 'FOOT', 'scouts');
+    const told = 'Scouts traveled 1 hex, 2 h · catching up with the time';
+    expect(undo.traveled).toHaveBeenCalledWith('m1', 'j1', told);
+  });
+
+  it('tells a player no arrival, as they are not told who is behind', () => {
+    const parties = [PARTY, scouts].map((party) => ({ ...party, behind: null }));
+    const { journey, pickedHex } = setup({ parties }, { gm: false });
+    pickedHex.set(1);
+    expect(journey.route()).not.toBeNull();
+    expect(journey.arrival()).toBeNull();
+  });
+
+  it('draws a suggestion from the party it is for, which Show selects', () => {
+    const mine = { participantId: 'p1', partyId: 'scouts', hexes: [4], way: 'FOOT' as const };
+    const suggestions = [mine, { ...mine, participantId: 'gm', partyId: 'gone' }];
+    const { journey, boardTravel } = setup({ parties: [PARTY, scouts], suggestions });
+    expect(journey.suggestions()).toHaveLength(1);
+    expect(journey.ways()[0].hexes).toEqual([3, 4]);
+    journey.look(journey.suggestions()[0]);
+    expect(boardTravel.party()).toBe(scouts);
+    expect(journey.route()!.hexes).toEqual([4]);
+  });
+
+  it('does not have NPCs travel', () => {
+    const patrol = travelParty({ id: 'patrol', kind: 'NPC', hex: 5 });
+    const { journey, boardTravel } = setup({ parties: [PARTY, patrol] });
+    expect(journey.mayTravel()).toBe(true);
+    boardTravel.selectParty('patrol');
+    expect(journey.mayTravel()).toBe(false);
+  });
+
+  it('takes the party at the site along, asking for its PCs alone, and goes back to it', () => {
+    const sites = [travelSite({ hex: 3, localMapId: 'm3' })];
+    const all = setup({ parties: [PARTY, scouts], sites }, { tokens });
+    const info = vi.spyOn(all.notices, 'info');
+    all.journey.takeEveryone('m3');
+    expect(info.mock.lastCall![0]).toBe('Tove is not on The cave yet');
+    all.journey.backToJourney();
+    expect(all.activeMapId()).toBe('m1');
+    expect(all.boardTravel.party()).toBe(scouts);
+  });
 });

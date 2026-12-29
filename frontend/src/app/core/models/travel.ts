@@ -23,7 +23,8 @@ export interface TravelMap {
   painted?: string;
   /** What the GM paints the map over; missing for none, and for the players. */
   picture?: TravelPicture | null;
-  party: TravelParty;
+  /** The parties on it, the one with the PCs in no other first; for the players those they know. */
+  parties: TravelParty[];
   /** The places on it; for the players those they know. */
   sites: TravelSite[];
   /** What the GM has chosen for the map; missing for the players. */
@@ -48,9 +49,10 @@ export interface TravelPicture {
 /** How the party travels: over land, or over water from one shore to another. */
 export type TravelWay = 'FOOT' | 'BOAT';
 
-/** Where a player suggests that the party goes: the hexes after the one it is in, in order. */
+/** Where a player suggests that a party goes: the hexes after the one it is in, in order. */
 export interface TravelSuggestion {
   participantId: string;
+  partyId: string;
   hexes: number[];
   way: TravelWay;
 }
@@ -72,13 +74,24 @@ export interface TravelTimes {
   vegetation: Partial<Record<SlowVegetation, number>>;
 }
 
-/** The party on a travel map: one marker for all. */
+/** Whom a party is of: the players' PCs, or NPCs, which the GM alone moves and which keep no time. */
+export type TravelPartyKind = 'PLAYERS' | 'NPC';
+
+/** A party on a travel map: one marker for all in it. */
 export interface TravelParty {
+  id: string;
+  kind: TravelPartyKind;
   /** The number of its hex; null until the GM has placed it. */
   hex: number | null;
   name: string;
   /** Its picture; null for the ordinary sign. */
   imageId: string | null;
+  /** Whether the players do not know of it, as they may not of NPCs; they are never sent such a one. */
+  hidden: boolean;
+  /** How many seconds it is behind the in-game time; null for the players. */
+  behind: number | null;
+  /** The characters of the PCs in it; none for the first party, which has those in no other. */
+  members: string[];
 }
 
 /** What kind of place a site is. */
@@ -116,7 +129,7 @@ export interface TravelSite {
 
 /** What the GM has chosen for a travel map. */
 export interface TravelRules {
-  /** How many hexes around the party are explored as it comes to a hex. */
+  /** How many hexes around a party are explored as it comes to a hex. */
   exploredAround: number;
   times: TravelTimes;
   /** What the party may meet on the way, one at most for each kind of hex. */
@@ -145,7 +158,10 @@ export interface TravelChange {
   /** The numbers of the hexes explored now, and of those that no longer are. */
   explored?: number[];
   unexplored?: number[];
-  party?: TravelParty;
+  /** Parties that are new, or as they are now. */
+  parties?: TravelParty[];
+  /** The ids of the parties that are gone. */
+  partiesGone?: string[];
   /** Sites that are new, or as they are now. */
   sites?: TravelSite[];
   /** The ids of the sites that are gone. */
