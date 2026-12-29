@@ -480,7 +480,7 @@ public class TokenCommands {
             sheets.orphanedWithout(token).ifPresent(kept.sheets::add);
         }
         boolean knew = fog.playersKnow(map, token);
-        Runnable partyNews = partyPlayers.news(sessionId);
+        Runnable partyNews = partyPlayers.news(sessionId, List.of(token));
         tokens.delete(token);
         approaches.forget(token.getId());
         combats.tokenRemoved(map, token.getId(), knew);

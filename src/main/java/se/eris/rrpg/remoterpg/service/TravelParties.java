@@ -48,9 +48,12 @@ public class TravelParties {
     private final TokenCache tokens;
     private final PartyPlayers players;
     private final Limits limits;
+    /** What was deleted lately: a PC among it may come back to its party. */
+    private final UndoStash undo;
 
     public TravelParties(TravelMapRepository lands, BoardAccess access, TravelSuggestions suggestions, TokenCache tokens,
-                         PartyPlayers players, Limits limits) {
+                         PartyPlayers players, Limits limits, UndoStash undo) {
+        this.undo = undo;
         this.lands = lands;
         this.access = access;
         this.suggestions = suggestions;
@@ -61,7 +64,7 @@ public class TravelParties {
 
     /**
      * GM only: adds a party, or puts one back as it was. The client gives the id, so it can select it at once. The PCs in
-     * it leave the parties they were in.
+     * it leave the parties they were in. One that was deleted, and may be put back still, is in it once it is.
      */
     public @NonNull BoardEvent add(ParticipantPrincipal actor, UUID sessionId, UUID mapId, TravelPartyDto wanted) {
         GameMap map = access.gmTravelMap(actor, sessionId, mapId);
@@ -76,7 +79,8 @@ public class TravelParties {
         access.requireImageOrNone(sessionId, wanted.imageId());
         TravelParty party = checked(wanted, wanted.id(), wanted.imageId(), land.grid(map.getGridShape()).size());
         limits.requireLength(Limit.PARTY_NAME_LENGTH, "The party's name", party.name(), null);
-        Set<UUID> pcs = pcs(map);
+        Set<UUID> pcs = new HashSet<>(pcs(map));
+        pcs.addAll(undo.pcs(sessionId));
         List<UUID> members = wanted.members() == null || !party.ofPlayers() ? List.of()
                 : wanted.members().stream().filter(pcs::contains).distinct().toList();
         return change(land, () -> {

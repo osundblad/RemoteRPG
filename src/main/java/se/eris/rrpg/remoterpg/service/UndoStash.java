@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.domain.ObjectFrame;
 import se.eris.rrpg.remoterpg.domain.StairsWay;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.Kind;
@@ -43,6 +44,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 /**
  * What was deleted from the maps lately, and the pictures of maps the GM replaced or removed, kept in memory so the one
@@ -410,6 +412,15 @@ public class UndoStash {
             add.accept(kept);
             trim(kept);
         }
+    }
+
+    /** The characters of the campaign's PCs that were deleted and may be put back still. */
+    @NonNull Set<UUID> pcs(UUID sessionId) {
+        Instant oldest = clock.instant().minus(keep);
+        return byUndoId.values().stream()
+                .filter(kept -> kept.sessionId.equals(sessionId) && !kept.at.isBefore(oldest))
+                .flatMap(kept -> kept.tokens.stream()).filter(token -> token.getType() == TokenType.PC)
+                .map(Token::getCharacterId).collect(Collectors.toSet());
     }
 
     /** Refuses an undo id that something is kept under already. */

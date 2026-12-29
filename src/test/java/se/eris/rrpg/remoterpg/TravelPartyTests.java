@@ -244,6 +244,49 @@ class TravelPartyTests {
         }
 
         @Test
+        void haveAPcAgainThatWasDeletedBeforeItsParty_onceBothArePutBack() {
+            UUID tove = pc("Tove");
+            add(scouts, List.of(tove));
+            UUID undoId = UUID.randomUUID();
+            tokens.removeToken(gm, sessionId, boardId, new RemoveTokenCommand(token("Tove").id(), undoId));
+            TravelPartyDto before = party(scouts);
+            remove(scouts);
+
+            parties.add(gm, sessionId, travelId, before);
+            undo.restore(gm, sessionId, new RestoreCommand(undoId));
+
+            assertThat(party(scouts).members()).containsExactly(tove);
+        }
+
+        @Test
+        void takeNoPcThatNeverWas_norOneOfAnNpc() {
+            UUID orc = tokens.addToken(gm, sessionId, boardId, Dtos.addToken(TokenType.NPC, "Orc", "", 70, 70,
+                    "#ffffff", null, null)).token().characterId();
+            tokens.removeToken(gm, sessionId, boardId, new RemoveTokenCommand(token("Orc").id(), UUID.randomUUID()));
+
+            add(scouts, List.of(orc, UUID.randomUUID()));
+
+            assertThat(party(scouts).members()).isEmpty();
+        }
+
+        @Test
+        void tellThePlayersAnew_whenAPcGoesWithItsMap(ApplicationEvents events) {
+            UUID tove = pc("Tove");
+            add(scouts, List.of(tove));
+            UUID another = maps.addMap(gm, sessionId, new AddMapCommand("Another",
+                    new NewTravelMap(COLUMNS, 6, GridShape.HEX_POINTY, TravelTerrain.PLAIN, null))).mapId();
+            parties.add(gm, sessionId, another, dto(UUID.randomUUID(), null, 8, List.of(tove)));
+
+            maps.removeMap(gm, sessionId, another);
+            assertThat(events.stream(PartyPlayersChanged.class)).as("her place there went with that map").isEmpty();
+
+            maps.removeMap(gm, sessionId, boardId);
+            assertThat(events.stream(PartyPlayersChanged.class)).singleElement().satisfies(told ->
+                    assertThat(told.events()).extracting(BoardEvent::mapId).containsExactly(travelId));
+            assertThat(playersHeard(events)).isEmpty();
+        }
+
+        @Test
         void tellThePlayersOnceAMap_howeverManyPcsAreOthers(ApplicationEvents events) {
             UUID bob = campaign.join(members, "Bob").participantId();
             List<UUID> pcs = List.of(pc("Tove"), pc("Ask"), pc("Embla"));
