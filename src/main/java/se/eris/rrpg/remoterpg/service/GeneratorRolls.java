@@ -130,19 +130,25 @@ public class GeneratorRolls {
     /** The project's tables to roll on by itself; refused when they count as larger than those of a campaign may. */
     private List<Table> modelsOf(GeneratorProject project, String asker) {
         requireRollable(project.getId());
-        return parsed.models(project, asker);
+        try {
+            return parsed.models(project, asker);
+        } catch (TablesTooLargeException e) { // it grew meanwhile
+            throw Errors.overLimit(e.toRollOnOne());
+        }
     }
 
     private void requireRollable(UUID projectId) {
-        requireRollable(sizes.of(projectId));
+        try {
+            requireRollable(sizes.of(projectId));
+        } catch (TablesTooLargeException e) {
+            throw Errors.overLimit(e.toRollOnOne());
+        }
     }
 
     private void requireRollable(long size) {
         long most = limits.of(Limit.CAMPAIGN_TABLE_BYTES);
         if (size > most) {
-            throw Errors.overLimit("This project's tables are " + GeneratorService.megabytes(size)
-                    + " MB and can be at most " + GeneratorService.megabytes(most)
-                    + " MB to be rolled on. Delete some, or put some in another project");
+            throw new TablesTooLargeException(size, most);
         }
     }
 
@@ -321,11 +327,7 @@ public class GeneratorRolls {
      * @throws TablesTooLargeException when they are
      */
     void requireRollable(List<UUID> projectIds) {
-        long most = limits.of(Limit.CAMPAIGN_TABLE_BYTES);
-        long bytes = sizes.of(projectIds);
-        if (bytes > most) {
-            throw new TablesTooLargeException(bytes, most);
-        }
+        requireRollable(sizes.of(projectIds));
     }
 
     /**
@@ -382,6 +384,7 @@ public class GeneratorRolls {
                 byName.putIfAbsent(table.getName(), table);
             }
         }
+        requireRollable(projectIds); // the last one, or several a little, may have grown before they were read
         return new Joined(List.copyOf(byName.values()), read);
     }
 

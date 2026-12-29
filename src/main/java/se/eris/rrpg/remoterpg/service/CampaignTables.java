@@ -165,12 +165,13 @@ public class CampaignTables {
         if (!session.getRules().tablesProjectIds().contains(projectId)) {
             throw new IllegalArgumentException("the campaign does not link to its table project");
         }
+        List<Table> all;
         try {
             rolls.requireRollable(session.getRules().tablesProjectIds());
+            all = read.computeIfAbsent(projectId, id -> tablesOf(List.of(id), session));
         } catch (TablesTooLargeException e) {
             throw new IllegalArgumentException(e.toRoll(), e);
         }
-        List<Table> all = read.computeIfAbsent(projectId, id -> tablesOf(List.of(id), session));
         if (all.stream().noneMatch(one -> one.getName().equals(table))) {
             throw new IllegalArgumentException("its table project has no such table");
         }

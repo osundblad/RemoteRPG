@@ -23,7 +23,7 @@ class TableSizeMigrationTests {
 
     @Test
     void theTablesThereAreAlreadyAndNewOnesGetTheirSize() throws Exception {
-        db.migrate("141");
+        db.migrate("142");
         db.execute("INSERT INTO generator_project (id, owner, owner_name, name, created_at, updated_at) VALUES"
                 + " ('00000000-0000-0000-0000-000000000001', 'local', 'GM', 'Loot', now(), now())");
         insert("before", SHORT_ROWS, "null");
