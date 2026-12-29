@@ -20,12 +20,20 @@ describe('who is in a party', () => {
   const pcs = ['ari', 'cia', null].map((characterId) => ({ characterId }) as Token);
 
   it('is the first for those in no other', () => {
-    expect(partyOf(travel, 'ari')).toBe(scouts);
-    expect(partyOf(travel, 'cia')).toBe(first);
-    expect(partyOf(travel, null)).toBe(first);
+    expect(partyOf(travel, { characterId: 'ari' })).toBe(scouts);
+    expect(partyOf(travel, { characterId: 'cia' })).toBe(first);
+    expect(partyOf(travel, { characterId: null })).toBe(first);
     expect(pcsIn(travel, scouts, pcs)).toEqual([pcs[0]]);
     expect(pcsIn(travel, first, pcs)).toEqual([pcs[1], pcs[2]]);
     expect(pcsIn(travel, patrol, pcs)).toEqual([]);
+  });
+
+  it('is known to the players by whose the PCs are', () => {
+    const told = { ...scouts, members: [], players: ['alice'] };
+    const theirs = { ...travel, parties: [{ ...first, players: [] }, told] };
+    const pc = (ownerParticipantId: string) => ({ characterId: null, ownerParticipantId });
+    expect(partyOf(theirs, pc('alice'))).toBe(told);
+    expect(partyOf(theirs, pc('bob')).id).toBe(first.id);
   });
 
   it('is told of one party at a time', () => {

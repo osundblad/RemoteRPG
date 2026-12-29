@@ -18,19 +18,27 @@ export function partyById(travel: TravelMap, id: string | null): TravelParty | n
   return travel.parties.find((party) => party.id === id) ?? null;
 }
 
-/** The party a PC is in, by its character. */
-export function partyOf(travel: TravelMap, characterId: string | null | undefined): TravelParty {
+/**
+ * The party a PC is in: by its character, or, as the players are not told those, by whose it is. A player with PCs in
+ * several parties so has all of them in one of those.
+ */
+export function partyOf(
+  travel: TravelMap,
+  pc: Partial<Pick<Token, 'characterId' | 'ownerParticipantId'>>,
+): TravelParty {
+  const { characterId, ownerParticipantId } = pc;
   return (
-    travel.parties.find((party) => !!characterId && party.members.includes(characterId)) ??
-    firstParty(travel)
+    travel.parties.find((party) =>
+      characterId
+        ? party.members.includes(characterId)
+        : !!ownerParticipantId && !!party.players?.includes(ownerParticipantId),
+    ) ?? firstParty(travel)
   );
 }
 
 /** Those of the PCs that are in the party. */
 export function pcsIn(travel: TravelMap, party: TravelParty, pcs: readonly Token[]): Token[] {
-  return party.kind === 'PLAYERS'
-    ? pcs.filter((pc) => partyOf(travel, pc.characterId).id === party.id)
-    : [];
+  return party.kind === 'PLAYERS' ? pcs.filter((pc) => partyOf(travel, pc).id === party.id) : [];
 }
 
 /** The parties with these, each in place of the one with its id, new ones last. */

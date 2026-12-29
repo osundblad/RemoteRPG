@@ -46,14 +46,16 @@ public class TravelParties {
     private final BoardAccess access;
     private final TravelSuggestions suggestions;
     private final TokenCache tokens;
+    private final PartyPlayers players;
     private final Limits limits;
 
     public TravelParties(TravelMapRepository lands, BoardAccess access, TravelSuggestions suggestions, TokenCache tokens,
-                         Limits limits) {
+                         PartyPlayers players, Limits limits) {
         this.lands = lands;
         this.access = access;
         this.suggestions = suggestions;
         this.tokens = tokens;
+        this.players = players;
         this.limits = limits;
     }
 
@@ -200,7 +202,7 @@ public class TravelParties {
         }
         BoardEvent event = change(land, () -> {
             land.put(party.withBehind(party.behind() - used));
-            others.forEach(other -> land.put(other.withBehind(other.behind() + passed)));
+            others.forEach(other -> land.put(later(other, passed)));
         });
         return new Spent(map.getId(), party.id(), used, passed, others.stream().map(TravelParty::id).toList(),
                 List.of(event));
@@ -215,7 +217,7 @@ public class TravelParties {
         return List.of(change(land, () -> {
             TravelParty party = land.party(spent.partyId());
             if (party != null) {
-                land.put(party.withBehind(party.behind() + spent.used()));
+                land.put(later(party, spent.used()));
             }
             for (UUID id : spent.others()) {
                 TravelParty other = land.party(id);
@@ -257,13 +259,15 @@ public class TravelParties {
         TravelMap land = require(mapId);
         List<TravelParty> parties = land.getParties();
         Set<UUID> taken = new HashSet<>();
-        for (int i = 1; i < from.size(); i++) {
+        // A file whose maps share an id may give this one another's parties
+        for (int i = 1; i < Math.min(from.size(), parties.size()); i++) {
             List<UUID> members = from.get(i).members();
             if (members != null && parties.get(i).ofPlayers()) {
                 land.put(parties.get(i).withMembers(members.stream().filter(Objects::nonNull)
                         .map(characterIds::get).filter(id -> id != null && taken.add(id)).toList()));
             }
         }
+        players.letGo(land);
         lands.save(land);
     }
 
@@ -282,6 +286,11 @@ public class TravelParties {
     private static String name(@Nullable String name, TravelPartyKind kind) {
         return TravelMaps.named(name, kind == TravelPartyKind.PLAYERS ? TravelMap.THE_PARTY : "NPCs",
                 TravelMaps.MAX_PARTY_NAME, "The party's name");
+    }
+
+    /** The party behind by so many seconds more, at most as many as it may be. */
+    private static @NonNull TravelParty later(TravelParty party, long seconds) {
+        return party.withBehind(Math.min(TimeKeeper.MAX_NOW, party.behind() + seconds));
     }
 
     private static void requireBehind(long behind) {
@@ -317,8 +326,9 @@ public class TravelParties {
      */
     private @NonNull BoardEvent change(TravelMap land, Runnable change, List<UUID> cleared) {
         List<TravelParty> before = land.getParties();
-        TravelKnowledge known = TravelKnowledge.ofParties(land);
+        TravelKnowledge known = TravelKnowledge.ofParties(land, players.of(land));
         change.run();
+        players.letGo(land);
         caughtUp(land.getParties()).forEach(land::put);
         lands.save(land);
         List<UUID> left = cleared.isEmpty() ? null : cleared;
@@ -327,7 +337,7 @@ public class TravelParties {
         List<UUID> gone = before.stream().map(TravelParty::id).filter(id -> land.party(id) == null).toList();
         return TravelMaps.changed(land.getMapId(), TravelChange.builder().parties(changed.isEmpty() ? null : changed)
                         .partiesGone(gone.isEmpty() ? null : gone).suggestionsGone(left).build(),
-                TravelKnowledge.ofParties(land).since(known).suggestionsGone(left).build());
+                TravelKnowledge.ofParties(land, players.of(land)).since(known).suggestionsGone(left).build());
     }
 
     /** The parties with the one of the players' that has come furthest up with the in-game time. */
@@ -341,9 +351,13 @@ public class TravelParties {
     static @NonNull TravelParty require(TravelMap land, @Nullable UUID partyId) {
         TravelParty party = land.party(partyId);
         if (party == null) {
-            throw Errors.notFound("The party is no longer on the map");
+            throw gone();
         }
         return party;
+    }
+
+    static @NonNull RuntimeException gone() {
+        return Errors.notFound("The party is no longer on the map");
     }
 
     private TravelMap require(UUID mapId) {

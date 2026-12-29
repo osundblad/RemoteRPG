@@ -399,6 +399,8 @@ describe('BoardTravel', () => {
       ...{ id, label: id, type, ownerParticipantId: owner, characterId: `c-${id}` },
     });
     const tokens = [token('Tove', 'p1'), token('Bo', 'p2'), token('Tove', 'p1')];
+    /** A token as the players have it. */
+    const told = (one: (typeof tokens)[number]) => ({ ...one, characterId: null });
     const first = travelParty({ hex: 5 });
     const scouts = travelParty({
       ...{ id: 'scouts', name: 'Scouts', hex: 9, behind: 7200, members: ['c-Tove'] },
@@ -411,7 +413,7 @@ describe('BoardTravel', () => {
       expect(gm.pcs().map((pc) => pc.id)).toEqual(['Bo', 'Tove']);
       expect(gm.ownPcs()).toHaveLength(2);
       TestBed.resetTestingModule();
-      const player = setup({}, { tokens, gm: false }).travel;
+      const player = setup({}, { tokens: tokens.map(told), gm: false }).travel;
       expect(player.ownPcs().map((pc) => pc.id)).toEqual(['Tove']);
     });
 
@@ -428,7 +430,9 @@ describe('BoardTravel', () => {
       activeMapId.set('m2');
       expect(travel.party()).toBe(first);
       TestBed.resetTestingModule();
-      expect(setup({ parties }, { tokens, gm: false }).travel.party()).toBe(scouts);
+      const theirs = { ...scouts, members: [], players: ['p1'] };
+      const known = { tokens: tokens.map(told), gm: false };
+      expect(setup({ parties: [first, theirs] }, known).travel.party()).toBe(theirs);
     });
 
     it('adds one where the first is, and NPCs nowhere yet, hidden; what is new is selected', () => {

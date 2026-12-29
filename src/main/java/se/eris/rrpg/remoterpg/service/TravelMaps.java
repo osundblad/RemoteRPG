@@ -75,11 +75,13 @@ public class TravelMaps {
     private final ParticipantRepository participants;
     /** What is taken now, on top of the most the code takes. */
     private final Limits limits;
+    private final PartyPlayers players;
 
     public TravelMaps(TravelMapRepository lands, TravelSiteRepository sites, GameMapRepository maps,
                       BoardAccess access, TravelSuggestions suggestions, RemovedSites removed,
-                      ParticipantRepository participants, Limits limits) {
+                      ParticipantRepository participants, PartyPlayers players, Limits limits) {
         this.limits = limits;
+        this.players = players;
         this.lands = lands;
         this.sites = sites;
         this.maps = maps;
@@ -152,7 +154,8 @@ public class TravelMaps {
         TravelGrid grid = land.grid(map.getGridShape());
         requireHexes(grid, painted);
         List<Integer> hexes = painted.hexes();
-        TravelKnowledge before = TravelKnowledge.of(land, grid, hexes, List.of());
+        Map<UUID, UUID> owners = players.of(land);
+        TravelKnowledge before = TravelKnowledge.of(land, grid, hexes, List.of(), owners);
         for (int i = 0; i < hexes.size(); i++) {
             int hex = hexes.get(i);
             if (painted.terrain() != null) {
@@ -177,7 +180,7 @@ public class TravelMaps {
         }
         lands.save(land);
         return changed(mapId, TravelChange.builder().hexes(stored(land, hexes, painted)).build(),
-                TravelKnowledge.of(land, grid, hexes, List.of()).since(before).build());
+                TravelKnowledge.of(land, grid, hexes, List.of(), owners).since(before).build());
     }
 
     /** GM only: what the land is painted over; without an image, nothing. The players hear nothing of it. */
@@ -310,6 +313,10 @@ public class TravelMaps {
             throw Errors.forbidden("You are no longer in this campaign");
         }
         TravelMap land = require(mapId);
+        TravelParty party = land.party(wanted.partyId());
+        if (party != null && !party.ofPlayers()) { // answered as one that is gone: it may be hidden from the player
+            throw TravelParties.gone();
+        }
         requireRoute(land, land.grid(map.getGridShape()), wanted);
         TravelSuggestionDto route = new TravelSuggestionDto(actor.participantId(), List.copyOf(wanted.hexes()),
                 wanted.way(), wanted.partyId() == null ? mapId : wanted.partyId());
@@ -371,7 +378,8 @@ public class TravelMaps {
         hexes.stream().filter(hex -> land.isExplored(hex) != explored)
                 .forEach(hex -> touched.addAll(grid.around(hex, 1)));
         List<TravelSite> onMap = touched.isEmpty() ? List.of() : sites.findByMapIdOrderByCreatedAt(land.getMapId());
-        TravelKnowledge before = TravelKnowledge.of(land, grid, touched, onMap);
+        Map<UUID, UUID> owners = players.of(land);
+        TravelKnowledge before = TravelKnowledge.of(land, grid, touched, onMap, owners);
         List<Integer> changed = hexes.stream().filter(hex -> land.setExplored(hex, explored)).toList();
         if (moved != null) {
             land.put(moved);
@@ -383,7 +391,7 @@ public class TravelMaps {
         TravelChange change = TravelChange.builder().explored(explored ? told : null)
                 .unexplored(explored ? null : told)
                 .parties(moved == null ? null : List.of(TravelPartyDto.from(moved))).suggestionsGone(left).build();
-        return changed(land.getMapId(), change, TravelKnowledge.of(land, grid, touched, onMap).since(before)
+        return changed(land.getMapId(), change, TravelKnowledge.of(land, grid, touched, onMap, owners).since(before)
                 .explored(change.explored()).unexplored(change.unexplored())
                 .suggestionsGone(left).build());
     }
@@ -409,7 +417,9 @@ public class TravelMaps {
         }
         List<TravelSite> onMap = sites.findByMapIdOrderByCreatedAt(mapId);
         TravelSite site = onMap.stream().filter(s -> s.getId().equals(wanted.id())).findFirst().orElse(null);
-        TravelKnowledge before = TravelKnowledge.of(land, grid, List.of(), site == null ? List.of() : List.of(site));
+        Map<UUID, UUID> owners = players.of(land);
+        TravelKnowledge before = TravelKnowledge.of(land, grid, List.of(),
+                site == null ? List.of() : List.of(site), owners);
         boolean added = site == null;
         if (added) {
             // Looked for again last: one put back meanwhile is let go of only when it is there.
@@ -439,7 +449,7 @@ public class TravelMaps {
                 || maps.findByIdAndSessionId(wanted.localMapId(), sessionId).isEmpty() ? null : wanted.localMapId());
         sites.save(site);
         return changed(mapId, TravelChange.builder().sites(List.of(TravelSiteDto.from(site))).build(),
-                TravelKnowledge.of(land, grid, List.of(), List.of(site)).since(before).build());
+                TravelKnowledge.of(land, grid, List.of(), List.of(site), owners).since(before).build());
     }
 
     /** GM only: takes a site off the map; saving it again with its id puts it back. */
@@ -449,11 +459,12 @@ public class TravelMaps {
         TravelMap land = require(mapId);
         TravelGrid grid = land.grid(map.getGridShape());
         TravelSite site = BoardValidation.requireOnMap(sites, cmd.siteId(), mapId, "Site");
-        TravelKnowledge before = TravelKnowledge.of(land, grid, List.of(), List.of(site));
+        Map<UUID, UUID> owners = players.of(land);
+        TravelKnowledge before = TravelKnowledge.of(land, grid, List.of(), List.of(site), owners);
         removed.keep(mapId, site);
         sites.delete(site);
         return changed(mapId, TravelChange.builder().sitesGone(List.of(site.getId())).build(),
-                TravelKnowledge.of(land, grid, List.of(), List.of()).since(before).build());
+                TravelKnowledge.of(land, grid, List.of(), List.of(), owners).since(before).build());
     }
 
     /** The change as the GMs are told of it and as the players are, who hear nothing of one that is nothing to them. */
@@ -486,7 +497,8 @@ public class TravelMaps {
                     land.getParties().stream().map(TravelPartyDto::from).toList());
         }
         TravelGrid grid = land.grid(map.getGridShape());
-        TravelKnowledge known = TravelKnowledge.of(land, grid, List.of(), onMap);
+        Map<UUID, UUID> owners = players.of(land);
+        TravelKnowledge known = TravelKnowledge.of(land, grid, List.of(), onMap, owners);
         TravelHexes hexes = TravelKnowledge.whole(land, grid);
         return new TravelDto(land.getColumns(), land.getRows(), hexes.terrain(), hexes.vegetation(), hexes.altitude(),
                 hexes.lines(), land.getExplored().clone(), null, List.copyOf(known.sites().values()), null,
@@ -536,7 +548,7 @@ public class TravelMaps {
             return from.parties();
         }
         return List.of(from.party() != null ? from.party()
-                : new TravelPartyDto(null, null, null, TravelMap.THE_PARTY, null, false, null, null));
+                : new TravelPartyDto(null, null, null, TravelMap.THE_PARTY, null, false, null, null, null));
     }
 
     /** All the bits set. */

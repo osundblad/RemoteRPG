@@ -159,7 +159,7 @@ export class TravelCommands {
       }
       case 'join': {
         const { characterId, partyId } = step;
-        const from = partyOf(travel, characterId);
+        const from = partyOf(travel, { characterId });
         if (from.id === partyId || !partyById(travel, partyId)) {
           return null;
         }

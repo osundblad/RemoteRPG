@@ -401,7 +401,7 @@ export class PartiesPanel {
 
   protected join(pc: Token, partyId: string): void {
     const party = this.players().find(({ id }) => id === partyId);
-    if (party && partyOf(this.travel.travel()!, pc.characterId).id !== partyId) {
+    if (party && partyOf(this.travel.travel()!, pc).id !== partyId) {
       this.travel.joinParty(pc, party);
     }
   }

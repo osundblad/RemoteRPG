@@ -18,12 +18,14 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.ExploreHexesCommand;
 import se.eris.rrpg.remoterpg.dto.HidePartyCommand;
 import se.eris.rrpg.remoterpg.dto.JourneyDto;
+import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.NewTravelMap;
 import se.eris.rrpg.remoterpg.dto.PartyLookCommand;
 import se.eris.rrpg.remoterpg.dto.PartyMemberCommand;
 import se.eris.rrpg.remoterpg.dto.PartyTimeCommand;
 import se.eris.rrpg.remoterpg.dto.PlacePartyCommand;
 import se.eris.rrpg.remoterpg.dto.RemovePartyCommand;
+import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.ResourcesRequest;
 import se.eris.rrpg.remoterpg.dto.RestDto;
 import se.eris.rrpg.remoterpg.dto.RestRequest;
@@ -55,9 +57,14 @@ import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
@@ -75,6 +82,8 @@ class TravelPartyTests {
     private static final long MORNING = 8 * HOUR;
     /** How long a hex of plain land takes. */
     private static final long HEX = 2 * HOUR;
+    /** The furthest a party may be behind: the end of Day 100 000. */
+    private static final long MOST = 100_000 * GameTime.DAY - 1;
 
     @Autowired
     SessionService sessions;
@@ -160,6 +169,56 @@ class TravelPartyTests {
             assertThat(gone.travelChange().partiesGone()).containsExactly(scouts);
             assertThat(heard(gone).partiesGone()).containsExactly(scouts);
             assertThat(land(player).parties()).extracting(TravelPartyDto::id).containsExactly(travelId, others);
+        }
+
+        @Test
+        void isToldThePlayersByWhosePcsAreInIt_neverByTheCharactersIds() throws IOException {
+            assertThat(board(snapshots, gm, sessionId).maps().getFirst().revealed()).isTrue();
+            UUID hidden = maps.addMap(gm, sessionId, new AddMapCommand("Hidden")).mapId();
+            UUID tove = tokens.addToken(gm, sessionId, hidden, Dtos.addToken(TokenType.PC, "Tove", "", 70, 70, "#ffffff",
+                    player.participantId(), null)).token().characterId();
+
+            BoardEvent added = add(scouts, List.of(tove, pc("Ask")));
+            BoardEvent placed = place(scouts, 9);
+
+            for (TravelPartyDto told : List.of(heard(added).parties().getFirst(), heard(placed).parties().getFirst(),
+                    land(player).parties().getLast())) {
+                assertThat(told.id()).isEqualTo(scouts);
+                assertThat(told.members()).isEmpty();
+                assertThat(told.players()).containsExactly(player.participantId());
+            }
+            assertThat(land(player).parties().getFirst().players()).as("the first has those in no other").isEmpty();
+            assertThat(party(scouts).players()).as("the GM has the characters").isNull();
+            join(tove, null);
+            assertThat(heard(remove(scouts)).partiesGone()).containsExactly(scouts);
+        }
+
+        @Test
+        void letGoOfAPcThatIsGone_asThePartiesChange() {
+            UUID tove = pc("Tove");
+            UUID ask = pc("Ask");
+            add(scouts, List.of(tove, ask));
+            UUID token = board(snapshots, gm, sessionId).maps().getFirst().tokens().stream()
+                    .filter(there -> there.label().equals("Ask")).findFirst().orElseThrow().id();
+            tokens.removeToken(gm, sessionId, boardId, new RemoveTokenCommand(token, null));
+
+            join(tove, scouts);
+
+            assertThat(party(scouts).members()).containsExactly(tove);
+        }
+
+        @Test
+        void aJourneyIsNotTakenBackUnderAnotherPartySince_withoutTimeEither() {
+            add(scouts, List.of());
+            JourneyDto first = travel(null, 9, 10);
+            JourneyDto second = travel(scouts, 9, 10);
+
+            refused(() -> journeys.undo(sessionId, travelId, first.id(), gm), HttpStatus.CONFLICT,
+                    "Another party has traveled since");
+
+            journeys.undo(sessionId, travelId, second.id(), gm);
+            journeys.undo(sessionId, travelId, first.id(), gm);
+            assertThat(land(player).terrain()[10]).isZero();
         }
 
         @Test
@@ -258,6 +317,54 @@ class TravelPartyTests {
         }
     }
 
+    /** A file changed by hand: its travel maps share an id, and one who is no PC is listed in a party. */
+    @Test
+    void aCraftedCampaignFileComesInWithTheMembersThatCanBe() throws IOException {
+        UUID tove = pc("Tove");
+        UUID orc = tokens.addToken(gm, sessionId, boardId, Dtos.addToken(TokenType.NPC, "Orc", "", 70, 70, "#ffffff",
+                null, null)).token().characterId();
+        add(scouts, List.of(tove));
+        UUID another = maps.addMap(gm, sessionId, new AddMapCommand("Another",
+                new NewTravelMap(COLUMNS, 6, GridShape.HEX_POINTY, TravelTerrain.PLAIN, null))).mapId();
+        ByteArrayOutputStream file = new ByteArrayOutputStream();
+        archives.export(sessionId, file);
+
+        byte[] listed = edited(file.toByteArray(), json -> json.replaceAll("(\"members\"\\s*:\\s*\\[\\s*)\"" + tove,
+                "$1\"" + orc + "\", \"" + tove));
+        assertThat(imported(listed).get(1).travel().parties().get(1).members()).hasSize(1);
+        byte[] shared = edited(file.toByteArray(), json -> json.replace(another.toString(), travelId.toString()));
+        assertThat(imported(shared)).hasSize(3);
+    }
+
+    private List<MapBoardDto> imported(byte[] file) throws IOException {
+        var in = archives.importArchive(new ByteArrayInputStream(file), "GM", null);
+        return board(snapshots, new ParticipantPrincipal(in.participantId(), in.sessionId(), gm.role()),
+                in.sessionId()).maps();
+    }
+
+    /** The ZIP with its JSON files changed, which has to change something. */
+    private static byte[] edited(byte[] zip, UnaryOperator<String> edit) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        boolean changed = false;
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(zip));
+             ZipOutputStream to = new ZipOutputStream(out)) {
+            for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+                byte[] bytes = in.readAllBytes();
+                if (entry.getName().endsWith(".json")) {
+                    String json = new String(bytes, StandardCharsets.UTF_8);
+                    String after = edit.apply(json);
+                    changed |= !after.equals(json);
+                    bytes = after.getBytes(StandardCharsets.UTF_8);
+                }
+                to.putNextEntry(new ZipEntry(entry.getName()));
+                to.write(bytes);
+                to.closeEntry();
+            }
+        }
+        assertThat(changed).isTrue();
+        return out.toByteArray();
+    }
+
     @Nested
     class Time {
 
@@ -315,6 +422,15 @@ class TravelPartyTests {
 
             refused(() -> behind(-1), HttpStatus.BAD_REQUEST, "that far behind");
             refused(() -> behind(Long.MAX_VALUE), HttpStatus.BAD_REQUEST, "that far behind");
+        }
+
+        @Test
+        void aPartyIsNeverFurtherBehindThanItMayBe() {
+            behind(MOST);
+
+            travel(null, 9);
+
+            assertThat(party(scouts).behind()).isEqualTo(MOST);
         }
 
         /** Those of the party that is gone have the first catch up with where they were. */
@@ -404,7 +520,9 @@ class TravelPartyTests {
                     dto(riders, TravelPartyKind.NPC, 8, List.of(tove)));
             assertThat(added.travelChange().parties().getFirst().members()).isEmpty();
             refused(() -> travel(riders, 9), HttpStatus.BAD_REQUEST, "Only the players' parties");
-            refused(() -> suggest(riders, 9), HttpStatus.BAD_REQUEST, "Only the players' parties");
+            for (UUID unseen : List.of(riders, UUID.randomUUID())) { // hidden, and never there: told the same
+                refused(() -> suggest(unseen, 9), HttpStatus.NOT_FOUND, "no longer on the map");
+            }
             refused(() -> join(tove, riders), HttpStatus.BAD_REQUEST, "no party of NPCs");
             refused(() -> parties.setBehind(gm, sessionId, travelId, new PartyTimeCommand(riders, 5)),
                     HttpStatus.BAD_REQUEST, "keeps no time");
@@ -427,11 +545,11 @@ class TravelPartyTests {
 
     private BoardEvent addNpcs(int hex, boolean hidden) {
         return parties.add(gm, sessionId, travelId,
-                new TravelPartyDto(riders, TravelPartyKind.NPC, hex, "Riders", null, hidden, null, null));
+                new TravelPartyDto(riders, TravelPartyKind.NPC, hex, "Riders", null, hidden, null, null, null));
     }
 
     private static TravelPartyDto dto(UUID id, TravelPartyKind kind, int hex, List<UUID> characters) {
-        return new TravelPartyDto(id, kind, hex, "Scouts", null, false, null, characters);
+        return new TravelPartyDto(id, kind, hex, "Scouts", null, false, null, characters, null);
     }
 
     private BoardEvent remove(UUID id) {

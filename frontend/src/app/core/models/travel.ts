@@ -90,8 +90,10 @@ export interface TravelParty {
   hidden: boolean;
   /** How many seconds it is behind the in-game time; null for the players. */
   behind: number | null;
-  /** The characters of the PCs in it; none for the first party, which has those in no other. */
+  /** The characters of the PCs in it; none for the first party, which has those in no other, and for the players. */
   members: string[];
+  /** For the players, who are not told the characters: the players whose PCs are in it. */
+  players?: string[] | null;
 }
 
 /** What kind of place a site is. */

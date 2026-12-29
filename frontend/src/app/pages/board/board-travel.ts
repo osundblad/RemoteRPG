@@ -80,8 +80,12 @@ export class BoardTravel {
   readonly pcs = computed<Token[]>(() => {
     const characters = new Map<string, Token>();
     for (const token of (this.store.board()?.maps ?? []).flatMap((map) => map.tokens ?? [])) {
-      if (token.type === 'PC' && token.ownerParticipantId && !characters.has(whose(token))) {
-        characters.set(whose(token), token);
+      if (token.type === 'PC' && token.ownerParticipantId) {
+        // The players are not told which tokens are the same character: theirs of one name are taken to be
+        const who = token.characterId ?? `${token.ownerParticipantId} ${token.label}`;
+        if (!characters.has(who)) {
+          characters.set(who, token);
+        }
       }
     }
     return [...characters.values()].sort((a, b) => a.label.localeCompare(b.label));
@@ -109,7 +113,7 @@ export class BoardTravel {
     const [own] = this.ownPcs();
     return (
       partyById(travel, this.selectedParty()) ??
-      (this.store.isGm() || !own ? firstParty(travel) : partyOf(travel, own.characterId))
+      (this.store.isGm() || !own ? firstParty(travel) : partyOf(travel, own))
     );
   });
   /** Whether there is more than one party, so that it has to be said which is meant. */

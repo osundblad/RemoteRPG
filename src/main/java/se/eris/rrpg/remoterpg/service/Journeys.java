@@ -189,7 +189,8 @@ public class Journeys {
         if (!isWhereItCame(map, journey)) {
             throw Errors.conflict("The party has moved on since: take that back first");
         }
-        if (journey.spent != null && kept.stream().dropWhile(j -> j != journey).anyMatch(later -> later.spent != null
+        // Its time counts on this one's, and it may stand in what this one explored.
+        if (kept.stream().dropWhile(j -> j != journey).anyMatch(later -> later.over != null
                 && later.mapId.equals(mapId) && !later.partyId.equals(journey.partyId))) {
             throw Errors.conflict("Another party has traveled since: take that back first");
         }
