@@ -15,7 +15,9 @@ import { hexCount } from './travel-time';
       <section class="board-notice floating" aria-label="Something on the way">
         <div role="status">
           <strong>{{
-            met.asked ? 'Something on the way. Only you see this.' : 'The party has stopped here'
+            met.asked
+              ? 'Something on the way. Only you see this.'
+              : met.party.name + ' stopped here'
           }}</strong>
           <p>{{ met.what ?? met.problem ?? 'Make up what it is: no table is chosen for it.' }}</p>
           @if (met.asked) {
@@ -27,7 +29,7 @@ import { hexCount } from './travel-time';
             <button
               type="button"
               class="small primary"
-              title="The party travels there and stops"
+              title="Travel there and stop"
               (click)="journey.stopThere()"
             >
               Stop there
@@ -35,7 +37,7 @@ import { hexCount } from './travel-time';
             <button
               type="button"
               class="small"
-              title="The party goes on as if nothing were there"
+              title="Go on as if nothing were there"
               (click)="journey.ignore()"
             >
               Ignore it

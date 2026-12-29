@@ -3,9 +3,11 @@ package se.eris.rrpg.remoterpg.service;
 import org.jspecify.annotations.NonNull;
 import se.eris.rrpg.remoterpg.domain.TravelGrid;
 import se.eris.rrpg.remoterpg.domain.TravelMap;
+import se.eris.rrpg.remoterpg.domain.TravelParty;
 import se.eris.rrpg.remoterpg.domain.TravelSite;
 import se.eris.rrpg.remoterpg.dto.TravelChange;
 import se.eris.rrpg.remoterpg.dto.TravelHexes;
+import se.eris.rrpg.remoterpg.dto.TravelPartyDto;
 import se.eris.rrpg.remoterpg.dto.TravelSiteDto;
 
 import java.util.ArrayList;
@@ -17,13 +19,15 @@ import java.util.UUID;
 
 /**
  * What the players know of some hexes and sites of a travel map at one moment: nothing of a hex they have not explored
- * but the rivers and roads it shares with one they have, and of the sites those not hidden in the hexes they have. This
+ * but the rivers and roads it shares with one they have, and of the sites and the NPCs' parties those not hidden
+ * in the hexes they have; of their own parties they always know. This
  * is the one place that says so; taken before a change and after it, the two tell what the players learn of the change.
  */
-record TravelKnowledge(Map<Integer, View> hexes, Map<UUID, TravelSiteDto> sites) {
+record TravelKnowledge(Map<Integer, View> hexes, Map<UUID, TravelSiteDto> sites, Map<UUID, TravelPartyDto> parties) {
 
+    /** {@code owners}: whose the PCs in the parties are (see {@link PartyPlayers}). */
     static @NonNull TravelKnowledge of(TravelMap land, TravelGrid grid, Collection<Integer> hexes,
-                                       Collection<TravelSite> sites) {
+                                       Collection<TravelSite> sites, Map<UUID, UUID> owners) {
         Map<Integer, View> known = new LinkedHashMap<>();
         for (int hex : hexes) {
             known.put(hex, View.of(land, grid, hex));
@@ -34,7 +38,18 @@ record TravelKnowledge(Map<Integer, View> hexes, Map<UUID, TravelSiteDto> sites)
                 knownSites.put(site.getId(), TravelSiteDto.from(site).forPlayers());
             }
         }
-        return new TravelKnowledge(known, knownSites);
+        return new TravelKnowledge(known, knownSites, ofParties(land, owners).parties);
+    }
+
+    /** What they know of the parties alone. */
+    static @NonNull TravelKnowledge ofParties(TravelMap land, Map<UUID, UUID> owners) {
+        Map<UUID, TravelPartyDto> known = new LinkedHashMap<>();
+        for (TravelParty party : land.getParties()) {
+            if (party.ofPlayers() || !party.hidden() && party.hex() != null && land.isExplored(party.hex())) {
+                known.put(party.id(), TravelPartyDto.forPlayers(party, owners));
+            }
+        }
+        return new TravelKnowledge(Map.of(), Map.of(), known);
     }
 
     /** What is other than it was {@code before}, of the same hexes and sites (one of which may have come or gone). */
@@ -44,7 +59,12 @@ record TravelKnowledge(Map<Integer, View> hexes, Map<UUID, TravelSiteDto> sites)
         List<TravelSiteDto> learned = sites.values().stream()
                 .filter(site -> !site.equals(before.sites.get(site.id()))).toList();
         List<UUID> gone = before.sites.keySet().stream().filter(id -> !sites.containsKey(id)).toList();
+        List<TravelPartyDto> partiesLearned = parties.values().stream()
+                .filter(party -> !party.equals(before.parties.get(party.id()))).toList();
+        List<UUID> partiesGone = before.parties.keySet().stream().filter(id -> !parties.containsKey(id)).toList();
         return TravelChange.builder()
+                .parties(partiesLearned.isEmpty() ? null : partiesLearned)
+                .partiesGone(partiesGone.isEmpty() ? null : partiesGone)
                 .hexes(changed.isEmpty() ? null : values(changed))
                 .sites(learned.isEmpty() ? null : learned)
                 .sitesGone(gone.isEmpty() ? null : gone);

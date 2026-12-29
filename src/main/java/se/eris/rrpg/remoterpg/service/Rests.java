@@ -62,7 +62,7 @@ public class Rests {
     private final GameMapRepository maps;
     private final SheetCampaigns campaigns;
     private final SheetProjection projection;
-    private final TokenCache tokenCache;
+    private final TravelParties parties;
     private final TimeKeeper time;
     private final PartyNames names;
     private final Clock clock;
@@ -70,32 +70,33 @@ public class Rests {
 
     @Autowired
     public Rests(CharacterSheetRepository sheets, GameMapRepository maps, SheetCampaigns campaigns,
-                 SheetProjection projection, TokenCache tokenCache, TimeKeeper time, PartyNames names) {
-        this(sheets, maps, campaigns, projection, tokenCache, time, names, Clock.systemUTC());
+                 SheetProjection projection, TravelParties parties, TimeKeeper time, PartyNames names) {
+        this(sheets, maps, campaigns, projection, parties, time, names, Clock.systemUTC());
     }
 
     Rests(CharacterSheetRepository sheets, GameMapRepository maps, SheetCampaigns campaigns,
-          SheetProjection projection, TokenCache tokenCache, TimeKeeper time, PartyNames names, Clock clock) {
+          SheetProjection projection, TravelParties parties, TimeKeeper time, PartyNames names, Clock clock) {
         this.names = names;
         this.sheets = sheets;
         this.maps = maps;
         this.campaigns = campaigns;
         this.projection = projection;
-        this.tokenCache = tokenCache;
+        this.parties = parties;
         this.time = time;
         this.clock = clock;
     }
 
     /**
      * What a rest did: the rest as the GM gets it, the sheets it changed, the PCs it was for as the Dice log's line
-     * names them ({@link PartyNames}), and how it moved the in-game time (null: it did not).
+     * names them ({@link PartyNames}), how it moved the in-game time (null: it did not), and what the boards are told of the
+     * parties of a travel map, which it may leave behind.
      */
     public record Done(RestDto rest, List<CharacterSheets.Change> changes, List<RollDto.PcRoll> pcs,
-                       TimeKeeper.Moved time) {
+                       TimeKeeper.Moved time, List<BoardEvent> parties) {
     }
 
     /**
-     * What taking a rest back did: the sheets it changed, the events of the in-game time going back, and the id of the
+     * What taking a rest back did: the sheets it changed, the events of the in-game time and the parties going back, and the id of the
      * time's line in the Dice log (null: the rest did not move it).
      */
     public record Undone(List<CharacterSheets.Change> changes, List<BoardEvent> events, UUID timeId) {
@@ -107,9 +108,9 @@ public class Rests {
 
     /**
      * A rest that can be taken back, when it was given, what it changed by character, and its move of the in-game time
-     * (null: none).
+     * (null: none), and how that passed for the parties of a travel map (null: on another map, or no time passed).
      */
-    private record Given(UUID id, Instant at, Map<UUID, Step> steps, UUID timeId) {
+    private record Given(UUID id, Instant at, Map<UUID, Step> steps, UUID timeId, TravelParties.@Nullable Spent spent) {
     }
 
     /** What a rest changes on a sheet: how much it has of each resource, and its current HP. */
@@ -123,7 +124,7 @@ public class Rests {
     }
 
     /**
-     * Gives the PCs on a map, or on a travel map the party's (see {@link TokenCache#pcsOn}), one of the campaign's
+     * Gives the PCs on a map, or on a travel map a party's (see {@link TravelParties#pcsOf}), one of the campaign's
      * rests, by name (ignoring case): one character once, however many of its tokens are there.
      *
      * @throws org.springframework.web.server.ResponseStatusException 400 when the campaign has no such rest, the rest
@@ -165,9 +166,9 @@ public class Rests {
             throw Errors.badRequest(rest.name() + " brings nothing back: no resource comes back with it, and it heals"
                     + " nobody");
         }
-        List<TokenDto> pcs = tokenCache.pcsOn(map);
+        List<TokenDto> pcs = parties.pcsOf(map, request.partyId());
         if (pcs.isEmpty() && seconds == 0) {
-            throw Errors.badRequest(map.isTravel() ? "No player has a PC to rest" : "There are no PCs on this map");
+            throw Errors.badRequest(map.isTravel() ? "The party has no PC to rest" : "There are no PCs on this map");
         }
         List<CharacterSheets.Change> changes = new ArrayList<>();
         Map<UUID, Step> steps = new HashMap<>();
@@ -190,12 +191,15 @@ public class Rests {
                 steps.put(pc.characterId(), new Step(before, after));
             }
         }
-        TimeKeeper.Moved moved = time.pass(sessionId, seconds, true);
+        TravelParties.Spent spent = map.isTravel() && seconds != 0 ? parties.spend(map, request.partyId(), seconds) : null;
+        TimeKeeper.Moved moved = time.pass(sessionId, spent == null ? seconds : spent.passed(), true);
         UUID id = UUID.randomUUID();
-        keep(sessionId, new Given(id, clock.instant(), Map.copyOf(steps), moved == null ? null : moved.id()));
+        keep(sessionId, new Given(id, clock.instant(), Map.copyOf(steps), moved == null ? null : moved.id(),
+                spent));
         RestDto done = new RestDto(id, rest.name(), pcs.stream().map(TokenDto::label).toList(),
                 moved == null ? null : moved.from(), moved == null ? null : moved.to());
-        return new Done(done, changes, names.inLog(map, pcs), moved);
+        return new Done(done, changes, names.inLog(map, pcs), moved,
+                spent == null ? List.of() : spent.events());
     }
 
     /**
@@ -218,8 +222,12 @@ public class Rests {
                 changes.add(projection.change(campaign, characterId, sheet, false));
             }
         }));
-        List<BoardEvent> events = rest.timeId() == null ? null : time.takeBack(sessionId, rest.timeId());
-        return new Undone(changes, events == null ? List.of() : events, events == null ? null : rest.timeId());
+        List<BoardEvent> events = new ArrayList<>(rest.spent() == null ? List.of() : parties.takeBack(rest.spent()));
+        List<BoardEvent> timeBack = rest.timeId() == null ? null : time.takeBack(sessionId, rest.timeId());
+        if (timeBack != null) {
+            events.addAll(timeBack);
+        }
+        return new Undone(changes, events, timeBack == null ? null : rest.timeId());
     }
 
     /** Brings back the resources on the sheet: those it has, with a maximum to fill to, or emptied. */

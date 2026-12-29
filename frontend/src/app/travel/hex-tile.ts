@@ -1,5 +1,6 @@
 import { HEX_RADIUS, HEX_WIDTH, HexShape } from '../core/hexes';
 import {
+  ARCHIPELAGO,
   CONIFERS,
   DESERT,
   FARMLAND,
@@ -7,6 +8,7 @@ import {
   GRASSLAND,
   HILLS,
   ICE,
+  isOpenWater,
   isWater,
   JUNGLE,
   LAKE,
@@ -14,7 +16,9 @@ import {
   MOUNTAINS,
   PEAKS,
   PLAIN,
+  REEF,
   SEA,
+  SHALLOWS,
   TUNDRA,
   UNEXPLORED,
 } from './land-kinds';
@@ -25,6 +29,8 @@ export type TileContext = CanvasRenderingContext2D;
 const TERRAIN_COLORS: Readonly<Record<number, string>> = {
   [UNEXPLORED]: '#32343e',
   [SEA]: '#27597d',
+  [SHALLOWS]: '#74bfda',
+  [ARCHIPELAGO]: '#2f6c8e',
   [LAKE]: '#3b86ad',
   [PLAIN]: '#a9b872',
   [HILLS]: '#b3a566',
@@ -52,6 +58,14 @@ const VEGETATION_SHARE: Readonly<Record<number, number>> = {
   [MOUNTAINS]: 0.25,
   [PEAKS]: 0.15,
 };
+
+/** Where the islands of an archipelago lie, and how large they are. */
+const ISLANDS: readonly { readonly at: readonly [number, number]; readonly size: number }[] = [
+  { at: [-13, -7], size: 9 },
+  { at: [8, -14], size: 7 },
+  { at: [14, 5], size: 9 },
+  { at: [-4, 13], size: 10 },
+];
 
 /** Room around a tile's hex, in board pixels, so tiles side by side in one picture do not run into each other. */
 export const TILE_MARGIN = 3;
@@ -88,7 +102,12 @@ export function drawHexTile(
   g.lineJoin = 'round';
   g.lineCap = 'round';
   drawTerrain(g, terrain);
-  if (terrain !== UNEXPLORED && !isWater(terrain)) {
+  if (terrain === ARCHIPELAGO) {
+    drawIslands(g, VEGETATION_COLORS[vegetation] ?? TERRAIN_COLORS[PLAIN]);
+  }
+  if (vegetation === REEF && isWater(terrain)) {
+    drawReef(g, terrain === ARCHIPELAGO);
+  } else if (terrain !== UNEXPLORED && !isOpenWater(terrain)) {
     drawVegetation(g, terrain, vegetation);
   }
 }
@@ -134,10 +153,10 @@ function triangle(g: TileContext, x: number, y: number, w: number, h: number, co
 }
 
 function drawTerrain(g: TileContext, terrain: number): void {
-  if (isWater(terrain)) {
-    g.strokeStyle = '#ffffff40';
+  if (isOpenWater(terrain)) {
+    g.strokeStyle = terrain === SHALLOWS ? '#ffffff80' : '#ffffff40';
     g.lineWidth = 1.7;
-    for (const y of terrain === SEA ? [-9, 1, 11] : [-2, 8]) {
+    for (const y of terrain === SEA ? [-9, 1, 11] : terrain === LAKE ? [-2, 8] : [3]) {
       g.beginPath();
       g.moveTo(-12, y);
       g.quadraticCurveTo(-6, y - 5, 0, y);
@@ -165,21 +184,73 @@ function drawTerrain(g: TileContext, terrain: number): void {
   }
 }
 
-function drawVegetation(g: TileContext, terrain: number, vegetation: number): void {
-  const plain = terrain === PLAIN;
-  const spots: readonly (readonly [number, number])[] = plain
+function drawIslands(g: TileContext, color: string): void {
+  for (const {
+    at: [x, y],
+    size,
+  } of ISLANDS) {
+    g.beginPath();
+    g.moveTo(x - size, y + 1);
+    g.quadraticCurveTo(x - size, y - size, x, y - size * 0.75);
+    g.quadraticCurveTo(x + size, y - size, x + size, y);
+    g.quadraticCurveTo(x + size * 0.7, y + size, x, y + size * 0.65);
+    g.quadraticCurveTo(x - size * 0.8, y + size * 0.9, x - size, y + 1);
+    g.closePath();
+    g.fillStyle = color;
+    g.fill();
+    g.strokeStyle = '#f0e4b8';
+    g.lineWidth = 1.5;
+    g.stroke();
+  }
+}
+
+/** Coral under the water, breaking the waves: branches, between the islands of an archipelago. */
+function drawReef(g: TileContext, between: boolean): void {
+  const spots = between
     ? [
-        [-12, 4],
-        [0, -8],
-        [12, 5],
-        [-1, 14],
+        [0, 1],
+        [-16, 9],
+        [17, -9],
       ]
     : [
-        [-15, -11],
-        [2, -17],
-        [15, -9],
+        [-13, -6],
+        [2, -14],
+        [14, -4],
+        [-6, 9],
+        [9, 13],
       ];
-  const size = plain ? 1 : 0.75;
+  g.strokeStyle = '#f2a27e';
+  g.lineWidth = 2;
+  for (const [x, y] of spots) {
+    g.beginPath();
+    g.moveTo(x, y + 4);
+    g.lineTo(x, y - 4);
+    g.moveTo(x, y + 2);
+    g.lineTo(x - 4, y - 2);
+    g.moveTo(x, y + 2);
+    g.lineTo(x + 4, y - 2);
+    g.stroke();
+  }
+}
+
+function drawVegetation(g: TileContext, terrain: number, vegetation: number): void {
+  const plain = terrain === PLAIN;
+  const islands = terrain === ARCHIPELAGO;
+  const spots: readonly (readonly [number, number])[] = islands
+    ? ISLANDS.map(({ at }) => at)
+    : plain
+      ? [
+          [-12, 4],
+          [0, -8],
+          [12, 5],
+          [-1, 14],
+        ]
+      : [
+          [-15, -11],
+          [2, -17],
+          [15, -9],
+        ];
+  const size = plain ? 1 : islands ? 0.6 : 0.75;
   switch (vegetation) {
     case GRASSLAND:
       g.strokeStyle = '#55722f90';
@@ -195,6 +266,15 @@ function drawVegetation(g: TileContext, terrain: number, vegetation: number): vo
     case FARMLAND:
       g.strokeStyle = '#7f6d28b0';
       g.lineWidth = 1.7;
+      if (islands) {
+        spots.forEach(([x, y]) => {
+          g.beginPath();
+          g.moveTo(x - 5, y + 1);
+          g.lineTo(x + 5, y - 1);
+          g.stroke();
+        });
+        break;
+      }
       (plain ? [-11, -3, 5, 13] : [-18, -11]).forEach((y) => {
         g.beginPath();
         g.moveTo(-14, y + 2);
@@ -243,7 +323,7 @@ function drawVegetation(g: TileContext, terrain: number, vegetation: number): vo
       break;
     case DESERT:
       g.fillStyle = '#9a7c37';
-      [...spots, [-18, -8], [18, -6]].forEach(([x, y]) => {
+      (islands ? spots : [...spots, [-18, -8], [18, -6]]).forEach(([x, y]) => {
         g.beginPath();
         g.arc(x, y, 1.6, 0, 2 * Math.PI);
         g.fill();

@@ -39,6 +39,8 @@ import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TokenWeapon;
 import se.eris.rrpg.remoterpg.domain.TokenWound;
 import se.eris.rrpg.remoterpg.domain.TravelMap;
+import se.eris.rrpg.remoterpg.domain.TravelParty;
+import se.eris.rrpg.remoterpg.domain.TravelPartyKind;
 import se.eris.rrpg.remoterpg.domain.TravelPicture;
 import se.eris.rrpg.remoterpg.domain.TravelSite;
 import se.eris.rrpg.remoterpg.domain.TravelSiteType;
@@ -284,8 +286,10 @@ class StoreRoundTripTests {
             seen.setExplored(new byte[]{7, 7, 7});
             TravelMap land = state.find(Kinds.TRAVEL_MAP, id, map.getId()).orElseThrow();
             land.getTerrain()[3] = TravelTerrain.HILLS.code();
-            land.setPartyHex(7);
-            land.setPartyImageId(UUID.randomUUID());
+            land.put(land.party(null).withHex(7).withImageId(UUID.randomUUID()));
+            land.put(new TravelParty(UUID.randomUUID(), TravelPartyKind.PLAYERS, 3, "Scouts", null, false, 7200,
+                    List.of(UUID.randomUUID(), hero.getCharacterId())));
+            land.put(new TravelParty(UUID.randomUUID(), TravelPartyKind.NPC, null, "Riders", null, true, 0, List.of()));
             land.setPicture(new TravelPicture(UUID.randomUUID(), 2.5, -7, 8));
             land.setPainted(9, true);
             land.getSideRoads()[4] = 0b100001;

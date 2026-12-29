@@ -1,6 +1,12 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { TRAVEL_TIMES, PLAIN_LAND, travelMap, travelSite } from '../../../testing/travel-map';
+import {
+  TRAVEL_TIMES,
+  PLAIN_LAND,
+  travelMap,
+  travelSite,
+  travelParty,
+} from '../../../testing/travel-map';
 import { HILLS } from '../../travel/land-kinds';
 import { hexesOf, Land } from '../../travel/land';
 import { BoardState } from '../board-state';
@@ -72,30 +78,92 @@ describe('TravelCommands', () => {
   it('places the party, exploring around it, and puts it back with what it explored', () => {
     const { commands, store, travel } = setup();
     commands.do('m1', { does: 'explore', hexes: [19], explored: true });
-    const back = commands.do('m1', { does: 'party', hex: 19, unexplore: null });
-    expect(travel().party.hex).toBe(19);
+    const back = commands.do('m1', { does: 'party', partyId: 'm1', hex: 19, unexplore: null });
+    expect(travel().parties[0].hex).toBe(19);
     expect(explored(travel())).toHaveLength(7);
-    expect(store.sendToMap).toHaveBeenLastCalledWith('travel/party', { hex: 19 }, 'm1');
+    expect(store.sendToMap).toHaveBeenLastCalledWith(
+      'travel/party',
+      { hex: 19, partyId: 'm1' },
+      'm1',
+    );
 
     expect(back).toMatchObject({ does: 'party', hex: null });
     const again = commands.do('m1', back!);
-    expect(travel().party.hex).toBeNull();
+    expect(travel().parties[0].hex).toBeNull();
     expect(explored(travel())).toEqual([19]);
     commands.do('m1', again!);
-    expect(travel().party.hex).toBe(19);
+    expect(travel().parties[0].hex).toBe(19);
     expect(explored(travel())).toHaveLength(7);
-    expect(commands.do('m1', { does: 'party', hex: 19, unexplore: null })).toBeNull();
+    expect(
+      commands.do('m1', { does: 'party', partyId: 'm1', hex: 19, unexplore: null }),
+    ).toBeNull();
   });
 
   it('explores as far around the party as the map says', () => {
     const { commands, travel } = setup({
       rules: { exploredAround: 0, times: TRAVEL_TIMES, encounters: [] },
     });
-    commands.do('m1', { does: 'party', hex: 19, unexplore: null });
+    commands.do('m1', { does: 'party', partyId: 'm1', hex: 19, unexplore: null });
     expect(explored(travel())).toEqual([19]);
     commands.setRules('m1', { exploredAround: 2, times: TRAVEL_TIMES, encounters: [] });
-    commands.do('m1', { does: 'party', hex: 20, unexplore: null });
+    commands.do('m1', { does: 'party', partyId: 'm1', hex: 20, unexplore: null });
     expect(explored(travel()).length).toBeGreaterThan(12);
+  });
+
+  describe('several parties', () => {
+    const HOURS = 3600;
+    const first = travelParty({ hex: 4, behind: 2 * HOURS });
+    const scouts = travelParty({ id: 'scouts', name: 'Scouts', hex: 9, members: ['ari'] });
+    const patrol = travelParty({ id: 'patrol', kind: 'NPC', name: 'Patrol', hidden: true });
+    const ids = (travel: TravelMap) => travel.parties.map(({ id }) => id);
+
+    it('deletes one, whose PCs and time the first gets, and puts it back as both were', () => {
+      const { commands, store, travel } = setup({ parties: [first, scouts, patrol] });
+      const back = commands.do('m1', { does: 'remove-party', partyId: 'scouts' });
+      expect(ids(travel())).toEqual(['m1', 'patrol']);
+      expect(travel().parties[0].behind).toBe(0);
+      const sent = { partyId: 'scouts' };
+      expect(store.sendToMap).toHaveBeenLastCalledWith('travel/party/remove', sent, 'm1');
+      const again = commands.do('m1', back!);
+      expect(travel().parties).toEqual([first, patrol, scouts]);
+      expect(store.sendToMap.mock.calls.slice(1)).toEqual([
+        ['travel/party/add', scouts, 'm1'],
+        ['travel/party/behind', { partyId: 'm1', behind: 2 * HOURS }, 'm1'],
+      ]);
+      expect(again).toEqual({ does: 'remove-party', partyId: 'scouts' });
+      expect(commands.do('m1', { does: 'remove-party', partyId: 'm1' })).toBeNull();
+      expect(commands.do('m1', { does: 'add-party', party: scouts })).toBeNull();
+    });
+
+    it('moves a PC to another and back, and lets one behind wait for the time', () => {
+      const { commands, store, travel } = setup({ parties: [first, scouts] });
+      const back = commands.do('m1', { does: 'join', characterId: 'ari', partyId: 'm1' });
+      expect(travel().parties[1].members).toEqual([]);
+      expect(back).toEqual({ does: 'join', characterId: 'ari', partyId: 'scouts' });
+      commands.do('m1', back!);
+      expect(travel().parties[1].members).toEqual(['ari']);
+      const joined = { characterId: 'ari', partyId: 'scouts' };
+      expect(store.sendToMap).toHaveBeenLastCalledWith('travel/party/member', joined, 'm1');
+      expect(commands.do('m1', back!)).toBeNull();
+
+      const late = commands.do('m1', { does: 'behind', partyId: 'm1', behind: 0 });
+      expect(travel().parties[0].behind).toBe(0);
+      expect(late).toEqual({ does: 'behind', partyId: 'm1', behind: 2 * HOURS });
+      expect(commands.do('m1', { does: 'behind', partyId: 'm1', behind: 0 })).toBeNull();
+      commands.do('m1', late!);
+      expect(travel().parties).toEqual([first, scouts]);
+    });
+
+    it('explores nothing around NPCs, whom the players see once they are not hidden', () => {
+      const { commands, store, travel } = setup({ parties: [first, patrol] });
+      commands.do('m1', { does: 'party', partyId: 'patrol', hex: 19, unexplore: null });
+      expect(travel().parties[1].hex).toBe(19);
+      expect(explored(travel())).toEqual([]);
+      commands.setPartyHidden('m1', travel().parties[1], false);
+      expect(travel().parties[1]).toMatchObject({ hidden: false, hex: 19 });
+      const shown = { partyId: 'patrol', hidden: false };
+      expect(store.sendToMap).toHaveBeenLastCalledWith('travel/party/hidden', shown, 'm1');
+    });
   });
 
   it('adds, moves and removes a site, each with the step back', () => {
@@ -175,8 +243,12 @@ describe('TravelCommands', () => {
   it('leaves what the party looks like to the server', () => {
     const { commands, store } = setup();
     const look = { name: 'The Lucky Few', imageId: 'pic' };
-    commands.setPartyLook('m1', look);
-    expect(store.sendToMap).toHaveBeenCalledWith('travel/party-look', look, 'm1');
+    commands.setPartyLook('m1', { id: 'scouts', ...look });
+    expect(store.sendToMap).toHaveBeenCalledWith(
+      'travel/party-look',
+      { ...look, partyId: 'scouts' },
+      'm1',
+    );
   });
 
   it('puts a picture under the map, moves it and takes it away', () => {

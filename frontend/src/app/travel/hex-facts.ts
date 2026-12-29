@@ -1,4 +1,4 @@
-import { TravelMap, TravelSite } from '../core/models';
+import { TravelMap, TravelParty, TravelSite } from '../core/models';
 import { heightOf, PLAIN, NO_VEGETATION, TERRAINS, UNEXPLORED, VEGETATIONS } from './land-kinds';
 import { HexLand, Land } from './land';
 
@@ -13,7 +13,8 @@ export interface HexFacts {
   readonly explored: boolean;
   /** Its site, if the viewer knows of one. */
   readonly site: TravelSite | null;
-  readonly partyIsHere: boolean;
+  /** The parties in it the viewer knows of. */
+  readonly parties: readonly TravelParty[];
 }
 
 export function hexFacts(travel: TravelMap, hex: number): HexFacts {
@@ -26,7 +27,7 @@ export function hexFacts(travel: TravelMap, hex: number): HexFacts {
     height: known ? `${heightOf(here).toLocaleString('en-US')} m` : null,
     explored: land.isExplored(hex),
     site: travel.sites.find((site) => site.hex === hex) ?? null,
-    partyIsHere: travel.party.hex === hex,
+    parties: travel.parties.filter((party) => party.hex === hex),
   };
 }
 

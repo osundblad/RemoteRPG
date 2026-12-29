@@ -179,7 +179,7 @@ describe('what is told of a route', () => {
 });
 
 it('keeps the times and the suggestions a change brings', () => {
-  const suggestions = [{ participantId: 'p1', hexes: [2], way: 'FOOT' as const }];
+  const suggestions = [{ participantId: 'p1', partyId: 'm1', hexes: [2], way: 'FOOT' as const }];
   const before = travelMap();
   const after = Land.changed(before, { times: TRAVEL_TIMES, suggestions });
   expect(after).toMatchObject({ times: TRAVEL_TIMES, suggestions, sites: before.sites });

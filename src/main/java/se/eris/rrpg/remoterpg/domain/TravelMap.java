@@ -6,12 +6,14 @@ import lombok.Setter;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
 
 /**
  * What is on a map of the kind {@link MapKind#TRAVEL}: a land of hexes (see {@link TravelGrid} for how they are
- * numbered), each explored by the party or not.
+ * numbered), each explored by the players' parties or not.
  */
 @Getter
 @AllArgsConstructor
@@ -68,17 +70,8 @@ public class TravelMap {
     /** The roads inside each hex, along its sides and in to its middle (see {@link #SIDE_ROAD_BYTES}). */
     private final byte[] sideRoads;
 
-    /** The number of the hex the party is in; null until the GM has placed it. */
-    @Setter
-    private @Nullable Integer partyHex;
-
-    /** What the party is called on this map. */
-    @Setter
-    private String partyName;
-
-    /** The party's picture on this map, one of the campaign's; null for the ordinary sign. */
-    @Setter
-    private @Nullable UUID partyImageId;
+    /** The parties, the first one first; there always is that one. */
+    private final List<TravelParty> parties;
 
     /** What the GM paints the land over; null for nothing. */
     @Setter
@@ -94,8 +87,41 @@ public class TravelMap {
             putAltitude(altitude, i, USUAL_ALTITUDE);
         }
         return new TravelMap(mapId, columns, rows, land, new byte[size], altitude, new byte[size],
-                new byte[(size + 7) / 8], new byte[(size + 7) / 8], new byte[SIDE_ROAD_BYTES * size], null,
-                THE_PARTY, null, null);
+                new byte[(size + 7) / 8], new byte[(size + 7) / 8], new byte[SIDE_ROAD_BYTES * size],
+                new ArrayList<>(List.of(TravelParty.first(mapId))), null);
+    }
+
+    /** The parties, the first one first. */
+    public @NonNull List<TravelParty> getParties() {
+        return List.copyOf(parties);
+    }
+
+    /** The party with the id (null: the first); null when there is none. */
+    public @Nullable TravelParty party(@Nullable UUID id) {
+        return id == null ? parties.getFirst()
+                : parties.stream().filter(party -> party.id().equals(id)).findFirst().orElse(null);
+    }
+
+    /** Keeps the party in place of the one with its id, or after the others when there is none. */
+    public void put(TravelParty party) {
+        for (int i = 0; i < parties.size(); i++) {
+            if (parties.get(i).id().equals(party.id())) {
+                parties.set(i, party);
+                return;
+            }
+        }
+        parties.add(party);
+    }
+
+    /** Takes a party off the map; the first one stays. */
+    public void removeParty(UUID id) {
+        parties.subList(1, parties.size()).removeIf(party -> party.id().equals(id));
+    }
+
+    /** The party the PC with the character is in: the first when it is in no other. */
+    public @NonNull TravelParty partyOf(UUID characterId) {
+        return parties.stream().filter(party -> party.members().contains(characterId)).findFirst()
+                .orElseGet(parties::getFirst);
     }
 
     public @NonNull TravelGrid grid(GridShape shape) {
@@ -157,10 +183,9 @@ public class TravelMap {
         }
     }
 
-    /** Whether the hex is sea or lake. */
+    /** Whether the hex is traveled by boat, and nobody walks there. */
     public boolean isWater(int hex) {
-        TravelTerrain here = TravelTerrain.of(terrain[hex]);
-        return here == TravelTerrain.SEA || here == TravelTerrain.LAKE;
+        return TravelTerrain.of(terrain[hex]).isWater();
     }
 
     /** Whether a road leads between two hexes next to each other: from middle to middle, or along their sides. */

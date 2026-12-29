@@ -320,8 +320,8 @@ export interface RenderState {
   travel: TravelMap | null;
   /** The picture the GM paints the travel map over; null for none. */
   travelPictureUrl: string | null;
-  /** The picture of the party on it; null for the ordinary sign. */
-  partyImageUrl: string | null;
+  /** The id of the party ringed on it, as there are several; null for none. */
+  selectedPartyId: string | null;
   /** Null when fog of war is off. */
   fog: Fog | null;
   /** Whether the map is dark: then its {@link glows} are what lights it. */

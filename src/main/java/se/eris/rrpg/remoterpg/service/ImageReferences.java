@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TravelMap;
+import se.eris.rrpg.remoterpg.domain.TravelParty;
 import se.eris.rrpg.remoterpg.domain.TravelPicture;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.MapDto;
@@ -62,7 +63,7 @@ public class ImageReferences {
     private final HandoutRepository handouts;
     private final HandoutCommands handoutCommands;
     private final CampaignCreatureRepository creatures;
-    /** The travel maps, which may be painted over a picture, and on which the party may have one. */
+    /** The travel maps, which may be painted over a picture, and on which the parties may have one. */
     private final TravelMapRepository lands;
 
     public ImageReferences(GameMapRepository maps, TokenRepository tokens, MapObjectRepository objects,
@@ -175,8 +176,8 @@ public class ImageReferences {
         for (GameMap map : mapList) {
             add(all, map.getMapImageId(), onMap(PictureUse.Kind.BACKGROUND, map.getId(), map.getName(), map));
             land(map).ifPresent(land -> {
-                add(all, land.getPartyImageId(),
-                        onMap(PictureUse.Kind.PARTY, map.getId(), land.getPartyName(), map));
+                land.getParties().forEach(party -> add(all, party.imageId(),
+                        onMap(PictureUse.Kind.PARTY, map.getId(), party.name(), map)));
                 if (land.getPicture() != null) {
                     add(all, land.getPicture().imageId(),
                             onMap(PictureUse.Kind.PAINTED_OVER, map.getId(), map.getName(), map));
@@ -259,11 +260,13 @@ public class ImageReferences {
                 changedMaps.add(map.getId());
             }
             land(map).ifPresent(land -> {
-                UUID partyTo = to(replaced, land.getPartyImageId());
-                if (partyTo != null) {
-                    land.setPartyImageId(partyTo);
-                    lands.save(land);
-                    changedMaps.add(map.getId());
+                for (TravelParty party : land.getParties()) {
+                    UUID partyTo = to(replaced, party.imageId());
+                    if (partyTo != null) {
+                        land.put(party.withImageId(partyTo));
+                        lands.save(land);
+                        changedMaps.add(map.getId());
+                    }
                 }
                 TravelPicture picture = land.getPicture();
                 UUID pictureTo = picture == null ? null : to(replaced, picture.imageId());

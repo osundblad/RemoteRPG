@@ -69,7 +69,7 @@ class EncounterReadingTests {
                 state, new CampaignOrder(), TestLimits.asBuilt()));
 
         new TravelEncounters(travelMaps, tables, () -> 1).roll(gm, gm.sessionId(), UUID.randomUUID(),
-                new TravelCommand(List.of(1), TravelWay.FOOT));
+                new TravelCommand(List.of(1), TravelWay.FOOT, null));
 
         verify(stored, times(1)).findStoredByProjectId(project.getId());
     }

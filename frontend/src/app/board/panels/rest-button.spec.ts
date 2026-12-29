@@ -117,7 +117,7 @@ describe('RestButton', () => {
 
     button.click();
     await vi.waitFor(() => expect(notices.notices()).toHaveLength(1));
-    expect(rest).toHaveBeenCalledWith('Short rest', 'm1');
+    expect(rest).toHaveBeenCalledWith('Short rest', 'm1', null);
     const [notice] = notices.notices();
     expect(notice.text).toBe('Short rest: Brom, Vasana');
     notices.act(notice.id);
@@ -157,7 +157,7 @@ describe('RestButton', () => {
       'Long rest: the time moves on 8 hours; there are no PCs on this map to rest',
     );
     button.click();
-    await vi.waitFor(() => expect(rest).toHaveBeenCalledWith('Long rest', 'm1'));
+    await vi.waitFor(() => expect(rest).toHaveBeenCalledWith('Long rest', 'm1', null));
   });
 
   it('is a menu of the rests, naming the PCs and what each brings back', async () => {
@@ -174,7 +174,7 @@ describe('RestButton', () => {
     ]);
 
     items[1].click();
-    await vi.waitFor(() => expect(rest).toHaveBeenCalledWith('Long rest', 'm1'));
+    await vi.waitFor(() => expect(rest).toHaveBeenCalledWith('Long rest', 'm1', null));
   });
 
   it('tells a refusal', async () => {

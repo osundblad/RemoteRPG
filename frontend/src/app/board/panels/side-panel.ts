@@ -49,7 +49,8 @@ import { SectionDock } from './section-dock';
 import { SectionStrip, StripSection } from './section-strip';
 import { SelectedTokenPanel } from './selected-token-panel';
 import { TokenList } from './token-list';
-import { PartyPanel } from '../../travel/party-panel';
+import { ExploringPanel } from '../../travel/exploring-panel';
+import { PartiesPanel } from '../../travel/parties-panel';
 import { EncountersPanel } from '../../travel/encounters-panel';
 import { TravelTimesPanel } from '../../travel/travel-times-panel';
 import { SiteList } from '../../travel/site-list';
@@ -69,7 +70,8 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
     MapBackgroundPanel,
     MapPanel,
     MapFilesPanel,
-    PartyPanel,
+    ExploringPanel,
+    PartiesPanel,
     TravelTimesPanel,
     EncountersPanel,
     SiteList,
@@ -127,7 +129,7 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
                       <app-placement-areas-panel [map]="m" />
                     }
                   } @else {
-                    <app-party-panel />
+                    <app-exploring-panel />
                     <app-travel-times-panel />
                     <app-encounters-panel />
                   }
@@ -150,80 +152,84 @@ import { FLYOUT_PANEL_STYLES } from './flyout-panel-styles';
                   />
                 }
                 @case ('Tokens') {
-                  <div class="tokens fill">
-                    <app-token-list
-                      [tokens]="map()?.tokens ?? []"
-                      [previewing]="previewing()"
-                      [fill]="true"
-                      [selectedId]="selectedToken()?.id ?? null"
-                      [participants]="b.participants"
-                      [selfId]="me()?.participantId ?? null"
-                      [isGm]="isGm()"
-                      [fogEnabled]="map()?.fogEnabled ?? false"
-                      [defaultVision]="map()?.defaultVisionRadius ?? defaultVision"
-                      [turnsEnabled]="map()?.turnsEnabled ?? false"
-                      [turn]="map()?.turn ?? 1"
-                      [combat]="map()?.combat ?? null"
-                      [combatLog]="map()?.combatLog ?? []"
-                      [initiative]="b.settings.initiative ?? null"
-                      [statesEnabled]="map()?.statesEnabled ?? false"
-                      [campaignStates]="b.states"
-                      [campaignStats]="b.stats"
-                      [sheets]="hasSheet() ? sheets() : []"
-                      [trackExperience]="b.trackExperience ?? false"
-                      [resources]="b.resources ?? []"
-                      [rests]="b.rests ?? []"
-                      [time]="b.settings.time ?? null"
-                      [dark]="map()?.dark ?? false"
-                      [mapId]="map()?.id ?? null"
-                      [showStateTurns]="showStateTurns()"
-                      [woundsShown]="b.hitPoints.enabled"
-                      [newTypes]="newTypes()"
-                      [offerCopy]="isGm()"
-                      [canCopy]="importable().length > 0"
-                      [activeMode]="newTokenStart()?.mode ?? null"
-                      [canRemove]="canRemove()"
-                      [editingId]="editingId()"
-                      (editRequested)="edit($event.id, () => actions.pickToken($event))"
-                      (newToken)="startNewToken($event)"
-                      (importFile)="startImport($event)"
-                    />
-                    @if (selectedToken(); as selected) {
-                      <app-selected-token-panel
-                        [token]="selected"
-                        [players]="players()"
+                  @if (map()?.travel) {
+                    <app-parties-panel />
+                  } @else {
+                    <div class="tokens fill">
+                      <app-token-list
+                        [tokens]="map()?.tokens ?? []"
+                        [previewing]="previewing()"
+                        [fill]="true"
+                        [selectedId]="selectedToken()?.id ?? null"
+                        [participants]="b.participants"
+                        [selfId]="me()?.participantId ?? null"
                         [isGm]="isGm()"
-                        [editing]="editingId() === selected.id && canEditSelected()"
-                        [canEdit]="canEditSelected()"
-                        [paused]="!isGm() && !!b.settings.playersFrozen"
-                        [showDescription]="true"
-                        (editRequested)="editingId.set(selected.id)"
-                        (done)="editingId.set(null)"
-                        [dark]="map()?.dark ?? false"
                         [fogEnabled]="map()?.fogEnabled ?? false"
                         [defaultVision]="map()?.defaultVisionRadius ?? defaultVision"
+                        [turnsEnabled]="map()?.turnsEnabled ?? false"
+                        [turn]="map()?.turn ?? 1"
+                        [combat]="map()?.combat ?? null"
+                        [combatLog]="map()?.combatLog ?? []"
+                        [initiative]="b.settings.initiative ?? null"
+                        [statesEnabled]="map()?.statesEnabled ?? false"
+                        [campaignStates]="b.states"
+                        [campaignStats]="b.stats"
+                        [sheets]="hasSheet() ? sheets() : []"
+                        [trackExperience]="b.trackExperience ?? false"
+                        [resources]="b.resources ?? []"
+                        [rests]="b.rests ?? []"
                         [time]="b.settings.time ?? null"
+                        [dark]="map()?.dark ?? false"
+                        [mapId]="map()?.id ?? null"
+                        [showStateTurns]="showStateTurns()"
+                        [woundsShown]="b.hitPoints.enabled"
+                        [newTypes]="newTypes()"
+                        [offerCopy]="isGm()"
+                        [canCopy]="importable().length > 0"
+                        [activeMode]="newTokenStart()?.mode ?? null"
+                        [canRemove]="canRemove()"
+                        [editingId]="editingId()"
+                        (editRequested)="edit($event.id, () => actions.pickToken($event))"
+                        (newToken)="startNewToken($event)"
+                        (importFile)="startImport($event)"
                       />
-                      @if (canSeeSheet() && hasSheet()) {
-                        <button
-                          type="button"
-                          class="small sheet-button"
-                          title="Show its sheet in the Sheet panel on the left: stats, skills, hit points, gear and weapons"
-                          (click)="actions.showSheet()"
-                        >
-                          <app-icon name="sheet" [size]="14" /> Sheet
-                        </button>
+                      @if (selectedToken(); as selected) {
+                        <app-selected-token-panel
+                          [token]="selected"
+                          [players]="players()"
+                          [isGm]="isGm()"
+                          [editing]="editingId() === selected.id && canEditSelected()"
+                          [canEdit]="canEditSelected()"
+                          [paused]="!isGm() && !!b.settings.playersFrozen"
+                          [showDescription]="true"
+                          (editRequested)="editingId.set(selected.id)"
+                          (done)="editingId.set(null)"
+                          [dark]="map()?.dark ?? false"
+                          [fogEnabled]="map()?.fogEnabled ?? false"
+                          [defaultVision]="map()?.defaultVisionRadius ?? defaultVision"
+                          [time]="b.settings.time ?? null"
+                        />
+                        @if (canSeeSheet() && hasSheet()) {
+                          <button
+                            type="button"
+                            class="small sheet-button"
+                            title="Show its sheet in the Sheet panel on the left: stats, skills, hit points, gear and weapons"
+                            (click)="actions.showSheet()"
+                          >
+                            <app-icon name="sheet" [size]="14" /> Sheet
+                          </button>
+                        }
+                      } @else if (newTypes().length && newTokenStart()) {
+                        <app-add-token-panel
+                          [isGm]="isGm()"
+                          [players]="players()"
+                          [importable]="importable()"
+                          [start]="newTokenStart()"
+                          (canceled)="newTokenStart.set(null)"
+                        />
                       }
-                    } @else if (newTypes().length && newTokenStart()) {
-                      <app-add-token-panel
-                        [isGm]="isGm()"
-                        [players]="players()"
-                        [importable]="importable()"
-                        [start]="newTokenStart()"
-                        (canceled)="newTokenStart.set(null)"
-                      />
-                    }
-                  </div>
+                    </div>
+                  }
                 }
               }
             </div>
@@ -419,7 +425,8 @@ export class SidePanel {
   protected readonly strip = computed(() =>
     this.dock.sections().map((name) => {
       const unseen = name === 'Dice' ? this.unseenRolls() : 0;
-      return unseen ? { ...SIDE_SECTIONS[name], badge: unseen } : SIDE_SECTIONS[name];
+      const section = { ...SIDE_SECTIONS[name], label: this.labelOf(name) };
+      return unseen ? { ...section, badge: unseen } : section;
     }),
   );
 
@@ -440,7 +447,7 @@ export class SidePanel {
   private readonly dicePanel = viewChild(DicePanel);
 
   protected labelOf(name: SideSection): string {
-    return SIDE_SECTIONS[name].label;
+    return name === 'Tokens' && this.map()?.travel ? 'Parties' : SIDE_SECTIONS[name].label;
   }
 
   /**
@@ -663,7 +670,7 @@ export type SideSection = 'Map' | 'Sites' | 'Tokens' | 'Objects' | 'Dice';
 /**
  * The side panel's sections a viewer has: Map for the GM only; Objects for the GM while the campaign has the tool, for
  * a player while the map shown has objects (whether the GM has the tool on or not); PCs/NPCs and Dice always. A travel
- * map has Sites in place of PCs/NPCs and Objects.
+ * map has Sites in place of Objects, and its parties in the place of PCs/NPCs.
  */
 export function sideSectionsFor(
   isGm: boolean,
@@ -672,8 +679,7 @@ export function sideSectionsFor(
   travel = false,
 ): SideSection[] {
   if (travel) {
-    // No PCs, NPCs or objects stand on a travel map, but it has sites.
-    return isGm ? ['Map', 'Sites', 'Dice'] : ['Sites', 'Dice'];
+    return isGm ? ['Map', 'Sites', 'Tokens', 'Dice'] : ['Sites', 'Tokens', 'Dice'];
   }
   const objects = isGm ? hasObjects : objectsOnMap > 0;
   return [

@@ -118,6 +118,8 @@ export class RestButton {
   /** The names of the PCs on the shown map, each character once. */
   readonly pcs = input.required<readonly string[]>();
   readonly mapId = input.required<string>();
+  /** The party of a travel map that rests; null on other maps, where all PCs there do. */
+  readonly partyId = input<string | null>(null);
   /** The campaign's in-game time: while it is kept, a rest with a length moves it on. */
   readonly time = input<GameTime | null>(null);
 
@@ -150,7 +152,7 @@ export class RestButton {
 
   protected async rest(rest: Rest): Promise<void> {
     try {
-      const done = await this.sheetCommands.rest(rest.name, this.mapId());
+      const done = await this.sheetCommands.rest(rest.name, this.mapId(), this.partyId());
       const who = done.names.length ? `: ${done.names.join(', ')}` : '';
       const when = done.to != null ? ` · ${dayTimeText(done.to)}` : '';
       this.notices.info(`${done.rest}${who}${when}`, {

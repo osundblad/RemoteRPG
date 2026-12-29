@@ -30,7 +30,7 @@ const BUTTONS: readonly TravelButton[] = [
 
 /**
  * The Travel section of a travel map: for the GM the tools that mark hexes as explored or not, and for everybody what
- * there is in the hex picked, or else in the one the party is in.
+ * there is in the hex picked, or else in the one the selected party is in.
  */
 @Component({
   selector: 'app-travel-panel',
@@ -58,7 +58,13 @@ const BUTTONS: readonly TravelButton[] = [
         </p>
       }
       @if (!started()) {
-        <p class="hint">Paint the land, then click where the party starts.</p>
+        <p class="hint">
+          {{
+            travel.party()?.kind === 'NPC'
+              ? 'Click the hex to place ' + travel.party()!.name + ' in.'
+              : 'Paint the land, then click where the party starts.'
+          }}
+        </p>
       } @else if (tool() === 'select') {
         <p class="hint">Click a hex to read about it, or to send the party there.</p>
       }
@@ -70,7 +76,7 @@ const BUTTONS: readonly TravelButton[] = [
     <app-journey-panel />
     @if (travel.here(); as hex) {
       <section class="here" aria-label="Here">
-        <h3 class="caps-label">{{ hex.partyIsHere ? 'Here' : 'The hex picked' }}</h3>
+        <h3 class="caps-label">{{ travel.picked() ? 'The hex picked' : 'Here' }}</h3>
         <app-hex-details [facts]="hex" notes />
       </section>
     }
@@ -111,5 +117,5 @@ export class TravelPanel {
   protected readonly travel = inject(BoardTravel);
   protected readonly buttons = BUTTONS;
   protected readonly picked = computed(() => BUTTONS.find((b) => b.tool === this.tool()));
-  protected readonly started = computed(() => this.travel.travel()?.party.hex != null);
+  protected readonly started = computed(() => this.travel.party()?.hex != null);
 }

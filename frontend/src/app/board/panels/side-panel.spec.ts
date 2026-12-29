@@ -87,8 +87,8 @@ describe('SidePanel section order', () => {
     expect(sideSectionsFor(true, false, 3)).toEqual(['Map', 'Tokens', 'Dice']);
     expect(sideSectionsFor(false, true, 0)).toEqual(['Tokens', 'Dice']);
     expect(sideSectionsFor(false, false, 1)).toEqual(['Tokens', 'Objects', 'Dice']);
-    expect(sideSectionsFor(true, true, 0, true)).toEqual(['Map', 'Sites', 'Dice']);
-    expect(sideSectionsFor(false, true, 0, true)).toEqual(['Sites', 'Dice']);
+    expect(sideSectionsFor(true, true, 0, true)).toEqual(['Map', 'Sites', 'Tokens', 'Dice']);
+    expect(sideSectionsFor(false, true, 0, true)).toEqual(['Sites', 'Tokens', 'Dice']);
   });
 
   it('leaves Objects out for the GM of a campaign without the tool', () => {
@@ -129,17 +129,17 @@ describe('SidePanel section order', () => {
     expect(shownTitle(gm.root)).toBe(section_PCNPC);
   });
 
-  it('keeps the GM-only sections, after the shared ones, when a player reorders on the same browser', () => {
+  it('keeps the GM-only sections where they were when a player reorders on the same browser', () => {
     setup('GM').nudge(section_Map, 'ArrowUp');
     const player = setup('PLAYER', withObject);
     expect(player.shownOrder()).toEqual([section_PCNPC, section_Objects, section_Dice]);
     player.nudge(section_Objects, 'ArrowUp');
     expect(player.shownOrder()).toEqual([section_Objects, section_PCNPC, section_Dice]);
     expect(setup('GM').shownOrder()).toEqual([
+      section_Map,
       section_Objects,
       section_PCNPC,
       section_Dice,
-      section_Map,
     ]);
   });
 

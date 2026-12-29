@@ -541,7 +541,7 @@ public class ArchiveService {
             mapIds.put(mapEntries.get(i).id(),
                     mapArchive.importMap(sessionId, i, mapEntries.get(i), imageIds, characterIds, descriptions, states));
         }
-        mapEntries.forEach(entry -> mapArchive.linkSites(entry, mapIds));
+        mapEntries.forEach(entry -> mapArchive.link(entry, mapIds, characterIds));
     }
 
     /**

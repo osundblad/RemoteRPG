@@ -4,13 +4,16 @@ import { BoardTravel } from '../pages/board/board-travel';
 import { hexCount, hoursText, totalMinutes } from './travel-time';
 
 /**
- * The way from the party to the hex picked on a travel map: how long it is and when the party would be there, for the
+ * The way from the selected party to the hex picked on a travel map: how long it is and when the party would be there, for the
  * GM with the buttons to travel it, for a player with the one that suggests it.
  */
 @Component({
   selector: 'app-route-details',
   template: `
     @if (journey.asked()) {
+      @if (travel.severalParties()) {
+        <span class="caps-label">{{ travel.party()?.name }}</span>
+      }
       @if (journey.lookedAt(); as suggestion) {
         <span>
           {{ suggestion.name }} suggests this way.
@@ -48,7 +51,9 @@ import { hexCount, hoursText, totalMinutes } from './travel-time';
           </details>
         }
         @if (travel.mayChange()) {
-          @if (!journey.shownToPlayers()) {
+          @if (!journey.mayTravel()) {
+            <span class="hint">NPCs do not travel by the clock: place them where they are.</span>
+          } @else if (!journey.shownToPlayers()) {
             <span class="hint">
               The map is hidden from the players: show it to travel, or place the party here.
             </span>

@@ -33,7 +33,7 @@ import {
   Stairs,
   TravelHexes,
 } from '../core/models';
-import { PLAIN_LAND, travelMap, travelSite } from '../../testing/travel-map';
+import { PLAIN_LAND, travelMap, travelSite, travelParty } from '../../testing/travel-map';
 import { Brush, FIRST_BRUSH } from '../travel/brush';
 import { hexesOf, Land } from '../travel/land';
 import { HILLS } from '../travel/land-kinds';
@@ -76,6 +76,7 @@ class FakeCanvas {
   readonly movedSite = input<string | null>();
   readonly landShare = input<number | null>();
   readonly pickedHex = input<number | null>();
+  readonly selectedPartyId = input<string | null>();
   readonly ways = input<readonly { hexes: readonly number[]; color: string }[]>([]);
   readonly hexPicked = output<number | null>();
   readonly hexOpened = output<number>();
@@ -413,7 +414,7 @@ describe('BoardPage wiring', () => {
     child(BoardToolbar).dock.show('Travel');
     fixture.detectChanges();
     expect(canvas.landShare()).toBeNull();
-    fixture.debugElement.injector.get(BoardTravel).startPlacing();
+    fixture.debugElement.injector.get(BoardTravel).startPlacing('weis');
     fixture.detectChanges();
     expect(canvas.landShare()).toBeCloseTo(0.65);
     event({
@@ -448,7 +449,7 @@ describe('BoardPage wiring', () => {
     } as unknown as BoardEvent);
     const travel = {
       ...travelMap(),
-      party: { hex: 0, name: 'The party', imageId: null },
+      parties: [travelParty({ id: 'm2', hex: 0 })],
       sites: [travelSite({ hex: 9, localMapId: 'm1' })],
     };
     const anywhere = { terrain: null, vegetation: null, percent: 9, projectId: null, table: null };
@@ -500,6 +501,39 @@ describe('BoardPage wiring', () => {
     expect(root.querySelector('app-journey-bar')!.textContent).toContain('Traveling: 0 of ');
   });
 
+  it('opens a travel map with the party on it on Travel where Paint was open last', async () => {
+    localStorage.setItem('rrpg.toolbarTravelSection', 'Paint');
+    const { fixture, event, child } = await setup();
+    event({
+      type: 'SETTINGS_CHANGED',
+      settings: { ...snapshot.settings, tools: ['TRAVEL', 'SHEET'] },
+    } as unknown as BoardEvent);
+    const add = (id: string, hex: number | null) => {
+      const map = { ...snapshot.maps[0], id, name: id, gridShape: 'HEX_FLAT' };
+      const travel = { ...travelMap(), parties: [travelParty({ id, hex })] };
+      event({ type: 'MAP_ADDED', mapId: id, map, travel } as unknown as BoardEvent);
+    };
+    add('made', null);
+    add('played', 5);
+    const open = (id: string) => {
+      TestBed.inject(BoardStore).selectMap(id);
+      fixture.detectChanges();
+      return child(BoardToolbar).dock.shown();
+    };
+    expect(open('made')).toBe('Paint'); // still being made
+    fixture.debugElement.injector.get(BoardTravel).placeParty(5);
+    fixture.detectChanges();
+    expect(child(BoardToolbar).dock.shown()).toBe('Paint'); // never while it is shown
+    child(BoardToolbar).tool.set('land');
+    expect(open('played')).toBe('Travel');
+    expect(child(BoardToolbar).tool()).toBe('select');
+    child(BoardToolbar).showPaint();
+    fixture.detectChanges();
+    expect(child(BoardToolbar).dock.shown()).toBe('Paint'); // picked there, it stays
+    child(BoardToolbar).dock.show('Sheet');
+    expect(open('made')).toBe('Sheet');
+  });
+
   it('places the party and a site on a travel map, and marks hexes as explored', async () => {
     const { fixture, root, canvas, socket, event, child } = await setup();
     event({
@@ -521,21 +555,24 @@ describe('BoardPage wiring', () => {
     child(BoardToolbar).tool.set('select');
     fixture.detectChanges();
     fixture.debugElement.injector.get(BoardTravel).placeParty(19);
-    expect(socket.bodies.at(-1)).toEqual(['map/m2/travel/party', { hex: 19 }]);
-    expect(travel().party.hex).toBe(19);
+    expect(socket.bodies.at(-1)).toEqual(['map/m2/travel/party', { hex: 19, partyId: 'm1' }]);
+    expect(travel().parties[0].hex).toBe(19);
 
     canvas.hexesExplored.emit({ mapId: 'm2', hexes: [0], explored: true });
     expect(Land.of(travel()).isExplored(0)).toBe(true);
 
-    fixture.debugElement.injector.get(BoardTravel).startPlacing();
-    fixture.detectChanges();
-    expect(canvas.tool()).toBe('site');
     canvas.sitePlaced.emit({ hex: 40, place: 2 });
     fixture.detectChanges();
-    expect(canvas.tool()).toBe('select');
     expect(root.querySelector('app-site-window')).not.toBeNull();
     expect(travel().sites).toHaveLength(1);
     const { id } = travel().sites[0];
+    fixture.debugElement.injector.get(BoardTravel).startPlacing(id);
+    fixture.detectChanges();
+    expect(canvas.tool()).toBe('site');
+    expect(root.querySelector('app-site-moving-bar')!.textContent).toContain('moves to');
+    canvas.sitePlaced.emit({ hex: 40, place: 2 }); // where it is already
+    fixture.detectChanges();
+    expect(canvas.tool()).toBe('select');
     canvas.siteMoved.emit({ id, hex: 41, place: 0 });
     expect(travel().sites[0]).toMatchObject({ hex: 41, place: 0 });
     canvas.siteMoved.emit({ id, hex: 40, place: 2 });
@@ -556,7 +593,7 @@ describe('BoardPage wiring', () => {
     undo();
     expect(Land.of(travel()).isExplored(0)).toBe(false);
     undo();
-    expect(travel().party.hex).toBeNull();
+    expect(travel().parties[0].hex).toBeNull();
   });
 
   describe('stairs', () => {

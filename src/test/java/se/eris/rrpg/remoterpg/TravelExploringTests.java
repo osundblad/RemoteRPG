@@ -12,6 +12,7 @@ import org.springframework.mock.web.MockMultipartFile;
 import se.eris.rrpg.remoterpg.domain.GridShape;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.TravelGrid;
+import se.eris.rrpg.remoterpg.domain.TravelPartyKind;
 import se.eris.rrpg.remoterpg.domain.TravelRules;
 import se.eris.rrpg.remoterpg.domain.TravelSiteType;
 import se.eris.rrpg.remoterpg.domain.TravelTerrain;
@@ -40,6 +41,7 @@ import se.eris.rrpg.remoterpg.service.MapFileService;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TravelMaps;
+import se.eris.rrpg.remoterpg.service.TravelParties;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 
 import java.io.ByteArrayInputStream;
@@ -78,6 +80,8 @@ class TravelExploringTests {
     MapService maps;
     @Autowired
     TravelMaps travelMaps;
+    @Autowired
+    TravelParties travelParties;
     @Autowired
     PlayerFilter filter;
     @Autowired
@@ -175,16 +179,16 @@ class TravelExploringTests {
 
         @Test
         void isNowhereAtFirst_andExploresWhatIsAroundIt() {
-            assertThat(land(gm).party()).isEqualTo(new TravelPartyDto(null, "The party", null));
+            assertThat(land(gm).parties().getFirst()).isEqualTo(unplaced(travelId));
             show();
 
             BoardEvent event = place(MIDDLE);
 
-            assertThat(event.travelChange().party().hex()).isEqualTo(MIDDLE);
+            assertThat(event.travelChange().parties().getFirst().hex()).isEqualTo(MIDDLE);
             assertThat(event.travelChange().explored()).hasSize(7);
-            assertThat(heard(event).party().hex()).isEqualTo(MIDDLE);
+            assertThat(heard(event).parties().getFirst().hex()).isEqualTo(MIDDLE);
             assertThat(heard(event).hexes().hexes()).hasSize(7);
-            assertThat(land(player).party().hex()).isEqualTo(MIDDLE);
+            assertThat(land(player).parties().getFirst().hex()).isEqualTo(MIDDLE);
         }
 
         @ParameterizedTest
@@ -204,16 +208,16 @@ class TravelExploringTests {
             int next = GRID.next(MIDDLE, 0);
             List<Integer> fresh = place(next).travelChange().explored();
 
-            BoardEvent back = travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(MIDDLE, fresh));
+            BoardEvent back = travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(MIDDLE, fresh, null));
 
-            assertThat(back.travelChange().party().hex()).isEqualTo(MIDDLE);
+            assertThat(back.travelChange().parties().getFirst().hex()).isEqualTo(MIDDLE);
             assertThat(heard(back).unexplored()).containsExactlyElementsOf(fresh);
             assertThat(land(player).explored()).isEqualTo(land(gm).explored());
             assertThat(IntStream.range(0, GRID.size()).filter(hex -> land(player).terrain()[hex] != 0))
                     .containsExactlyInAnyOrderElementsOf(GRID.around(MIDDLE, 1));
 
-            travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(null, List.of()));
-            assertThat(land(gm).party().hex()).as("before it was first placed").isNull();
+            travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(null, List.of(), null));
+            assertThat(land(gm).parties().getFirst().hex()).as("before it was first placed").isNull();
         }
 
         @Test
@@ -224,7 +228,7 @@ class TravelExploringTests {
 
             TravelChange back = heard(place(MIDDLE));
 
-            assertThat(back.party().hex()).isEqualTo(MIDDLE);
+            assertThat(back.parties().getFirst().hex()).isEqualTo(MIDDLE);
             assertThat(back.explored()).isNull();
             assertThat(back.hexes()).isNull();
         }
@@ -237,8 +241,9 @@ class TravelExploringTests {
 
             BoardEvent event = look(" The company ", wagon);
 
-            assertThat(heard(event).party()).isEqualTo(new TravelPartyDto(null, "The company", wagon));
-            assertThat(land(player).party()).isEqualTo(heard(event).party());
+            assertThat(heard(event).parties().getFirst()).isEqualTo(new TravelPartyDto(travelId, TravelPartyKind.PLAYERS, null,
+                    "The company", wagon, false, null, List.of(), List.of()));
+            assertThat(land(player).parties().getFirst()).isEqualTo(heard(event).parties().getFirst());
             assertThat(references.all(sessionId).get(wagon)).singleElement().satisfies(use -> {
                 assertThat(use.kind()).isEqualTo(PictureUse.Kind.PARTY);
                 assertThat(use.name()).isEqualTo("The company");
@@ -251,10 +256,10 @@ class TravelExploringTests {
                     TestImages.pngBytes("cart")), ImageType.TOKEN);
             assertThat(references.replace(sessionId, Map.of(wagon, other))).extracting(BoardEvent::mapId)
                     .containsExactly(travelId);
-            assertThat(land(gm).party().imageId()).isEqualTo(other);
+            assertThat(land(gm).parties().getFirst().imageId()).isEqualTo(other);
 
-            assertThat(look(" ", null).travelChange().party().name()).isEqualTo("The party");
-            assertThat(look("The " + (char) 0x202E + "company\n", null).travelChange().party().name())
+            assertThat(look(" ", null).travelChange().parties().getFirst().name()).isEqualTo("The party");
+            assertThat(look("The " + (char) 0x202E + "company\n", null).travelChange().parties().getFirst().name())
                     .as("without what turns the text around").isEqualTo("The company");
         }
 
@@ -264,11 +269,11 @@ class TravelExploringTests {
             refused(() -> place(null), HttpStatus.BAD_REQUEST, "Which hex is missing");
             refused(() -> look("x".repeat(61), null), HttpStatus.BAD_REQUEST, "at most 60");
             refused(() -> look("Us", UUID.randomUUID()), HttpStatus.BAD_REQUEST, "Unknown image");
-            refused(() -> travelMaps.placeParty(player, sessionId, travelId, new PlacePartyCommand(1, null)),
+            refused(() -> travelMaps.placeParty(player, sessionId, travelId, new PlacePartyCommand(1, null, null)),
                     HttpStatus.FORBIDDEN, "Only the game master");
-            refused(() -> travelMaps.setPartyLook(player, sessionId, travelId, new PartyLookCommand("Us", null)),
+            refused(() -> travelParties.setLook(player, sessionId, travelId, new PartyLookCommand("Us", null, null)),
                     HttpStatus.FORBIDDEN, "Only the game master");
-            assertThat(land(gm).party()).isEqualTo(new TravelPartyDto(null, "The party", null));
+            assertThat(land(gm).parties().getFirst()).isEqualTo(unplaced(travelId));
         }
 
         @ParameterizedTest
@@ -437,7 +442,7 @@ class TravelExploringTests {
 
             TravelDto copy = board(snapshots, gm, sessionId).maps().stream().filter(map -> map.id().equals(copyId))
                     .findFirst().orElseThrow().travel();
-            assertThat(copy.party()).isEqualTo(new TravelPartyDto(null, "The party", null));
+            assertThat(copy.parties()).containsExactly(unplaced(copyId));
             assertThat(copy.explored()).containsOnly(0);
             assertThat(copy.rules().exploredAround()).isEqualTo(2);
             assertThat(copy.sites()).singleElement().satisfies(site -> {
@@ -459,9 +464,9 @@ class TravelExploringTests {
                     gm.role());
             List<MapBoardDto> copies = board(snapshots, newGm, imported.sessionId()).maps();
             TravelDto copy = copies.getLast().travel();
-            assertThat(copy.party().hex()).isEqualTo(MIDDLE);
-            assertThat(copy.party().name()).isEqualTo("The company");
-            assertThat(copy.party().imageId()).isNotNull().isNotEqualTo(land(gm).party().imageId());
+            assertThat(copy.parties().getFirst().hex()).isEqualTo(MIDDLE);
+            assertThat(copy.parties().getFirst().name()).isEqualTo("The company");
+            assertThat(copy.parties().getFirst().imageId()).isNotNull().isNotEqualTo(land(gm).parties().getFirst().imageId());
             assertThat(copy.rules().exploredAround()).isEqualTo(2);
             assertThat(copy.explored()).isEqualTo(land(gm).explored());
             assertThat(copy.sites()).singleElement().satisfies(site -> {
@@ -477,6 +482,11 @@ class TravelExploringTests {
                     TestImages.pngBytes("wagon")), ImageType.TOKEN));
             save(site(CORNER, true, boardId));
         }
+    }
+
+    /** The first party of a map as the GM has it before it is placed. */
+    private static TravelPartyDto unplaced(UUID mapId) {
+        return new TravelPartyDto(mapId, TravelPartyKind.PLAYERS, null, "The party", null, false, 0L, List.of(), null);
     }
 
     private static TravelSiteDto site(int hex, boolean hidden, UUID localMapId) {
@@ -498,11 +508,11 @@ class TravelExploringTests {
     }
 
     private BoardEvent place(Integer hex) {
-        return travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(hex, null));
+        return travelMaps.placeParty(gm, sessionId, travelId, new PlacePartyCommand(hex, null, null));
     }
 
     private BoardEvent look(String name, UUID imageId) {
-        return travelMaps.setPartyLook(gm, sessionId, travelId, new PartyLookCommand(name, imageId));
+        return travelParties.setLook(gm, sessionId, travelId, new PartyLookCommand(name, imageId, null));
     }
 
     private void show() {

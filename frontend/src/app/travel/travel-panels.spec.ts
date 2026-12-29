@@ -2,7 +2,7 @@ import { Type, computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { TRAVEL_TIMES, travelMap, travelSite } from '../../testing/travel-map';
+import { TRAVEL_TIMES, travelMap, travelSite, travelParty } from '../../testing/travel-map';
 import { BoardStore } from '../core/board.store';
 import { CampaignApiService } from '../core/campaign-api.service';
 import { BUILT_IN_LIMITS, LimitsService } from '../core/limits';
@@ -18,13 +18,15 @@ import { BoardActions } from '../pages/board/board-actions';
 import { BoardJourney, Met, SuggestedWay, UnderWay } from '../pages/board/board-journey';
 import { BoardTravel } from '../pages/board/board-travel';
 import { EncountersPanel } from './encounters-panel';
+import { ExploringPanel } from './exploring-panel';
 import { HexCard } from './hex-card';
 import { hexFacts } from './hex-facts';
 import { JourneyBar } from './journey-bar';
 import { MetBar } from './met-bar';
 import { NewTravelMapDialog } from './new-travel-map-dialog';
-import { PartyPanel } from './party-panel';
+import { PartiesPanel } from './parties-panel';
 import { SiteList } from './site-list';
+import { SiteMovingBar } from './site-moving-bar';
 import { SiteWindow } from './site-window';
 import { SiteWindows } from './site-windows';
 import { TravelPanel } from './travel-panel';
@@ -45,20 +47,34 @@ const cave = travelSite({
 
 function setup(
   fields: Partial<TravelMap> = {},
-  { gm = true, projects = [] as CampaignTableProject[] } = {},
+  { gm = true, projects = [] as CampaignTableProject[], tokens = [] as Token[] } = {},
 ) {
   const map = signal<TravelMap>({ ...travelMap(), sites: [travelSite(), cave], ...fields });
   const pickedHex = signal<number | null>(null);
   const facts = (hex: number | null) => (hex === null ? null : hexFacts(map(), hex));
   const picked = computed(() => facts(pickedHex()));
+  const selected = signal<string | null>(null);
+  const party = computed(
+    () => map().parties.find(({ id }) => id === selected()) ?? map().parties[0],
+  );
   const travel = {
     travel: map,
     pickedHex,
     picked,
     isGm: signal(gm),
     mayChange: signal(gm),
-    here: computed(() => picked() ?? facts(map().party.hex)),
-    placing: signal<{ siteId: string | null } | null>(null),
+    here: computed(() => picked() ?? facts(party().hex)),
+    party,
+    severalParties: computed(() => map().parties.length > 1),
+    pcs: signal<Token[]>(tokens),
+    ownPcs: signal<Token[]>(gm ? tokens : tokens.slice(0, 1)),
+    selectParty: vi.fn((id: string) => selected.set(id)),
+    addParty: vi.fn(),
+    removeParty: vi.fn(),
+    joinParty: vi.fn(),
+    waitForTime: vi.fn(),
+    setPartyHidden: vi.fn(),
+    placing: signal<{ siteId: string } | null>(null),
     openSites: signal<TravelSite[]>([]),
     newSiteId: signal<string | null>(null),
     depthOf: () => 0,
@@ -66,6 +82,7 @@ function setup(
     placeParty: vi.fn(),
     placeSite: vi.fn(),
     startPlacing: vi.fn(),
+    showSite: vi.fn(),
     open: vi.fn(),
     close: vi.fn(),
     flush: vi.fn(),
@@ -90,6 +107,7 @@ function setup(
     nightFalls: signal(false),
     untilNightfall: signal<Route | null>(null),
     shownToPlayers: signal(true),
+    mayTravel: signal(true),
     maySuggest: signal(!gm),
     underWay: signal<UnderWay | null>(null),
     met: signal<Met | null>(null),
@@ -99,7 +117,6 @@ function setup(
     takeEveryoneToMet: vi.fn(),
     suggestions: signal<SuggestedWay[]>([]),
     mySuggestion: signal<SuggestedWay | null>(null),
-    party: signal<Pick<Token, 'id' | 'label' | 'color'>[]>([]),
     go: vi.fn(),
     halt: vi.fn(),
     suggest: vi.fn(),
@@ -162,11 +179,11 @@ describe('TravelPanel', () => {
   });
 
   it('shows where the party is, with the GM’s notes on its site', () => {
-    const party = { hex: 9, name: 'The Few', imageId: null };
-    const { host } = setup({ party }).show(TravelPanel, { tool: 'select' });
+    const parties = [travelParty({ hex: 9, name: 'The Few' })];
+    const { host } = setup({ parties }).show(TravelPanel, { tool: 'select' });
     const here = host.querySelector('.here')!.textContent;
     expect(here).toContain('Bear cave');
-    expect(here).toContain('The Few is here');
+    expect(here).toContain('In this hex: The Few');
     expect(here).toContain('Three bears');
   });
 
@@ -214,7 +231,7 @@ describe('HexCard', () => {
   });
 
   it('shows a site’s text, leaving the GM’s notes to the section', () => {
-    const { travel, show } = setup({ party: { hex: 1, name: '', imageId: null } });
+    const { travel, show } = setup({ parties: [travelParty({ hex: 1 })] });
     travel.pickedHex.set(9);
     const { host, button } = show(HexCard, BOARD);
     expect(host.querySelector('.md strong')!.textContent).toBe('dark');
@@ -251,18 +268,19 @@ describe('SiteList', () => {
     expect(travel.deleteSite).toHaveBeenCalledWith('weis');
   });
 
-  it('says what the next click does while a site is to be placed', () => {
+  it('shows a site on the map with a click, which its buttons are not', () => {
     const { travel, show } = setup();
-    const { fixture, host, button } = show(SiteList);
-    button('+ Site')!.click();
-    expect(travel.startPlacing).toHaveBeenCalled();
-    travel.placing.set({ siteId: null });
-    fixture.detectChanges();
-    expect(button('+ Site')!.getAttribute('aria-pressed')).toBe('true');
-    expect(host.textContent).toContain('Click where the site goes');
-    travel.placing.set({ siteId: 'weis' });
-    fixture.detectChanges();
-    expect(host.textContent).toContain('Click where the site moves to');
+    const { host, button } = show(SiteList);
+    button('Hide Weis')!.click();
+    button('Delete Weis')!.click();
+    expect(travel.showSite).not.toHaveBeenCalled();
+    host.querySelector<HTMLElement>('li')!.click();
+    expect(travel.showSite).toHaveBeenCalledExactlyOnceWith('cave');
+  });
+
+  it('tells the GM where to add a site while there is none', () => {
+    const { show } = setup({ sites: [] });
+    expect(show(SiteList).host.textContent).toContain('Add one with Sites in Paint');
   });
 
   it('gives a player the sites alone', () => {
@@ -270,6 +288,19 @@ describe('SiteList', () => {
     const { host } = show(SiteList);
     expect(host.querySelectorAll('button')).toHaveLength(0);
     expect(host.textContent).toContain('No sites found yet');
+  });
+});
+
+describe('SiteMovingBar', () => {
+  it('says where the next click takes the site being moved, and cancels', () => {
+    const { travel, show } = setup();
+    const { fixture, host, button } = show(SiteMovingBar);
+    expect(host.querySelector('.board-notice')).toBeNull();
+    travel.placing.set({ siteId: 'cave' });
+    fixture.detectChanges();
+    expect(host.textContent).toContain('Click where Bear cave moves to');
+    button('Cancel')!.click();
+    expect(travel.placing()).toBeNull();
   });
 });
 
@@ -304,6 +335,22 @@ describe('SiteWindow', () => {
     select.value = 'm2';
     select.dispatchEvent(new Event('change'));
     expect(changed).toHaveBeenLastCalledWith({ localMapId: 'm2' });
+  });
+
+  it.each(['', 'Cave'])('calls a site named "%s" by its new kind, as it has no name', (name) => {
+    const { fixture, host, button, changed } = open(true, { ...cave, name });
+    button('Ruin')!.click();
+    expect(changed).toHaveBeenLastCalledWith({ type: 'RUIN', name: '' });
+    fixture.componentRef.setInput('site', { ...cave, type: 'RUIN', name: 'Ruin' }); // the answer
+    fixture.detectChanges();
+    const field = host.querySelector<HTMLInputElement>('input[type=text]')!;
+    expect([field.value, field.placeholder]).toEqual(['', 'Ruin']);
+  });
+
+  it('keeps the name the GM gave a site as it becomes another kind', () => {
+    const { button, changed } = open(true, { ...cave, name: 'Wolf cave' });
+    button('Ruin')!.click();
+    expect(changed).toHaveBeenLastCalledWith({ type: 'RUIN' });
   });
 
   it('keeps what is being typed when the server answers with what it was', () => {
@@ -355,20 +402,139 @@ describe('SiteWindows', () => {
   });
 });
 
-describe('PartyPanel', () => {
-  it('sets how far around the party is explored, and its name', () => {
+describe('ExploringPanel', () => {
+  it('sets how far around a party is explored', () => {
     const { travel, show } = setup({
       rules: { exploredAround: 2, times: TRAVEL_TIMES, encounters: [] },
     });
-    const { host } = show(PartyPanel);
+    const { host } = show(ExploringPanel);
     const radios = [...host.querySelectorAll<HTMLInputElement>('input[type=radio]')];
     expect(radios.findIndex((r) => r.checked)).toBe(2);
     radios[3].click();
     expect(travel.setExploredAround).toHaveBeenCalledWith(3);
-    const name = host.querySelector<HTMLInputElement>('input[maxlength="60"]')!;
+  });
+});
+
+/** The Parties section with the first party's name and picture open to change. */
+function edited(show: ReturnType<typeof setup>['show']): HTMLElement {
+  const { host, button, fixture } = show(PartiesPanel);
+  button('Edit The party')!.click();
+  fixture.detectChanges();
+  return host;
+}
+
+describe('PartiesPanel', () => {
+  const pc = (id: string) =>
+    ({ id, label: id, color: '#fff', type: 'PC', characterId: `c-${id}` }) as Token;
+  const tokens = [pc('Tove'), pc('Bo')];
+  const scouts = travelParty({
+    ...{ id: 'scouts', name: 'Scouts', hex: 3, behind: 7200, members: ['c-Bo'] },
+  });
+  const patrol = travelParty({ id: 'patrol', kind: 'NPC', name: 'Patrol', hidden: true });
+  const alone = [travelParty({ hex: 0 })];
+  const parties = [...alone, scouts, patrol];
+  const nights = [{ name: 'Night', heals: true }];
+  const rowOf = (host: HTMLElement, name: string) =>
+    [...host.querySelectorAll('li')].find((li) =>
+      li.querySelector('.name')!.textContent!.includes(name),
+    )!;
+
+  it('has one party with its PCs’ sheets and its rest, and nothing to select', () => {
+    const { show, actions, store, travel } = setup({ parties: alone }, { tokens });
+    store.board.update((board) => ({ ...board, rests: nights }));
+    const { host, button } = show(PartiesPanel);
+    button('Tove')!.click();
+    expect(actions.openSheetWindow).toHaveBeenCalledWith('Tove');
+    expect(button('Night')!.title).toContain('Night for Tove, Bo');
+    expect(host.querySelector('.selected, select, [aria-pressed]')).toBeNull();
+    expect(button('Delete The party')).toBeUndefined();
+    const name = edited(show).querySelector<HTMLInputElement>('input[maxlength="60"]')!;
     name.value = 'The Few';
     name.dispatchEvent(new Event('change'));
-    expect(travel.setPartyLook).toHaveBeenCalledWith({ name: 'The Few' });
+    expect(travel.setPartyLook).toHaveBeenCalledWith('m1', { name: 'The Few' });
+  });
+
+  it('selects a party, which then rests, and lets one behind wait', () => {
+    const { show, travel, store } = setup({ parties }, { tokens });
+    store.board.update((board) => ({ ...board, rests: nights }));
+    const { host, button, fixture } = show(PartiesPanel);
+    expect(button('Night')!.title).toContain('Night for Tove:');
+    button('Scouts')!.click();
+    fixture.detectChanges();
+    expect(travel.selectParty).toHaveBeenCalledWith('scouts', true);
+    expect(rowOf(host, 'Scouts').classList).toContain('selected');
+    expect(button('Night')!.title).toContain('Night for Bo:');
+    expect(rowOf(host, 'Scouts').textContent).toContain('2 hours behind');
+    button('Wait')!.click();
+    expect(travel.waitForTime).toHaveBeenCalledWith(scouts);
+  });
+
+  it('moves a PC to another party, but not to one of NPCs', () => {
+    const { show, travel } = setup({ parties }, { tokens });
+    const { host } = show(PartiesPanel);
+    const select = host.querySelector<HTMLSelectElement>('[aria-label="The party Bo is in"]')!;
+    expect(select.value).toBe('scouts');
+    expect([...select.options].map((option) => option.value)).toEqual(['m1', 'scouts']);
+    select.value = 'm1';
+    select.dispatchEvent(new Event('change'));
+    expect(travel.joinParty).toHaveBeenCalledWith(tokens[1], parties[0]);
+  });
+
+  it('shows NPCs to the players and deletes a party', () => {
+    const { show, travel } = setup({ parties }, { tokens });
+    const { host, button } = show(PartiesPanel);
+    expect(rowOf(host, 'Patrol').textContent).toContain('Not on the map yet');
+    button('Stop hiding Patrol')!.click();
+    expect(travel.setPartyHidden).toHaveBeenCalledWith(patrol, false);
+    expect(button('Hide Scouts')).toBeUndefined();
+    button('Delete Scouts')!.click();
+    expect(travel.removeParty).toHaveBeenCalledWith(scouts);
+  });
+
+  it('makes a party with a name and the PCs ticked, or one of NPCs', () => {
+    const { show, travel } = setup({ parties: alone }, { tokens });
+    const { host, button, fixture } = show(PartiesPanel);
+    const name = (value: string) => {
+      const field = host.querySelector<HTMLInputElement>('input[name="name"]')!;
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+    };
+    button('+ Party')!.click();
+    fixture.detectChanges();
+    expect(button('Add')!.disabled).toBe(true);
+    name(' Scouts ');
+    const [tove, bo] = host.querySelectorAll<HTMLInputElement>('input[type=checkbox]');
+    tove.click();
+    bo.click();
+    tove.click();
+    button('Add')!.click();
+    fixture.detectChanges();
+    expect(travel.addParty).toHaveBeenLastCalledWith('PLAYERS', 'Scouts', ['c-Bo']);
+    button('+ NPC party')!.click();
+    fixture.detectChanges();
+    expect(host.querySelector('input[type=checkbox]')).toBeNull();
+    name('Patrol');
+    button('Add')!.click();
+    expect(travel.addParty).toHaveBeenLastCalledWith('NPC', 'Patrol', []);
+  });
+
+  it('offers no more parties than a map may have', () => {
+    const many = Array.from({ length: 20 }, (_, i) => travelParty({ id: `p${i}` }));
+    const { button } = setup({ parties: many }).show(PartiesPanel);
+    expect(button('+ Party')!.disabled).toBe(true);
+    expect(button('+ NPC party')!.title).toContain('at most 20');
+  });
+
+  it('is only to read for a player, whose own PC opens its sheet', () => {
+    const { show, store } = setup({ parties }, { tokens, gm: false });
+    store.board.update((board) => ({ ...board, rests: nights }));
+    const { host, button } = show(PartiesPanel);
+    expect(button('Tove')).toBeDefined();
+    expect(button('Bo')).toBeUndefined();
+    expect(host.textContent).toContain('Bo');
+    expect(host.querySelectorAll('button')).toHaveLength(1);
+    expect(host.querySelector('select')).toBeNull();
   });
 });
 
@@ -380,7 +546,7 @@ describe('the lengths and sizes the server takes', () => {
       },
     });
     const { show } = setup();
-    expect(show(PartyPanel).host.querySelector('input[maxlength="7"]')).not.toBeNull();
+    expect(edited(show).querySelector('input[maxlength="7"]')).not.toBeNull();
     const { host, button, fixture } = show(NewTravelMapDialog);
     const columns = host.querySelector<HTMLInputElement>('input[name="columns"]')!;
     expect(columns.max).toBe('40');
@@ -415,7 +581,7 @@ describe('Land.changed', () => {
     expect(Land.of(after).isExplored(9)).toBe(true);
     expect(Land.of(before).isExplored(9)).toBe(false);
     expect(after.sites).toEqual([{ ...cave, hidden: false }]);
-    expect(after.party).toBe(before.party);
+    expect(after.parties).toBe(before.parties);
     expect(Land.of(Land.changed(after, { unexplored: [9] })).isExplored(9)).toBe(false);
     expect(Land.changed(before, {})).toBe(before);
   });
@@ -425,6 +591,8 @@ describe('Land.changed', () => {
 const ROUTE: Route = { way: 'FOOT', from: 0, hexes: [1, 2], minutes: [120, 150] };
 const ALICE: SuggestedWay = {
   participantId: 'p1',
+  partyId: 'm1',
+  party: travelParty({ hex: 0 }),
   hexes: [1, 2],
   way: 'FOOT',
   name: 'Alice',
@@ -434,7 +602,7 @@ const ALICE: SuggestedWay = {
 
 describe('the way to the hex picked', () => {
   function card(options: { gm?: boolean } = {}, change: (j: Journey) => void = () => undefined) {
-    const all = setup({ party: { hex: 0, name: 'The party', imageId: null } }, options);
+    const all = setup({ parties: [travelParty({ hex: 0 })] }, options);
     all.travel.pickedHex.set(2);
     all.journey.asked.set(true);
     all.journey.route.set(ROUTE);
@@ -504,10 +672,10 @@ describe('the way to the hex picked', () => {
 });
 
 describe('JourneyPanel, in the Travel section', () => {
-  const party = { hex: 0, name: 'The party', imageId: null };
+  const parties = [travelParty({ hex: 0 })];
 
   it('chooses how the party travels once it is on the map', () => {
-    const { show, journey } = setup({ party });
+    const { show, journey } = setup({ parties });
     const { host } = show(TravelPanel, { tool: 'select' });
     host.querySelectorAll<HTMLInputElement>('app-segmented-control input')[1].click();
     expect(journey.way()).toBe('BOAT');
@@ -517,7 +685,7 @@ describe('JourneyPanel, in the Travel section', () => {
   });
 
   it('shows the GM what the players suggest, to look at or dismiss', () => {
-    const { show, journey } = setup({ party });
+    const { show, journey } = setup({ parties });
     const bo = { ...ALICE, participantId: 'p2', name: 'Bo', way: 'BOAT' as const, route: null };
     journey.suggestions.set([ALICE, bo]);
     const { host, button } = show(TravelPanel, { tool: 'select' });
@@ -530,30 +698,43 @@ describe('JourneyPanel, in the Travel section', () => {
   });
 
   it('shows a player their own suggestion, to remove', () => {
-    const { show, journey } = setup({ party }, { gm: false });
+    const { show, journey } = setup({ parties }, { gm: false });
     journey.mySuggestion.set(ALICE);
     const { button } = show(TravelPanel, { tool: 'select' });
     button('Remove my suggestion')!.click();
     expect(journey.dismiss).toHaveBeenCalledWith();
   });
 
-  it('opens the sheets of the party, and gives it a rest', () => {
-    const { show, journey, actions, store } = setup({ party });
-    journey.party.set([{ id: 't1', label: 'Tove', color: '#fff' }]);
-    store.board.update((board) => ({ ...board, rests: [{ name: 'Night', heals: true }] }));
-    const { button } = show(TravelPanel, { tool: 'select' });
-    button('Tove')!.click();
-    expect(actions.openSheetWindow).toHaveBeenCalledWith('t1');
-    expect(button('Night')!.title).toContain('Night for Tove');
+  it('says whom each suggestion is for while there are several parties', () => {
+    const scouts = travelParty({ id: 'scouts', name: 'Scouts', hex: 3 });
+    const { show, journey } = setup({ parties: [...parties, scouts] });
+    journey.suggestions.set([{ ...ALICE, partyId: 'scouts', party: scouts }]);
+    const { host } = show(TravelPanel, { tool: 'select' });
+    expect(host.textContent).toContain('Alice: Scouts, 2 hexes, 4 h 30 min');
   });
+});
 
-  it('has no rest for a player, whose own PCs these are', () => {
-    const { show, journey, store } = setup({ party }, { gm: false });
-    journey.party.set([{ id: 't1', label: 'Tove', color: '#fff' }]);
-    store.board.update((board) => ({ ...board, rests: [{ name: 'Night', heals: true }] }));
-    const { host, button } = show(TravelPanel, { tool: 'select' });
-    expect(host.textContent).toContain('Your PC');
-    expect(button('Night')).toBeUndefined();
+describe('the card, with several parties', () => {
+  const scouts = travelParty({ id: 'scouts', name: 'Scouts', hex: 3 });
+  const patrol = travelParty({ id: 'patrol', kind: 'NPC', name: 'Patrol', hex: 3, hidden: true });
+
+  it('says whom it places, and selects a party in the hex', () => {
+    const { show, travel, journey } = setup({ parties: [travelParty({ hex: 0 }), scouts, patrol] });
+    travel.pickedHex.set(3);
+    journey.asked.set(true);
+    journey.route.set(ROUTE);
+    const { host, button, fixture } = show(HexCard, BOARD);
+    expect(host.textContent).toContain('In this hex: Patrol (hidden from players)');
+    expect(button('Place The party here')).toBeDefined();
+    button('Select Scouts')!.click();
+    fixture.detectChanges();
+    expect(travel.selectParty).toHaveBeenCalledWith('scouts');
+    expect(button('Place Scouts here')).toBeUndefined(); // they are there
+    expect(button('Travel')).toBeDefined();
+    journey.mayTravel.set(false);
+    fixture.detectChanges();
+    expect(button('Travel')).toBeUndefined();
+    expect(host.textContent).toContain('NPCs do not travel by the clock');
   });
 });
 
@@ -641,6 +822,7 @@ describe('TravelTimesPanel', () => {
 describe('MetBar', () => {
   const met: Met = {
     ...{ hexes: 2, what: '5 wolves', problem: null, later: [], asked: true, mapId: 'm1' },
+    party: travelParty({ hex: 0 }),
     ...{ land: 'Hills', when: 'Day 1 · 19:20 (night)' },
     route: { way: 'FOOT', from: 0, hexes: [1, 2, 3, 4], minutes: [120, 120, 120, 120] },
   };

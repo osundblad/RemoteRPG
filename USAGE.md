@@ -158,7 +158,8 @@ In Draw and Walls, a line under the tool buttons says how to use the tool you pi
 has **Add note**. On every other page, **Board** at the top right takes you back to the board (or **Home** to the home
 page, on a page opened outside a campaign, such as the object generator from the home page).
 Drag an icon up or down to put the sections in the order you like, or focus it and press Alt+Up/Down. The order and the
-section shown are remembered in your browser. On a narrow screen (a tablet held upright, a phone) only one of the two
+section shown are remembered in your browser. On the left, **Play** is at the top until you move it, and on a travel map
+**Travel** has its place. On a narrow screen (a tablet held upright, a phone) only one of the two
 panels is open at a time (a phone starts with both
 closed), the top bar's buttons show only their icons, and turning the device fits the board to the screen again. When others roll dice while the Dice section is hidden, its icon counts
 the new rolls until you show it.
@@ -2613,7 +2614,8 @@ so every length keeps its meaning. On a hex map, read hexes wherever this help s
 
 ![A travel map: the party's marker, the way to a town and the card with how long it takes](help/travel-gm.jpg)
 
-A travel map is a land of hexes that the whole party travels over as **one marker**. The players see the hexes the party
+A travel map is a land of hexes that the whole party travels over as **one marker**, or in
+[several parties](#several-parties) when it splits up. The players see the hexes the party
 has explored, and of the rest only the rivers and roads along their edges, and the hex the party is in. Travel maps are being tried out (beta), so they are off until a GM turns on
 **Travel maps (beta)** under [Tools on the board](#tools-on-the-board-gm). The guide
 [Travel across a land](#/guide/travel-maps) walks through the first one. For a battle or a picture with hexes, use an
@@ -2633,8 +2635,9 @@ map in the window. Drag the map with **Travel**, or with the hand in **Paint**, 
 
 **Painting (GM):** the **Paint** section, on the left. Pick what to paint, and under it how.
 
-- **Land** paints a terrain (Sea, Lake, Plain, Hills, Mountains, Peaks) and what grows there (from Grassland and Farmland to
-  Desert and Ice) together. **Leave as is** in either list paints the other alone, such as a forest over hills and plains.
+- **Land** paints a terrain (Sea, Shallow sea, Archipelago, Lake, Plain, Hills, Mountains, Peaks) and what grows there (from
+  Grassland and Farmland to Desert and Ice) together. On water nothing grows but a **Reef**; on the islands of an
+  **Archipelago** all of it does. **Leave as is** in either list paints the other alone, such as a forest over hills and plains.
 - **Height** is for the hexes that are not as high as their terrain usually is, in meters. It is for show, and does not
   change how long a journey takes. The meters stand in the hexes while you paint it.
 - **Rivers** run along the sides of the hexes. **Roads** go **Through the hexes**, from the middle of one to the next, or
@@ -2655,21 +2658,23 @@ map in the window. Drag the map with **Travel**, or with the hand in **Paint**, 
 - **Ctrl+Z** takes back a stroke at a time. While you paint, the explored hexes are outlined.
 
 **Sites:** a town, a cave, a temple or another place, at most one in a hex. In **Travel**, click a hex and press
-**+ Site**, or use **+ Site** in the list of sites on the right and click the map: in the middle of a hex, or near a corner for a
-harbor on the shore or a town at a river's mouth. **Move** in the site's window puts it somewhere else the same way, and so does dragging it with **Sites** in **Paint**. A road in
+**+ Site**, or use **Sites** in **Paint** and click the map: in the middle of a hex, or near a corner for a
+harbor on the shore or a town at a river's mouth. **Sites** on the right lists them: a click brings a site into the middle
+of the board and shows the way there, and a double-click opens it. **Move** in the site's window puts it somewhere else the same way, and so does dragging it with **Sites** in **Paint**. A road in
 the hex reaches the site by itself. The site's window has its name, what
 kind of place it is, a text for the players, a text only for the GM, and **Its own map**. The players find a site when its
 hex is explored, unless it is **hidden**: then not even its hex tells them of it, until you click its eye in the list. A
 site put in a hex that is explored already starts hidden, and one moved there from an unexplored hex is hidden too. A double-click on a hex, or on the site's sign, opens it.
 
-**The party (GM):** click a hex in **Travel** and press **Start here**. Its name, its picture, and how many hexes around it are
-explored as it goes (0 to 5, 1 to start with) are under **The party** in the **Map** section. **Place here** moves the party
-later on without a journey: no time passes, and no encounters are rolled.
+**The party (GM):** click a hex in **Travel** and press **Start here**. Its name and its picture are under the
+pen in **Parties**, on the right, and how many hexes around it are explored as it goes (0 to 5, 1 to start with) is under
+**Exploring** in the **Map** section. **Place here** moves the party later on without a journey: no time passes, and no encounters are rolled.
 
 **Traveling (GM):** click where the party is going. The quickest way there is drawn, and the card tells how long it takes,
 how far it is, and when they arrive if the campaign keeps [in-game time](#in-game-time).
 
-- **On foot** goes over land, quicker by road. **By boat** goes over water, from one shore to another.
+- **On foot** goes over land, quicker by road. **By boat** goes over water, archipelagos too, from one shore to
+  another.
 - **Travel** sends the party off, hex by hex, and the land around it is explored as it goes. **Halt** stops it in the hex it
   has come to; only the time so far passes. **Until nightfall** goes as far as it can before 18:00.
 - When the party is there the time moves, the Dice log says so, and a notice has **Undo**, which takes back the journey, its
@@ -2698,10 +2703,32 @@ view** shows you the map as they see it.
 
 ![The same land as the players see it: only the explored hexes are there](help/travel-player.jpg)
 
-**Rest**, and the party's sheets, are in **Travel** too, under the party: the PCs that players control, on whichever map they
+**Parties**, on the right, has the party's sheets and its **Rest**: the PCs that players control, on whichever map they
 stand. **Roll for all PCs** rolls for them too. In the Dice log, which everybody reads, a PC that stands only on maps you have
 not shown the players is called by its player, such as "Alice's PC". Map files and campaign downloads take the land and its sites along; a map file leaves out what is explored and
 where the party is.
+
+### Several parties
+
+The party on a [travel map](#travel-maps) may split up. The first party has every PC that is in no other. **Parties**, on
+the right, lists them, and there the GM makes another:
+
+- **+ Party** asks for its name and which PCs are in it. It starts in the hex of the first party. To move a PC later,
+  pick another party beside its name; the trash can takes a party off the map, and its PCs are in the first again.
+- **Click a party** to select it, or press **Select** on the card of its hex. The selected one is ringed on the map: it is
+  the one that travels, rests, and goes where you press **Place ... here**. Meeting something, **Take everyone there** and
+  **Back to the journey** are about the party on its way too.
+- **Time:** the [in-game time](#in-game-time) is that of the party that has come furthest. The others are behind, as the
+  list tells you, "2 hours behind", and what they do takes that time first, before the clock moves. **Wait** has a party stay
+  where it is until it has caught up.
+- **What they explore** is shared: every player sees all the players' parties and what any of them has explored. A player
+  suggests ways for the party their own PC is in.
+
+**+ NPC party** is for a caravan, a patrol or an enemy. You put it on the map with **Start ... here** and move it with
+**Place ... here**; it keeps no time, explores nothing and meets nothing. The players see it only when you have opened its
+eye, and only in a hex they have explored.
+
+Adding, moving, waiting and deleting can all be undone. A map has at most 20 parties.
 
 ### Encounters while traveling (GM)
 

@@ -51,11 +51,11 @@ describe('SectionDock', () => {
   });
 
   describe('where another section stands in for the pinnable one', () => {
-    function onTravelMap() {
+    function onTravelMap(there: Section[] = ['Notes', 'Walls']) {
       const travel = signal(true);
       const dock = new SectionDock<Section>({
         names: ['Play', 'Draw', 'Walls', 'Notes'],
-        available: () => (travel() ? ['Notes', 'Walls'] : ['Play', 'Draw', 'Notes']),
+        available: () => (travel() ? there : ['Play', 'Draw', 'Notes']),
         fallback: 'Play',
         pinnable: 'Play',
         instead: 'Walls',
@@ -74,6 +74,28 @@ describe('SectionDock', () => {
       expect(dock.shown()).toBeNull();
       expect(dock.pinned()).toBe(true);
       expect(dock.open()).toBe(true);
+    });
+
+    it('has one place with it among the icons, first until either is dragged', () => {
+      const { dock, travel } = onTravelMap(['Walls', 'Draw', 'Notes']);
+      expect(dock.sections()).toEqual(['Walls', 'Draw', 'Notes']);
+      dock.move('Walls', 'Notes', true);
+      expect(dock.sections()).toEqual(['Draw', 'Notes', 'Walls']);
+      travel.set(false);
+      expect(dock.sections()).toEqual(['Draw', 'Notes', 'Play']);
+      dock.move('Play', 'Draw', false);
+      travel.set(true);
+      expect(dock.sections()).toEqual(['Walls', 'Draw', 'Notes']);
+    });
+
+    it.each([
+      ['on an ordinary map', ['Play', 'Notes', 'Draw'], ['Walls', 'Notes', 'Draw']],
+      ['on a travel map', ['Notes', 'Walls'], ['Notes', 'Walls', 'Draw']],
+      ['with both apart', ['Play', 'Notes', 'Draw', 'Walls'], ['Walls', 'Notes', 'Draw']],
+    ])('reads an order saved %s before they had one place', (_, saved, shown) => {
+      localStorage.setItem(keys.order, JSON.stringify(saved));
+      const { dock } = onTravelMap(['Walls', 'Draw', 'Notes']);
+      expect(dock.sections()).toEqual(shown);
     });
 
     it('can be hidden there, and remembers what is picked there on its own', () => {

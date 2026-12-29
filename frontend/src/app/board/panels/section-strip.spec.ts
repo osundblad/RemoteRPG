@@ -189,10 +189,14 @@ describe('remembered sections', () => {
     expect(loadSection('rrpg.test.section', 'people')).toBeNull();
   });
 
-  it('remembers the order, keeping the sections the viewer does not have after the others', () => {
+  it('remembers the order, keeping the sections the viewer does not have after those they followed', () => {
     expect(
       saveSectionOrder('rrpg.test.order', ['dice', 'people'], ['people', 'map', 'dice']),
     ).toEqual(['dice', 'people', 'map']);
+    expect(saveSectionOrder('rrpg.test.order', ['b', 'a'], ['x', 'a', 'y', 'z', 'b'])).toEqual([
+      ...['x', 'b', 'a', 'y', 'z'],
+    ]);
+    saveSectionOrder('rrpg.test.order', ['dice', 'people'], ['people', 'map', 'dice']);
 
     expect(loadSectionOrder('rrpg.test.order', ['people', 'dice'])).toEqual(['dice', 'people']);
   });
@@ -204,12 +208,15 @@ describe('remembered sections', () => {
     expect(loadSectionOrder('rrpg.test.order', ['dice'])).toEqual([]);
   });
 
-  it('puts the sections in the order saved, the new ones after them in their own order', () => {
+  it('puts the sections in the order saved, a new one after the one it follows in their own order', () => {
     expect(inSavedOrder(['people', 'rules', 'dice', 'map'], ['dice', 'people'])).toEqual([
       'dice',
+      'map',
       'people',
       'rules',
-      'map',
+    ]);
+    expect(inSavedOrder(['play', 'draw', 'notes'], ['notes', 'draw'])).toEqual([
+      ...['play', 'notes', 'draw'],
     ]);
   });
 

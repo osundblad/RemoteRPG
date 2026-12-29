@@ -18,11 +18,13 @@ import { Brush, HOW, PaintHow, PaintWhat, RoadWay } from './brush';
 import { drawHexTile, tileSize } from './hex-tile';
 import {
   GRASSLAND,
-  isWater,
+  growsOn,
   LandKind,
   MAX_HEIGHT,
   NO_VEGETATION,
   PLAIN,
+  REEF,
+  SEA,
   TERRAINS,
   VEGETATIONS,
 } from './land-kinds';
@@ -190,37 +192,33 @@ const ROAD_HINTS: Readonly<Record<RoadWay, string>> = {
       </div>
       <div class="palette" role="group" aria-labelledby="paint-vegetation">
         <h3 id="paint-vegetation">Vegetation</h3>
-        @if (water()) {
-          <p class="hint">Nothing grows on water.</p>
-        } @else {
+        <button
+          type="button"
+          class="swatch as-is"
+          [class.active]="brush().vegetation === null"
+          [attr.aria-pressed]="brush().vegetation === null"
+          title="Paint the terrain only"
+          (click)="change({ vegetation: null })"
+        >
+          Leave as is
+        </button>
+        @for (kind of growing(); track kind.code) {
           <button
             type="button"
-            class="swatch as-is"
-            [class.active]="brush().vegetation === null"
-            [attr.aria-pressed]="brush().vegetation === null"
-            title="Paint the terrain only"
-            (click)="change({ vegetation: null })"
+            class="swatch"
+            [class.active]="vegetation() === kind.code"
+            [attr.aria-pressed]="vegetation() === kind.code"
+            [title]="kind.name"
+            (click)="change({ vegetation: kind.code })"
           >
-            Leave as is
+            <canvas
+              #tile
+              aria-hidden="true"
+              [attr.data-terrain]="brush().terrain ?? (kind.code === reef ? sea : plain)"
+              [attr.data-vegetation]="kind.code"
+            ></canvas>
+            <span class="ellipsis">{{ kind.name }}</span>
           </button>
-          @for (kind of vegetations; track kind.code) {
-            <button
-              type="button"
-              class="swatch"
-              [class.active]="brush().vegetation === kind.code"
-              [attr.aria-pressed]="brush().vegetation === kind.code"
-              [title]="kind.name"
-              (click)="change({ vegetation: kind.code })"
-            >
-              <canvas
-                #tile
-                aria-hidden="true"
-                [attr.data-terrain]="brush().terrain ?? plain"
-                [attr.data-vegetation]="kind.code"
-              ></canvas>
-              <span class="ellipsis">{{ kind.name }}</span>
-            </button>
-          }
         }
       </div>
     }
@@ -319,7 +317,8 @@ export class PaintPanel {
 
   private readonly settings = inject(SettingsService);
   protected readonly terrains = TERRAINS;
-  protected readonly vegetations: readonly LandKind[] = VEGETATIONS;
+  protected readonly sea = SEA;
+  protected readonly reef = REEF;
   protected readonly plain = PLAIN;
   protected readonly grassland = GRASSLAND;
   protected readonly none = NO_VEGETATION;
@@ -378,9 +377,17 @@ export class PaintPanel {
     const { what, how } = this.brush();
     return (how === 'brush' || how === 'erase') && (what === 'land' || what === 'height');
   });
-  protected readonly water = computed(() => {
+  /** The vegetations that go with the terrain picked; all while the terrain is left as it is. */
+  protected readonly growing = computed<readonly LandKind[]>(() => {
     const { terrain } = this.brush();
-    return terrain !== null && isWater(terrain);
+    return VEGETATIONS.filter(({ code }) => terrain === null || growsOn(terrain, code));
+  });
+  /** What the brush paints there: none in place of what does not go with the terrain picked. */
+  protected readonly vegetation = computed(() => {
+    const { terrain, vegetation } = this.brush();
+    return terrain !== null && vegetation !== null && !growsOn(terrain, vegetation)
+      ? NO_VEGETATION
+      : vegetation;
   });
   private readonly tiles = viewChildren<ElementRef<HTMLCanvasElement>>('tile');
 

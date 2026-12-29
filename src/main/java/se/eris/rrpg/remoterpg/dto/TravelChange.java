@@ -17,7 +17,8 @@ import java.util.UUID;
  * @param hexes       the new values of some hexes
  * @param explored    the numbers of the hexes explored now
  * @param unexplored  the numbers of the hexes that no longer are
- * @param party       where the party is now, and how it looks
+ * @param parties     parties that are new, or as they are now
+ * @param partiesGone the ids of the parties that are gone, for the players also of those they no longer see
  * @param sites       sites that are new, or as they are now
  * @param sitesGone   the ids of the sites that are gone, for the players also of those they no longer know
  * @param rules       what the GM has chosen for the map; never sent to the players
@@ -29,7 +30,8 @@ import java.util.UUID;
 @Builder
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record TravelChange(@Nullable TravelHexes hexes, @Nullable List<Integer> explored,
-                           @Nullable List<Integer> unexplored, @Nullable TravelPartyDto party,
+                           @Nullable List<Integer> unexplored, @Nullable List<TravelPartyDto> parties,
+                           @Nullable List<UUID> partiesGone,
                            @Nullable List<TravelSiteDto> sites, @Nullable List<UUID> sitesGone,
                            @Nullable TravelRules rules, @Nullable TravelTimes times,
                            @Nullable List<TravelSuggestionDto> suggestions,

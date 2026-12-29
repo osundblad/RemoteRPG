@@ -104,6 +104,8 @@ class LimitsInForceTests {
     @Autowired
     TravelMaps travelMaps;
     @Autowired
+    TravelParties travelParties;
+    @Autowired
     TokenCommands tokens;
     @Autowired
     ObjectCommands objects;
@@ -573,7 +575,7 @@ class LimitsInForceTests {
         }
 
         private void party(String name) {
-            travelMaps.setPartyLook(gm, sessionId, travelId, new PartyLookCommand(name, null));
+            travelParties.setLook(gm, sessionId, travelId, new PartyLookCommand(name, null, null));
         }
 
         private TravelSiteDto save(UUID id, int hex, String name, String playerText, String gmText) {

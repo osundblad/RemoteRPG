@@ -29,7 +29,7 @@ import static org.mockito.Mockito.when;
 /** What is met where, and how the rolls decide it. */
 class TravelEncountersTests {
 
-    private static final TravelCommand ROUTE = new TravelCommand(List.of(1), TravelWay.FOOT);
+    private static final TravelCommand ROUTE = new TravelCommand(List.of(1), TravelWay.FOOT, null);
 
     private final ParticipantPrincipal gm = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
     private final TravelMaps travelMaps = mock(TravelMaps.class);

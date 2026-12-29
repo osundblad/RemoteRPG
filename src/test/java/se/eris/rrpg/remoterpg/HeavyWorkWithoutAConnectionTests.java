@@ -274,12 +274,12 @@ class HeavyWorkWithoutAConnectionTests {
         UUID mapId = maps.addMap(gm, gm.sessionId(), new AddMapCommand("The North",
                 new NewTravelMap(10, 10, GridShape.HEX_FLAT, TravelTerrain.PLAIN, null))).mapId();
         maps.setRevealed(gm, gm.sessionId(), mapId, new RevealMapCommand(true));
-        travelMaps.placeParty(gm, gm.sessionId(), mapId, new PlacePartyCommand(0, null));
+        travelMaps.placeParty(gm, gm.sessionId(), mapId, new PlacePartyCommand(0, null, null));
         travelMaps.setRules(gm, gm.sessionId(), mapId, new TravelRules(1, TravelTimes.DEFAULT,
                 List.of(new TravelEncounter(null, null, 100, project, "many"))));
 
         holdsNoConnectionIn(TableEvaluation.class, () -> assertThat(encounters.roll(gm, gm.sessionId(), mapId,
-                new TravelCommand(List.of(1), TravelWay.FOOT))).singleElement()
+                new TravelCommand(List.of(1), TravelWay.FOOT, null))).singleElement()
                 .satisfies(met -> assertThat(met.problem()).isNull()));
     }
 

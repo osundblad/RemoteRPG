@@ -163,8 +163,7 @@ public final class Rows {
 
     /** What is on a travel map; equal by the contents of its layers. */
     public record TravelMapRow(UUID mapId, int columns, int rows, byte[] terrain, byte[] vegetation, byte[] altitude,
-                               byte[] lines, byte[] explored, Integer partyHex, String partyName,
-                               UUID partyImageId, UUID pictureId, Double pictureScale, Integer pictureOffsetX,
+                               byte[] lines, byte[] explored, UUID pictureId, Double pictureScale, Integer pictureOffsetX,
                                Integer pictureOffsetY, byte[] painted, byte[] sideRoads) {
 
         @Override
@@ -173,8 +172,7 @@ public final class Rows {
                     && rows == that.rows && Arrays.equals(terrain, that.terrain)
                     && Arrays.equals(vegetation, that.vegetation) && Arrays.equals(altitude, that.altitude)
                     && Arrays.equals(lines, that.lines) && Arrays.equals(explored, that.explored)
-                    && Objects.equals(partyHex, that.partyHex) && partyName.equals(that.partyName)
-                    && Objects.equals(partyImageId, that.partyImageId) && Objects.equals(pictureId, that.pictureId)
+                    && Objects.equals(pictureId, that.pictureId)
                     && Objects.equals(pictureScale, that.pictureScale)
                     && Objects.equals(pictureOffsetX, that.pictureOffsetX)
                     && Objects.equals(pictureOffsetY, that.pictureOffsetY) && Arrays.equals(painted, that.painted)
@@ -190,6 +188,15 @@ public final class Rows {
         public @NonNull String toString() {
             return "TravelMapRow[mapId=" + mapId + ", " + columns + " x " + rows + "]";
         }
+    }
+
+    /** A party of a travel map; {@code sortOrder} keeps them in the order they were made, the first one first. */
+    public record TravelPartyRow(UUID mapId, UUID id, int sortOrder, String kind, Integer hex, String name, UUID imageId,
+                                 boolean hidden, long behind) {
+    }
+
+    /** A PC in a party of a travel map other than the first, by its character. */
+    public record TravelPartyMemberRow(UUID mapId, UUID partyId, UUID characterId, int sortOrder) {
     }
 
     public record TravelSiteRow(UUID id, UUID sessionId, UUID mapId, int hex, String type, String name,
