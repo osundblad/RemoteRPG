@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PLAIN_LAND, travelSite } from '../../testing/travel-map';
 import { hexAt, hexCenter, hexCorners, HexShape } from '../core/hexes';
 import { LandGrid } from './land-grid';
-import { SEA } from './land-kinds';
+import { ARCHIPELAGO, SEA } from './land-kinds';
 import { placePoint, spotAt } from './site-places';
 
 const plain = () => PLAIN_LAND;
@@ -64,5 +64,7 @@ describe.each<HexShape>(['HEX_FLAT', 'HEX_POINTY'])('a site on a %s map', (shape
     expect(Math.hypot(there.x - corners[2].x, there.y - corners[2].y)).toBeLessThan(1);
     expect(spotAt(grid, alone, [], middle, 1)).toEqual({ hex: HEX, place: 0 });
     expect(spotAt(grid, () => sea, [], towards(2, 0.9), 1)).toEqual({ hex: HEX, place: 3 });
+    const islands = (hex: number) => (hex === HEX ? { ...sea, terrain: ARCHIPELAGO } : PLAIN_LAND);
+    expect(spotAt(grid, islands, [], towards(2, 0.9), 1)).toEqual({ hex: HEX, place: 3 });
   });
 });

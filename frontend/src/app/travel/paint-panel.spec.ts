@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { describe, expect, it } from 'vitest';
 import { installPixiCanvas } from '../../testing/pixi-canvas';
 import { Brush, FIRST_BRUSH } from './brush';
-import { FOREST, HILLS, SEA } from './land-kinds';
+import { ARCHIPELAGO, FOREST, HILLS, NO_VEGETATION, REEF, SEA } from './land-kinds';
 import { PaintPanel } from './paint-panel';
 
 installPixiCanvas(); // jsdom has no canvas to draw the palette on
@@ -38,10 +38,24 @@ describe('PaintPanel', () => {
     expect(panel.brush()).toMatchObject({ terrain: null, vegetation: FOREST });
   });
 
-  it('offers no vegetation for water', () => {
-    const { root } = create({ terrain: SEA });
-    expect(root.textContent).toContain('Nothing grows on water');
-    expect(root.textContent).not.toContain('Broadleaf forest');
+  it('offers the vegetation that goes with the terrain: a reef in water, the rest on land and islands', () => {
+    const offered = (terrain: number | null) => {
+      TestBed.resetTestingModule();
+      const { root } = create({ terrain, vegetation: FOREST });
+      const swatches = [...root.querySelectorAll('[aria-labelledby=paint-vegetation] .swatch')];
+      const codes = swatches
+        .map((swatch) => swatch.querySelector('canvas')?.dataset['vegetation'])
+        .filter((code) => code !== undefined)
+        .map(Number);
+      const active = swatches.find((swatch) => swatch.classList.contains('active'));
+      return { codes, active: active?.textContent?.trim() };
+    };
+    expect(offered(SEA)).toEqual({ codes: [NO_VEGETATION, REEF], active: 'None' });
+    expect(offered(HILLS).codes).not.toContain(REEF);
+    for (const terrain of [ARCHIPELAGO, null]) {
+      expect(offered(terrain).codes).toEqual(expect.arrayContaining([FOREST, REEF]));
+      expect(offered(terrain).active).toBe('Broadleaf forest');
+    }
   });
 
   const hows = (root: HTMLElement) =>

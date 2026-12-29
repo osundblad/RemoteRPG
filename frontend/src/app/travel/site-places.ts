@@ -11,7 +11,7 @@ import {
 import type { TravelSite } from '../core/models';
 import type { Point } from '../core/point';
 import type { LandGrid } from './land-grid';
-import { isWater } from './land-kinds';
+import { isOpenWater, isWater } from './land-kinds';
 import type { LandAt } from './roads';
 
 /** Where in a hex a site is: 0 for the middle, else one more than the number of its corner in hexCorners. */
@@ -41,8 +41,8 @@ export function placePoint(shape: HexShape, hex: Hex, place: number): HexPoint {
 
 /**
  * Where a site goes when the GM points at {@code point}, with the map shown at {@code scale}: in the middle of the hex
- * there, or at the corner nearest that none of the {@code others} has. A corner of water that is one of land too is
- * taken on land, as a harbor is, unless that hex has a site already. Null off the map.
+ * there, or at the corner nearest that none of the {@code others} has. A corner of open water that is one of land too
+ * is taken on land, as a harbor is, unless that hex has a site already. Null off the map.
  */
 export function spotAt(
   grid: LandGrid,
@@ -70,7 +70,7 @@ export function spotAt(
   if (!nearest) {
     return { hex, place: 0 };
   }
-  if (isWater(at(hex).terrain)) {
+  if (isOpenWater(at(hex).terrain)) {
     const [ashore] = grid
       .around(hex, 1)
       .filter((near) => !isWater(at(near).terrain) && !others.some((site) => site.hex === near))

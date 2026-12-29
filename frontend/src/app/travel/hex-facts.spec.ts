@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { travelMap, travelSite, travelParty } from '../../testing/travel-map';
 import { hexFacts } from './hex-facts';
 import { Land } from './land';
-import { FOREST, HILLS, UNEXPLORED } from './land-kinds';
+import { ARCHIPELAGO, FOREST, HILLS, REEF, SHALLOWS, UNEXPLORED } from './land-kinds';
 import { SITE_KINDS, siteName } from './site-kinds';
 
 describe('hexFacts', () => {
@@ -14,6 +14,18 @@ describe('hexFacts', () => {
     }),
     sites: [travelSite({ hex: 2 })],
   };
+
+  it('names what is in the water', () => {
+    const water = travelMap({
+      0: { terrain: SHALLOWS, vegetation: REEF },
+      1: { terrain: ARCHIPELAGO, vegetation: FOREST },
+    });
+    expect(hexFacts(water, 0).land).toBe('Shallow sea, reef');
+    expect(hexFacts(water, 1)).toMatchObject({
+      land: 'Archipelago, broadleaf forest',
+      height: '0 m',
+    });
+  });
 
   it.each([
     [0, 'Plain'],

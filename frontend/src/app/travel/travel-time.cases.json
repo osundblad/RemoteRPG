@@ -297,5 +297,39 @@
     "from": 0,
     "to": 1,
     "minutes": 120
+  },
+  {
+    "case": "into an archipelago on foot",
+    "terrain": [3, 8, 3],
+    "way": "FOOT",
+    "from": 0,
+    "to": 1,
+    "minutes": null
+  },
+  {
+    "case": "between the islands of an archipelago by boat, whatever grows on them",
+    "terrain": [7, 8, 1],
+    "vegetation": [0, 3, 0],
+    "way": "BOAT",
+    "from": 0,
+    "to": 1,
+    "minutes": 60
+  },
+  {
+    "case": "over a reef in the shallows",
+    "terrain": [1, 7, 1],
+    "vegetation": [0, 10, 0],
+    "way": "BOAT",
+    "from": 0,
+    "to": 1,
+    "minutes": 60
+  },
+  {
+    "case": "from an archipelago ashore on foot",
+    "terrain": [8, 4, 3],
+    "way": "FOOT",
+    "from": 0,
+    "to": 1,
+    "minutes": 180
   }
 ]

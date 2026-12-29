@@ -183,10 +183,9 @@ public class TravelMap {
         }
     }
 
-    /** Whether the hex is sea or lake. */
+    /** Whether the hex is traveled by boat, and nobody walks there. */
     public boolean isWater(int hex) {
-        TravelTerrain here = TravelTerrain.of(terrain[hex]);
-        return here == TravelTerrain.SEA || here == TravelTerrain.LAKE;
+        return TravelTerrain.of(terrain[hex]).isWater();
     }
 
     /** Whether a road leads between two hexes next to each other: from middle to middle, or along their sides. */

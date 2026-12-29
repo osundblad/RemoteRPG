@@ -11,7 +11,9 @@ public enum TravelVegetation {
     MARSH,
     DESERT,
     TUNDRA,
-    ICE;
+    ICE,
+    /** On water alone. */
+    REEF;
 
     /** The byte it is stored and sent as: its place here, so new ones go last. */
     public byte code() {

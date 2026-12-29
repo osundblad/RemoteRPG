@@ -171,6 +171,20 @@ class TravelMapTests {
     }
 
     @Test
+    void theBytesOfTheLandStayWhatTheyAreStoredAs() {
+        assertThat(TravelTerrain.values()).extracting(TravelTerrain::code).containsExactly((byte) 1, (byte) 2, (byte) 3,
+                (byte) 4, (byte) 5, (byte) 6, (byte) 7, (byte) 8);
+        assertThat(TravelTerrain.of((byte) 7)).isEqualTo(TravelTerrain.SHALLOWS);
+        assertThat(TravelTerrain.of((byte) 8)).isEqualTo(TravelTerrain.ARCHIPELAGO);
+        assertThat(TravelVegetation.REEF.code()).isEqualTo((byte) 10);
+
+        paint(new TravelHexes(List.of(3), bytes(TravelTerrain.ARCHIPELAGO.code()), bytes(TravelVegetation.REEF.code()),
+                null, null, null, null));
+        assertThat(map(gm, travelId).travel().terrain()[3]).isEqualTo((byte) 8);
+        assertThat(map(gm, travelId).travel().vegetation()[3]).isEqualTo((byte) 10);
+    }
+
+    @Test
     void theGmPaintsTheLayersGiven_andLeavesTheOthers() {
         paint(new TravelHexes(List.of(0, 5), bytes(TravelTerrain.HILLS.code(), TravelTerrain.SEA.code()),
                 bytes(TravelVegetation.FOREST.code(), TravelVegetation.NONE.code()), null, null, null, null));
