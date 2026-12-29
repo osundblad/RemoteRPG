@@ -139,9 +139,9 @@ public class UndoService {
         Back back = whatComesBack(kept);
         requireRoomFor(actor, sessionId, mapId, back);
         forgetOnceSaved(cmd.undoId(), kept);
+        Runnable partyNews = partyPlayers.news(sessionId);
         List<BoardEvent> events = putBack(sessionId, mapId, kept, back);
-        back.tokens().stream().filter(token -> token.getType() == TokenType.PC).map(Token::getCharacterId).distinct()
-                .forEach(character -> partyPlayers.changed(sessionId, character));
+        partyNews.run();
         UndoStash.Picture picture = kept.picture;
         if (picture != null) {
             events.add(putBackPicture(access.gmMap(actor, sessionId, mapId), picture));

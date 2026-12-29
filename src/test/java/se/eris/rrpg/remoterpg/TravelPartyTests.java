@@ -19,6 +19,7 @@ import se.eris.rrpg.remoterpg.domain.TravelWay;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.CopyTokensCommand;
 import se.eris.rrpg.remoterpg.dto.ExploreHexesCommand;
 import se.eris.rrpg.remoterpg.dto.HidePartyCommand;
 import se.eris.rrpg.remoterpg.dto.JourneyDto;
@@ -240,6 +241,45 @@ class TravelPartyTests {
             assertThat(playersHeard(events)).containsExactly(bob);
             members.removeParticipant(gm, null, sessionId, bob);
             assertThat(playersHeard(events)).isEmpty();
+        }
+
+        @Test
+        void tellThePlayersOnceAMap_howeverManyPcsAreOthers(ApplicationEvents events) {
+            UUID bob = campaign.join(members, "Bob").participantId();
+            List<UUID> pcs = List.of(pc("Tove"), pc("Ask"), pc("Embla"));
+            add(scouts, pcs);
+            UUID another = maps.addMap(gm, sessionId, new AddMapCommand("Another",
+                    new NewTravelMap(COLUMNS, 6, GridShape.HEX_POINTY, TravelTerrain.PLAIN, null))).mapId();
+            parties.add(gm, sessionId, another, dto(UUID.randomUUID(), null, 8, pcs));
+            for (String name : List.of("Tove", "Ask", "Embla")) {
+                tokens.assignOwner(gm, sessionId, boardId, new AssignOwnerCommand(token(name).id(), bob));
+            }
+            UUID undoId = UUID.randomUUID();
+            for (String name : List.of("Tove", "Ask", "Embla")) {
+                tokens.removeToken(gm, sessionId, boardId, new RemoveTokenCommand(token(name).id(), undoId));
+            }
+
+            events.clear();
+            undo.restore(gm, sessionId, new RestoreCommand(undoId));
+            members.removeParticipant(gm, null, sessionId, bob);
+
+            assertThat(events.stream(PartyPlayersChanged.class)).hasSize(2).allSatisfy(told -> assertThat(told.events())
+                    .extracting(BoardEvent::mapId).containsExactlyInAnyOrder(travelId, another));
+        }
+
+        @Test
+        void sayNothingToThePlayers_whenThePcIsTheirsStill(ApplicationEvents events) {
+            UUID tove = pc("Tove");
+            add(scouts, List.of(tove));
+            UUID hidden = maps.addMap(gm, sessionId, new AddMapCommand("Hidden", null)).mapId();
+            UUID copy = tokens.copyTokens(gm, sessionId, hidden,
+                    new CopyTokensCommand(List.of(token("Tove").id()), 70, 70, null)).getFirst().token().id();
+            UUID undoId = UUID.randomUUID();
+
+            tokens.removeToken(gm, sessionId, hidden, new RemoveTokenCommand(copy, undoId));
+            undo.restore(gm, sessionId, new RestoreCommand(undoId));
+
+            assertThat(events.stream(PartyPlayersChanged.class)).isEmpty();
         }
 
         @Test

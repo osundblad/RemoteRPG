@@ -400,6 +400,7 @@ public class TokenCommands {
             throw Errors.badRequest("Only PC tokens can be controlled by a player");
         }
         UUID owner = access.requireOwner(sessionId, cmd.ownerParticipantId());
+        Runnable partyNews = partyPlayers.news(sessionId);
         token.setOwnerParticipantId(owner);
         List<BoardEvent> events = new ArrayList<>();
         events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token))));
@@ -410,7 +411,7 @@ public class TokenCommands {
                 events.add(BoardEvent.tokenUpdated(copy.getMapId(), tokenCache.dto(tokens.save(copy))));
             }
         }
-        partyPlayers.changed(sessionId, token.getCharacterId());
+        partyNews.run();
         return events;
     }
 
@@ -479,13 +480,12 @@ public class TokenCommands {
             sheets.orphanedWithout(token).ifPresent(kept.sheets::add);
         }
         boolean knew = fog.playersKnow(map, token);
+        Runnable partyNews = partyPlayers.news(sessionId);
         tokens.delete(token);
         approaches.forget(token.getId());
         combats.tokenRemoved(map, token.getId(), knew);
         sheets.deleteOrphans(sessionId);
-        if (token.getType() == TokenType.PC) {
-            partyPlayers.changed(sessionId, token.getCharacterId());
-        }
+        partyNews.run();
         if (kept != null) {
             // Detached by now: plain lists keep what it was in, had and was hurt in, for putting it back.
             token.setStates(new ArrayList<>(token.getStates()));

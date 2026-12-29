@@ -269,7 +269,7 @@ public class BoardEventPublisher {
         changed.events().forEach(to(changed.sessionId()));
     }
 
-    /** A PC in a party of a travel map was deleted, put back or given away: sent once that has been committed. */
+    /** PCs in parties of travel maps were deleted, put back or given away: sent once that has been committed. */
     @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT, fallbackExecution = true)
     public void onPartyPlayersChanged(PartyPlayersChanged changed) {
         changed.events().forEach(to(changed.sessionId()));

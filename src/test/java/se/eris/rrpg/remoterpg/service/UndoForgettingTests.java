@@ -156,12 +156,15 @@ class UndoForgettingTests {
     }
 
     private UndoService undoService() {
+        PartyPlayers partyPlayers = mock(PartyPlayers.class);
+        when(partyPlayers.news(any())).thenReturn(() -> {
+        });
         return new UndoService(mock(BoardAccess.class), new TokenRepository(play.state()),
                 new StrokeRepository(play.state()), new WallRepository(play.state()), new NoteRepository(play.state()),
                 new MapObjectRepository(play.state()), new MapFloorRepository(play.state()), mock(FogService.class),
                 mock(CharacterSheets.class), new CampaignStateRepository(play.state()),
                 new ParticipantRepository(play.state()), stash, new TokenCache(play.state()), play.state(), room(),
                 mock(HandoutCommands.class), mock(ClockCommands.class),
-                mock(StairsCommands.class), mock(StairsTags.class), mock(PartyPlayers.class));
+                mock(StairsCommands.class), mock(StairsTags.class), partyPlayers);
     }
 }

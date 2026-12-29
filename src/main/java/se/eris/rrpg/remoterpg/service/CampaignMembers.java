@@ -571,13 +571,12 @@ public class CampaignMembers {
         UUID sessionId = session.getId();
         UUID participantId = member.getId();
         List<BoardEvent> events = new ArrayList<>();
-        Set<UUID> characters = new HashSet<>();
+        Runnable partyNews = partyPlayers.news(sessionId);
         for (Token token : tokens.findByOwnerParticipantId(participantId)) {
             token.setOwnerParticipantId(null);
             events.add(BoardEvent.tokenUpdated(token.getMapId(), tokenCache.dto(tokens.save(token))));
-            characters.add(token.getCharacterId());
         }
-        characters.forEach(character -> partyPlayers.changed(sessionId, character));
+        partyNews.run();
         ParticipantDto removed = participantDto(member, Presence.DISCONNECTED, session);
         events.addAll(endOfferTo(member, session));
         participants.delete(member);
