@@ -29,6 +29,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 /**
  * The table projects a campaign links to (its rules' {@code tablesProjectIds}, which its derived values roll on), as
@@ -64,7 +65,11 @@ public class CampaignTables {
     @Transactional(readOnly = true)
     public @NonNull List<CampaignTablesProjectDto> projects(ParticipantPrincipal actor, UUID sessionId) {
         Authorization.requireGm(actor, sessionId);
-        return linked(sessionId).stream().map(id -> generator.linkedProject(id, rolls.sizeOf(id))).toList();
+        List<UUID> linked = linked(sessionId);
+        // All of them before the first project is read, which holds this transaction's connection from then on
+        List<Long> sizes = linked.stream().map(rolls::sizeOf).toList();
+        return IntStream.range(0, linked.size())
+                .mapToObj(i -> generator.linkedProject(linked.get(i), sizes.get(i))).toList();
     }
 
     /** GM: the bytes that the forms {@link #projects} lists take. */

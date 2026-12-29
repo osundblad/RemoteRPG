@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.lang.management.ManagementFactory;
+import java.lang.ref.Reference;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -87,6 +88,10 @@ class TableMemoryTests {
                         + many(1_000, i -> "\"" + Integer.toString(i, 36) + "\":1") + "}}")),
                 Arguments.of("many sub-tables", rows(1, _ -> "{}") + ",\"subTables\":["
                         + many(1_000, i -> "{\"name\":\"" + i + "\",\"entries\":[{}]}") + "]"),
+                Arguments.of("references", rows(20, _ -> "{\"result\":\"" + "$1a".repeat(2_000) + "\"}")),
+                Arguments.of("inline expressions", rows(20, _ -> "{\"result\":\"" + "${a}b".repeat(2_000) + "\"}")),
+                Arguments.of("rolled tables", rows(20, _ -> "{\"attributes\":{\"a\":[\"" + "$[a]b".repeat(2_000)
+                        + "\"]}}")),
                 Arguments.of("usual rows", rows(2_000, i -> "{\"weight\":2,\"result\":\"A sword of renown " + i
                         + "\",\"attributes\":{\"Material\":[\"Metal: Steel\"]}}")),
                 Arguments.of("long texts", rows(200, _ -> "{\"result\":\"" + "abcdefghij".repeat(200) + "\"}")));
@@ -112,14 +117,22 @@ class TableMemoryTests {
         String stored = tables.findStoredByProjectId(project).getFirst().content();
         int copies = (int) Math.ceilDiv(HELD, size * TIMES);
 
+        // The middle of three, as the rest of the server takes and lets go of memory meanwhile
+        long each = IntStream.range(0, 3).mapToLong(_ -> held(stored, copies)).sorted().toArray()[1] / copies;
+
+        assertThat(each).as(kind).isBetween(stored.length() / 2L, size * TIMES * 11 / 10);
+    }
+
+    /** The memory that so many copies of the table take once read. */
+    private long held(String stored, int copies) {
         long before = used();
         List<Table> held = new ArrayList<>();
         for (int i = 0; i < copies; i++) {
             held.add(json.readValue(stored, TableJson.class).toModel());
         }
-        long each = (used() - before) / held.size();
-
-        assertThat(each).as(kind).isLessThan(size * TIMES * 11 / 10);
+        long taken = used() - before;
+        Reference.reachabilityFence(held);
+        return taken;
     }
 
     /** So that nobody with usual tables meets the limit before their text is about that large. */

@@ -18,6 +18,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -225,6 +226,20 @@ class ParsedTablesTests {
 
         assertThat(ReflectionTestUtils.getField(some, "parsedSize")).isEqualTo(ParsedTables.MAX_PARSED);
         assertThat(some.kept(still.getId())).isNotNull();
+    }
+
+    /** How large it counts as was asked before the change, so it may be far larger than that. */
+    @Test
+    void aProjectThatChangedWhileItWasReadIsNotKept() {
+        ParsedTables some = new ParsedTables(id -> {
+            changes.changed(id);
+            return List.of();
+        }, _ -> 1, _ -> NO_TABLE, changes, () -> wait);
+
+        some.models(project("anna"), "anna");
+
+        assertThat(ReflectionTestUtils.getField(some, "parsedSize")).isEqualTo(0L);
+        assertThat((Map<?, ?>) ReflectionTestUtils.getField(some, "parsed")).isEmpty();
     }
 
     /** One that changed since is read again: what the others wait for is from before the change. */

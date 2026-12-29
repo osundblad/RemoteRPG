@@ -152,13 +152,17 @@ final class ParsedTables {
         return joined(others, until);
     }
 
-    /** Reads the project's tables for {@code mine}, which others wait for, and keeps them unless they are too large. */
+    /**
+     * Reads the project's tables for {@code mine}, which others wait for, and keeps them unless they are too large or
+     * outdated.
+     */
     private List<Table> read(GeneratorProject project, long count, ReadingKey key,
                              CompletableFuture<List<Table>> mine) {
         try {
             Read read = parse(project.getId());
             synchronized (parsed) {
-                if (read.size() <= MAX_PARSED) {
+                // One that changed meanwhile may be larger than was asked, and is read again anyway
+                if (read.size() <= MAX_PARSED && changes.of(project.getId()) == count) {
                     keep(project.getId(), new Parsed(count, project.getUpdatedAt(), read.models(), read.size()));
                 } else {
                     letGo(parsed.remove(project.getId()));
