@@ -117,7 +117,7 @@ class TableMemoryTests {
             files.add(Files.writeString(folder.resolve(files.size() + ".json"), stored));
         }
 
-        List<Long> taken = TableMemory.measured(files);
+        List<Long> taken = TableMemory.measured(folder, files);
 
         assertThat(taken).hasSameSizeAs(kinds);
         assertThat(IntStream.range(0, kinds.size())).allSatisfy(i -> assertThat(taken.get(i)).as(kinds.get(i))
