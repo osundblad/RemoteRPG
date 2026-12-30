@@ -1635,6 +1635,7 @@ class StompRoutesTests {
             firstMap = snapshot().maps().getFirst().id();
             gm = connect(gmLogin);
             gm.subscribe(BoardEventPublisher.gmTopic(campaign));
+            gm.sync(); // listens now: another tab's command may else be handled first, and its event reach nobody
         }
 
         /** The destination of a command about the campaign, e.g. "roll". */
@@ -1675,6 +1676,7 @@ class StompRoutesTests {
             tab.subscribe("/user/queue/handout");
             if (!login.isGm()) {
                 tab.subscribe(BoardEventPublisher.playersTopic(campaign));
+                tab.sync(); // listens now, as the GM's tab above
             }
             return tab;
         }
