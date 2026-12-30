@@ -4,6 +4,7 @@ import org.jspecify.annotations.NonNull;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TravelMap;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
@@ -13,6 +14,7 @@ import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.TravelMapRepository;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -84,6 +86,12 @@ class PartyPlayers {
             if (!events.isEmpty()) {
                 publisher.publishEvent(new PartyPlayersChanged(sessionId, events));
             }
+        };
+    }
+
+    /** The same for a command that touches these tokens alone: nothing when no PC is among them. */
+    @NonNull Runnable news(UUID sessionId, Collection<Token> touched) {
+        return touched.stream().anyMatch(token -> token.getType() == TokenType.PC) ? news(sessionId) : () -> {
         };
     }
 

@@ -139,7 +139,7 @@ public class UndoService {
         Back back = whatComesBack(kept);
         requireRoomFor(actor, sessionId, mapId, back);
         forgetOnceSaved(cmd.undoId(), kept);
-        Runnable partyNews = partyPlayers.news(sessionId);
+        Runnable partyNews = partyPlayers.news(sessionId, back.tokens());
         List<BoardEvent> events = putBack(sessionId, mapId, kept, back);
         partyNews.run();
         UndoStash.Picture picture = kept.picture;

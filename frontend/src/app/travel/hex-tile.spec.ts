@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { drawHexTile, TileContext, tileSize } from './hex-tile';
-import { growsOn, NO_VEGETATION, REEF, SEA, TERRAINS, UNEXPLORED, VEGETATIONS } from './land-kinds';
+import {
+  ARCHIPELAGO,
+  FOREST,
+  growsOn,
+  NO_VEGETATION,
+  REEF,
+  SEA,
+  SHALLOWS,
+  TERRAINS,
+  UNEXPLORED,
+  VEGETATIONS,
+} from './land-kinds';
 
 /** What is drawn for a hex: the calls and colors, as one text. */
 function drawn(terrain: number, vegetation: number): string {
@@ -22,6 +33,12 @@ function drawn(terrain: number, vegetation: number): string {
   return JSON.stringify(log);
 }
 
+/** The color a hex is filled with, before anything is drawn in it. */
+function ground(terrain: number, vegetation: number): unknown {
+  const calls = JSON.parse(drawn(terrain, vegetation)) as unknown[][];
+  return calls.find(([name]) => name === 'fillStyle')?.[1];
+}
+
 describe('drawHexTile', () => {
   it('draws every land and vegetation in its own way', () => {
     const all = TERRAINS.flatMap((t) =>
@@ -34,6 +51,14 @@ describe('drawHexTile', () => {
     expect(drawn(SEA, 3)).toBe(drawn(SEA, NO_VEGETATION));
     expect(drawn(TERRAINS.at(-1)!.code, REEF)).toBe(drawn(TERRAINS.at(-1)!.code, NO_VEGETATION));
     expect(drawn(UNEXPLORED, 3)).toBe(drawn(UNEXPLORED, NO_VEGETATION));
+  });
+
+  it('has shallow sea between the islands of an archipelago, whatever grows on them', () => {
+    const shallow = ground(SHALLOWS, NO_VEGETATION);
+    expect(shallow).not.toBe(ground(SEA, NO_VEGETATION));
+    for (const vegetation of [NO_VEGETATION, FOREST, REEF]) {
+      expect(ground(ARCHIPELAGO, vegetation)).toBe(shallow);
+    }
   });
 
   it('is wider than high with a flat top, and the other way with a pointy one', () => {
