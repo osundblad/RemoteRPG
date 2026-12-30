@@ -14,7 +14,19 @@ permissions:
   contents: read
 
 jobs:
-  backend:
+  # The backend tests in two parts, each on a machine of its own: those that start the app (the tag spring, see
+  # TestTags) and all the others, so that every test is in one of them, whatever its tags.
+  backend-tests:
+    name: backend tests (${{ matrix.part }})
+    strategy:
+      # The other part goes on when one fails, so that a run shows all that fails
+      fail-fast: false
+      matrix:
+        include:
+          - part: app
+            tests: -Dgroups=spring
+          - part: rest
+            tests: -DexcludedGroups=spring
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -24,7 +36,18 @@ jobs:
           java-version: "25"
           cache: maven
       # Testcontainers starts Postgres in the runner's Docker.
-      - run: ./mvnw -B test
+      - run: ./mvnw -B test ${{ matrix.tests }}
+
+  # The check the ruleset of main requires: passes only when both parts did. It runs whatever became of them, since
+  # GitHub takes a required check that was skipped for passed.
+  backend:
+    needs: backend-tests
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "$RESULT" = success
+        env:
+          RESULT: ${{ needs.backend-tests.result }}
 
   frontend:
     runs-on: ubuntu-latest
