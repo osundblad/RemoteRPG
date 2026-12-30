@@ -181,6 +181,23 @@ class TableRefreshesTests {
         verify(sheets, times(8)).refreshCampaign(any(), any(), any());
     }
 
+    @Test
+    void aCampaignWhoseOwnerCannotBeToldIsNotLeftOutForGood() {
+        CharacterSheets sheets = mock(CharacterSheets.class);
+        UUID campaign = UUID.randomUUID();
+        when(sheets.whoseWork(campaign)).thenThrow(new IllegalStateException("Not now")).thenReturn("anna");
+        Consumer<UUID> again = refreshes.again(sheets, _ -> {
+        });
+
+        again.accept(campaign);
+        await().until(() -> refreshes.projects() == 0);
+        verify(sheets, never()).refreshCampaign(any(), any(), any());
+        again.accept(campaign);
+
+        await().until(() -> refreshes.projects() == 0);
+        verify(sheets).refreshCampaign(eq(campaign), any(), any());
+    }
+
     /** Whoever has many campaigns has them go one at a time, and somebody else's goes beside them. */
     @Test
     void theCampaignsOfOneOwnerDoNotKeepAnothersWaiting() {

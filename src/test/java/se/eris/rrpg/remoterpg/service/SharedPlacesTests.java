@@ -233,7 +233,19 @@ class SharedPlacesTests {
     /** Somebody's roll does not wait for all of their sheets that asked before it. */
     @Test
     void ofOnesOwnAPlaceBoundedMoreGoesFirst() throws Exception {
-        SharedPlaces<UUID> one = new SharedPlaces<>(1, new SharedPlaces.Bounds(1, 1, 1));
+        SharedPlaces<UUID> one = new SharedPlaces<>(1, new SharedPlaces.Bounds(1, 1, 1), clock::get);
+        assertThat(orderOf(one, Duration.ZERO)).containsExactly("roll", "roll", "sheet", "sheet");
+    }
+
+    /** Or a sheet would get none while they go on rolling and there are places for one of theirs at a time. */
+    @Test
+    void ofOnesOwnAPlaceThatHasWaitedLongIsNotPassedBy() throws Exception {
+        SharedPlaces<UUID> one = new SharedPlaces<>(1, new SharedPlaces.Bounds(1, 1, 1), clock::get);
+        assertThat(orderOf(one, SharedPlaces.LONGEST_BEHIND)).containsExactly("sheet", "sheet", "roll", "roll");
+    }
+
+    /** The order in which two sheets and two rolls that asked after them get the only place, after {@code later}. */
+    private List<String> orderOf(SharedPlaces<UUID> one, Duration later) throws InterruptedException {
         SharedPlaces.Place first = one.take(BUSY);
         List<String> got = new CopyOnWriteArrayList<>();
         List<Thread> all = new ArrayList<>();
@@ -247,12 +259,12 @@ class SharedPlacesTests {
             await().until(() -> one.waiting() == waiting);
         }
 
+        clock.addAndGet(later.toNanos());
         one.giveBack(first);
         for (Thread thread : all) {
             thread.join();
         }
-
-        assertThat(got).containsExactly("roll", "roll", "sheet", "sheet");
+        return got;
     }
 
     /** Many who wait so briefly that places are often given as they give up, some of them interrupted then. */

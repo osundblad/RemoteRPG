@@ -402,6 +402,11 @@ public class GeneratorRolls {
         requireRollable(sizeOf(read) + sizes.of(projectId));
     }
 
+    /** As {@link #requireRoomBeside(Collection, UUID)}, for tables read now, which count as they were read. */
+    void requireRoomBeside(Collection<List<Table>> read, List<Table> now) {
+        requireRollable(sizeOf(read) + ReadTables.sizeOf(now));
+    }
+
     private static long sizeOf(Collection<List<Table>> read) {
         return read.stream().mapToLong(ReadTables::sizeOf).sum();
     }

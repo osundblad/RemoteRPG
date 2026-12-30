@@ -153,13 +153,16 @@ public class TableRefreshes implements SmartLifecycle {
     /** Runs {@code refresh}, once it has a place if it needs one; returns how long it took without that wait. */
     private Duration goThrough(UUID projectId, Consumer<UUID> refresh, @Nullable Function<UUID, String> whose)
             throws InterruptedException {
-        SharedPlaces.Place place = whose == null ? null
-                : againPlaces.takeWithin(whose.apply(projectId), Duration.ofDays(1));
-        if (whose != null && place == null) {
-            throw new InterruptedException(); // it waits as long as it takes else
-        }
+        SharedPlaces.Place place = null;
         long from = System.nanoTime();
         try {
+            if (whose != null) {
+                place = againPlaces.takeWithin(whose.apply(projectId), Duration.ofDays(1));
+                if (place == null) {
+                    throw new InterruptedException(); // it waits as long as it takes else
+                }
+                from = System.nanoTime();
+            }
             refresh.accept(projectId);
         } catch (RuntimeException e) {
             log.warn("The sheets of the tables project or campaign {} were not all worked out again", projectId, e);

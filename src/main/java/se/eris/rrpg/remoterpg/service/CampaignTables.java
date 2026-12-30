@@ -174,6 +174,7 @@ public class CampaignTables {
             if (all == null) {
                 rolls.requireRoomBeside(read.values(), projectId);
                 all = tablesOf(List.of(projectId), session);
+                rolls.requireRoomBeside(read.values(), all); // it may have grown before it was read
                 read.put(projectId, all);
             }
         } catch (TablesTooLargeException e) {

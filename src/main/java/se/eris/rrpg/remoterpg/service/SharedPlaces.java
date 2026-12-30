@@ -26,11 +26,17 @@ import java.util.function.LongSupplier;
  * Nobody has more than so many places at once, if that is given: then a place may stay free while they wait. Some of
  * what the places are for may be bounded more, in all and for each ({@link Bounds}): whoever has to wait for such a
  * place has none meanwhile, and those behind them get theirs. When somebody waits for places of both kinds, one of
- * those bounded more comes first.
+ * those bounded more comes first, unless another of theirs has waited long ({@link #LONGEST_BEHIND}).
  *
  * @param <W> who the time is counted for
  */
 final class SharedPlaces<W> {
+
+    /**
+     * How long a place may have waited that one bounded more, of the same account, still goes before: less than whoever
+     * has a campaign's turn waits for one at most.
+     */
+    static final Duration LONGEST_BEHIND = Duration.ofMillis(500);
 
     /** Somebody's place, or their wait for one. */
     static final class Place {
@@ -39,11 +45,14 @@ final class SharedPlaces<W> {
         private final Condition given;
         /** Whether it is one of those bounded more. */
         private final boolean isBounded;
+        /** When it was asked for, by the {@link #clock}. */
+        private final long asked;
         /** When it was given, by the {@link #clock}; of no meaning before. */
         private long since;
         private boolean isGiven;
 
-        private Place(Account account, Condition given, boolean isBounded) {
+        private Place(Account account, Condition given, boolean isBounded, long asked) {
+            this.asked = asked;
             this.isBounded = isBounded;
             this.account = account;
             this.given = given;
@@ -108,7 +117,7 @@ final class SharedPlaces<W> {
         this(places, new Bounds(places, places, places), clock);
     }
 
-    private SharedPlaces(int places, Bounds most, LongSupplier clock) {
+    SharedPlaces(int places, Bounds most, LongSupplier clock) {
         this.free = places;
         this.most = most;
         this.clock = clock;
@@ -193,7 +202,7 @@ final class SharedPlaces<W> {
         if (account.waiting == 0) {
             account.had += Math.max(0, level - account.at(clock.getAsLong()));
         }
-        Place place = new Place(account, lock.newCondition(), isBounded);
+        Place place = new Place(account, lock.newCondition(), isBounded, clock.getAsLong());
         account.waiting++;
         line.add(place);
         give();
@@ -218,9 +227,9 @@ final class SharedPlaces<W> {
                     continue;
                 }
                 long had = place.account.at(now);
-                // Of their own, a place bounded more goes first: there are fewer of those than one may have, so the
-                // others get theirs too
-                boolean ownFirst = next != null && next.account == place.account && place.isBounded && !next.isBounded;
+                // Of their own, a place bounded more goes first, but not for long: they may get one place at a time
+                boolean ownFirst = next != null && next.account == place.account && place.isBounded && !next.isBounded
+                        && now - next.asked < LONGEST_BEHIND.toNanos();
                 if (next == null || had < least || ownFirst) {
                     next = place;
                     least = had;

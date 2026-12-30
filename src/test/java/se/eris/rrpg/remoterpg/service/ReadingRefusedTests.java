@@ -182,6 +182,28 @@ class ReadingRefusedTests {
                 new RollBudget.Output(), read)).hasMessageContaining("Remove a project to roll this");
     }
 
+    /** The second grows between the look at its size and the reading, and the first shrinks. */
+    @Test
+    void aJourneyDoesNotKeepAProjectThatGrewAsItWasRead() {
+        when(state.aside(ArgumentMatchers.<Supplier<Object>>any()))
+                .thenAnswer(asked -> asked.<Supplier<?>>getArgument(0).get());
+        GameSessionRepository sessions = mock(GameSessionRepository.class);
+        when(sessions.require(session.getId())).thenReturn(session);
+        CampaignTables campaign = new CampaignTables(sessions, mock(GeneratorService.class), rolls);
+        UUID first = project();
+        UUID second = project();
+        long size = Limit.CAMPAIGN_TABLE_BYTES.byDefault() - 10;
+        when(tables.findStoredByProjectId(first)).thenReturn(tablesOfSize(size));
+        when(tables.findStoredByProjectId(second)).thenReturn(tablesOfSize(size));
+        session.setRules(CampaignRules.DEFAULT.withTablesProjectIds(List.of(first, second)));
+        Map<UUID, List<Table>> read = new HashMap<>();
+        campaign.rollTable(guest, session.getId(), first, "loot", new RollBudget.Output(), read);
+
+        assertThatThrownBy(() -> campaign.rollTable(guest, session.getId(), second, "loot", new RollBudget.Output(),
+                read)).hasMessageContaining("Remove a project to roll this");
+        assertThat(read).containsOnlyKeys(first);
+    }
+
     /** Ten projects being read by others are not waited for one after the other, each as long as one may be. */
     @Test
     void severalProjectsAreWaitedForNoLongerThanOne() {
