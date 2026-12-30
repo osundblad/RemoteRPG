@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
+import se.eris.rrpg.remoterpg.Waits;
 import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
 
 import javax.imageio.ImageIO;
@@ -141,12 +142,9 @@ class ImageDimensionsTests {
     }
 
     /** Waits until the thread (once it has started) waits for something, as one that waits for another's read does. */
-    private static void waitUntilWaiting(Thread[] thread) throws InterruptedException {
-        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (thread[0] == null || thread[0].getState() != Thread.State.WAITING) {
-            assertThat(System.nanoTime()).as("the second asker waits").isLessThan(until);
-            Thread.sleep(5);
-        }
+    private static void waitUntilWaiting(Thread[] thread) {
+        Waits.until("the second asker to wait",
+                () -> thread[0] != null && thread[0].getState() == Thread.State.WAITING);
     }
 
     @Test

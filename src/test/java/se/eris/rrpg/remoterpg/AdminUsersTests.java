@@ -20,10 +20,8 @@ import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.UpdateUserRequest;
-import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
-import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.service.DisplayNameKeyCheck;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -32,7 +30,6 @@ import se.eris.rrpg.remoterpg.service.Users.Actor;
 import se.eris.rrpg.remoterpg.service.Users.Account;
 import se.eris.rrpg.remoterpg.service.Users.ServerRole;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -521,11 +518,7 @@ class AdminUsersTests {
         new TransactionTemplate(transactions).executeWithoutResult(_ -> {
             first.run();
             started.add(CompletableFuture.supplyAsync(work));
-            long until = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-            while (waitingForLocks() < 1) {
-                assertThat(System.nanoTime()).as("the work waiting for the lock").isLessThan(until);
-                Thread.onSpinWait();
-            }
+            Waits.until("the work to wait for the lock", () -> waitingForLocks() >= 1);
             then.run();
         });
         return started.getFirst();

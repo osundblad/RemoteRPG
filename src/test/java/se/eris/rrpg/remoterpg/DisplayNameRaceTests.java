@@ -129,10 +129,8 @@ class DisplayNameRaceTests {
             repository.flush();
             CompletableFuture<T> result = inAThread(second);
             waiting.set(result);
-            long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-            while (!somebodyWaitsForThisTransaction() && !result.isDone() && System.nanoTime() < end) {
-                LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
-            }
+            Waits.until("the second to wait for the first, or to be done",
+                    () -> somebodyWaitsForThisTransaction() || result.isDone());
             assertThat(result).as("the second waits for the first").isNotDone();
             third.run();
         });
