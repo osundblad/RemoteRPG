@@ -449,6 +449,14 @@ class PastSessionsTests {
         void aLogIsAskedForByATimeSpan() {
             refused(() -> pastSessions.log(gm, sessionId, now, now), HttpStatus.BAD_REQUEST, "time span");
             refused(() -> pastSessions.log(gm, sessionId, null, now), HttpStatus.BAD_REQUEST, "time span");
+            Instant latest = Instant.parse("9999-12-31T00:00:00Z");
+            for (ParticipantPrincipal viewer : List.of(gm, alice)) {
+                assertThat(pastSessions.log(viewer, sessionId, Instant.EPOCH, latest).fights()).isEmpty();
+                refused(() -> pastSessions.log(viewer, sessionId, now, latest.plusMillis(1)), HttpStatus.BAD_REQUEST,
+                        "from 1970 to 9999");
+                refused(() -> pastSessions.log(viewer, sessionId, Instant.MIN, now), HttpStatus.BAD_REQUEST,
+                        "from 1970 to 9999");
+            }
         }
     }
 

@@ -60,6 +60,8 @@ public class PastSessions {
     static final int MAX_FIGHT_LINES = 10_000;
     /** How much later than its first line a fight may be said to have started. */
     private static final Duration CLOCK_MARGIN = Duration.ofMinutes(1);
+    /** The latest time asked for: the database holds none much later, and no session is near it. */
+    private static final Instant LATEST = Instant.parse("9999-12-31T00:00:00Z");
 
     private final DiceRollLogRepository rolls;
     private final FightLogRepository fights;
@@ -401,6 +403,9 @@ public class PastSessions {
     private static void requireSpan(Instant from, Instant to) {
         if (from == null || to == null || !from.isBefore(to)) {
             throw Errors.badRequest("Give a time span: from before to");
+        }
+        if (from.isBefore(Instant.EPOCH) || to.isAfter(LATEST)) {
+            throw Errors.badRequest("Give a time span from 1970 to 9999");
         }
     }
 }
