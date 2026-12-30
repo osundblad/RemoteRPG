@@ -38,12 +38,14 @@ class DatabaseWatchTests {
     private final DataSource pool = new AbstractDataSource() {
         @Override
         public Connection getConnection() throws SQLException {
+            // Read before it counts: a test that waited for the count may change it at once
+            SQLException answer = failure;
             asked.incrementAndGet();
             if (lost.getAndSet(false)) {
                 throw new SQLTransientConnectionException("away for the first who asks");
             }
-            if (failure != null) {
-                throw failure;
+            if (answer != null) {
+                throw answer;
             }
             return connection;
         }
