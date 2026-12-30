@@ -69,7 +69,11 @@ describe('MarkdownPipe', () => {
 
   it('makes no link of an address whose host is too long to read, which would lead elsewhere', () => {
     const host = 'a.'.repeat(130) + 'example';
-    for (const text of [`[x](https://${host}/evil.example/)`, `<https://${host}/evil.example/>`]) {
+    for (const text of [
+      `[x](https://${host}/evil.example/)`,
+      `[x](//${host}/evil.example/)`,
+      `<https://${host}/evil.example/>`,
+    ]) {
       expect(render(text).querySelector('a')).toBeNull();
     }
     expect(render('[x](https://example.com/)').querySelector('a')).not.toBeNull();

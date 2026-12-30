@@ -1,5 +1,8 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
@@ -622,9 +625,10 @@ class CharacterSheetTests {
         });
     }
 
-    /** One campaign it fails for keeps none of the others from theirs. */
+    /** One campaign it fails for keeps none of the others from theirs, and only the first fills the log. */
     @Test
-    void changedTablesReachEveryCampaign_alsoWhenOneFails() {
+    @ExtendWith(OutputCaptureExtension.class)
+    void changedTablesReachEveryCampaign_alsoWhenOneFails(CapturedOutput output) {
         String owner = "tables-" + UUID.randomUUID() + "@example.com";
         UUID project = generator.create(gm, owner, new GeneratorProjectRequest("Rules", "", false)).id();
         generator.upload(gm, owner, project, Map.of("bonus.json5", """
@@ -653,6 +657,13 @@ class CharacterSheetTests {
 
         assertThat(asked).containsExactlyInAnyOrder(sessionId, hers.sessionId());
         assertThat(sent).hasSize(1);
+
+        assertThat(sheets.refreshForTables(project, _ -> {
+            throw new IllegalStateException("away");
+        }, _ -> { })).isEmpty();
+
+        assertThat(output.getAll().lines().filter(line -> line.contains("were not sent again"))).hasSize(3);
+        assertThat(output.getAll().lines().filter("java.lang.IllegalStateException: away"::equals)).hasSize(1);
     }
 
     @Test

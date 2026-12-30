@@ -10,7 +10,7 @@ const MAX_NESTING = 40;
 const MAX_ADDED_CELLS = 5_000;
 
 /** An address whose path comes where its host should be, which a browser would take as the host. */
-const HOST_LOST = /^(https?|ftp):\/\/\//i;
+const HOST_LOST = /^((https?|ftp):)?\/\/\//i;
 
 /**
  * Markdown as users write it: a line break is kept, an address or email becomes a link, and HTML is shown as the text

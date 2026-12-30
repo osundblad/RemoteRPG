@@ -543,6 +543,7 @@ public class CharacterSheets {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<Change> refreshForTables(UUID projectId, Consumer<Change> publish, Consumer<UUID> outdated) {
         List<Change> changes = new ArrayList<>();
+        boolean failed = false;
         for (GameSession found : sessions.findByRulesContaining(projectId.toString())) {
             CampaignRules rules = found.getRules();
             if (rules.tablesProjectIds().contains(projectId) && !rules.derivedValues().isEmpty()) {
@@ -552,8 +553,13 @@ public class CharacterSheets {
                         changes.add(change);
                     }, outdated);
                 } catch (RuntimeException e) {
-                    log.error("The sheets of campaign {} were not sent again after a change of its tables",
-                            found.getId(), e);
+                    String message = "The sheets of campaign {} were not sent again after a change of its tables";
+                    if (failed) {
+                        log.error(message + ": {}", found.getId(), e.toString()); // the first one tells where
+                    } else {
+                        log.error(message, found.getId(), e);
+                    }
+                    failed = true;
                 }
             }
         }
