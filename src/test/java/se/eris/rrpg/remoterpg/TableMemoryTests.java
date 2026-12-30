@@ -105,10 +105,12 @@ class TableMemoryTests {
                 .getBytes(StandardCharsets.UTF_8)), true).errors()).isEmpty();
     }
 
+    /**
+     * The memory in use after one full collection, as each goes through all the test JVM keeps, every server too, and
+     * takes long in the CI: what one more would let go of is evened out by taking the middle of three measurements.
+     */
     private static long used() {
-        for (int i = 0; i < 3; i++) {
-            System.gc();
-        }
+        System.gc();
         return ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
     }
 
