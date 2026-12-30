@@ -15,18 +15,10 @@ permissions:
 
 jobs:
   # The backend tests in two parts, each on a machine of its own: those that start the app (the tag spring, see
-  # TestTags) and all the others, so that every test is in one of them, whatever its tags.
-  backend-tests:
-    name: backend tests (${{ matrix.part }})
-    strategy:
-      # The other part goes on when one fails, so that a run shows all that fails
-      fail-fast: false
-      matrix:
-        include:
-          - part: app
-            tests: -Dgroups=spring
-          - part: rest
-            tests: -DexcludedGroups=spring
+  # TestTags) and all the others, so that every test is in one of them, whatever its tags. Two jobs rather than a
+  # matrix, so that the check below asks for the result of each. BackendCiJobsTests holds these three jobs as they are.
+  backend-app:
+    name: backend tests (app)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,18 +28,32 @@ jobs:
           java-version: "25"
           cache: maven
       # Testcontainers starts Postgres in the runner's Docker.
-      - run: ./mvnw -B test ${{ matrix.tests }}
+      - run: ./mvnw -B test -Dgroups=spring -DfailIfNoTests=true
+
+  backend-rest:
+    name: backend tests (rest)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+          cache: maven
+      # Testcontainers starts Postgres in the runner's Docker.
+      - run: ./mvnw -B test -DexcludedGroups=spring -DfailIfNoTests=true
 
   # The check the ruleset of main requires: passes only when both parts did. It runs whatever became of them, since
   # GitHub takes a required check that was skipped for passed.
   backend:
-    needs: backend-tests
+    needs: [backend-app, backend-rest]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - run: test "$RESULT" = success
+      - run: test "$APP" = success && test "$REST" = success
         env:
-          RESULT: ${{ needs.backend-tests.result }}
+          APP: ${{ needs.backend-app.result }}
+          REST: ${{ needs.backend-rest.result }}
 
   frontend:
     runs-on: ubuntu-latest

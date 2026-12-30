@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TestTemporaryFolderTests {
@@ -26,7 +27,18 @@ class TestTemporaryFolderTests {
 
         assertThat(temporary).isDirectory();
         assertThat(temporary.getParent()).endsWith(Path.of("target", "test-tmp"));
-        assertThat(temporary.getFileName().toString()).matches("[1-9][0-9]*");
+        assertThat(temporary.getFileName()).hasToString(System.getProperty("rrpg.test-jvm"));
+    }
+
+    @Test
+    void anotherTestJvmsFolder_stopsTheRun() {
+        Path first = Path.of("target", "test-tmp", "1");
+
+        assertThatThrownBy(() -> TestTemporaryFolder.checkOwn(first, "2"))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("not that of test JVM 2");
+        assertThatCode(() -> TestTemporaryFolder.checkOwn(first, "1")).doesNotThrowAnyException();
+        assertThatCode(() -> TestTemporaryFolder.checkOwn(first, null)).as("in the IDE").doesNotThrowAnyException();
     }
 
     @Test

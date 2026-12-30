@@ -40,7 +40,7 @@ class BackupScriptTests {
 
     @BeforeAll
     static void start() {
-        postgres = new PostgreSQLContainer(TestcontainersConfiguration.POSTGRES)
+        postgres = SharedPostgres.onThisMachineOnly()
                 .withDatabaseName("remoterpg")
                 .withEnv("PGDATABASE", "remoterpg")
                 .withEnv("PGUSER", "test")
