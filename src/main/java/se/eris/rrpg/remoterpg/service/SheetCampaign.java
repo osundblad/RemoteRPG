@@ -85,9 +85,12 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
         return derived.workedOnce(key, work);
     }
 
-    /** The tables are let go of, unless others use them, before a wait; they are read again when asked for. */
-    void letGoOfTables() {
-        derived.letGoOfTables();
+    /**
+     * What was worked out waits for the campaign's turn, until it is asked for with {@link #after}: that time does not
+     * count against the time limit, and the tables are let go of meanwhile, unless others use them.
+     */
+    void rest() {
+        derived.rest();
     }
 
     /**
@@ -96,8 +99,11 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
      * its own when the campaign rolls on other projects now.
      */
     SheetCampaign after(@Nullable SheetCampaign before) {
-        return before == null || !rollsOnTheSameAs(before) ? this
-                : new SheetCampaign(session, stats, tables, before.derived);
+        if (before == null || !rollsOnTheSameAs(before)) {
+            return this;
+        }
+        before.derived.goOn();
+        return new SheetCampaign(session, stats, tables, before.derived);
     }
 
     /**
@@ -132,6 +138,9 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
         private RollBudget.Output output;
         /** How long was waited for places, in nanoseconds. */
         private long waited;
+        /** How long was waited for the campaign's turn, in nanoseconds, and since when it is now (null when not). */
+        private long rested;
+        private Long restsSince;
         private List<Long> changes;
         private List<Table> tables;
         /** The tables as they were before a wait; still there when somebody else uses them. */
@@ -150,7 +159,7 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
 
         RollBudget.Output output() {
             if (output == null) {
-                output = new RollBudget.Output(DerivedValues.MAX_DURATION, () -> System.nanoTime() - waited);
+                output = new RollBudget.Output(DerivedValues.MAX_DURATION, () -> System.nanoTime() - waited - rested);
             }
             return output;
         }
@@ -178,6 +187,18 @@ record SheetCampaign(GameSession session, List<CampaignStat> stats, Tables table
                     waited += System.nanoTime() - from;
                 }
             });
+        }
+
+        void rest() {
+            restsSince = System.nanoTime();
+            letGoOfTables();
+        }
+
+        void goOn() {
+            if (restsSince != null) {
+                rested += System.nanoTime() - restsSince;
+                restsSince = null;
+            }
         }
 
         void letGoOfTables() {

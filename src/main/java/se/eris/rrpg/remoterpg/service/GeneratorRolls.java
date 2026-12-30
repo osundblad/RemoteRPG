@@ -38,8 +38,8 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoredJson;
 import tools.jackson.databind.json.JsonMapper;
 
-import java.util.AbstractList;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -77,7 +77,7 @@ public class GeneratorRolls {
 
     public GeneratorRolls(GeneratorProjectRepository projects, GeneratorTableRepository tables,
                           GeneratorFormRepository forms, JsonMapper json, TableProjectChanges changes,
-                          PlayState state, CampaignOrder order, Limits limits) {
+                          PlayState state, CampaignOrder order, Limits limits, Processors places) {
         this.limits = limits;
         this.sizes = new TableSizes(projectId -> state.aside(() -> tables.sizeOnceRead(projectId)), changes);
         this.state = state;
@@ -91,7 +91,7 @@ public class GeneratorRolls {
             return state.aside(() -> tables.findStoredByProjectId(projectId));
         }, this::requireRollable,
                 table -> parse(json, table.name(), table.content()), changes,
-                () -> order.hasTurn() ? ParsedTables.LONGEST_WAIT_WITH_TURN : ParsedTables.LONGEST_WAIT);
+                () -> order.hasTurn() ? ParsedTables.LONGEST_WAIT_WITH_TURN : ParsedTables.LONGEST_WAIT, places);
     }
 
     /**
@@ -131,7 +131,7 @@ public class GeneratorRolls {
     private List<Table> modelsOf(GeneratorProject project, String asker) {
         requireRollable(project.getId());
         try {
-            return parsed.models(project, asker);
+            return parsed.models(project, asker, parsed.until());
         } catch (TablesTooLargeException e) { // it grew meanwhile
             throw Errors.overLimit(e.toRollOnOne());
         }
@@ -154,7 +154,8 @@ public class GeneratorRolls {
 
     /** As {@link HeavyWork} counts, but by campaign where nobody signs in, as the sheets of a campaign count too. */
     private String asker(ParticipantPrincipal actor, @Nullable String owner) {
-        return owner == null || owner.equals(GeneratorOwner.LOCAL) ? HeavyWork.campaignKeyOf(actor, state) : owner;
+        return owner == null || owner.equals(GeneratorOwner.LOCAL)
+                ? HeavyWork.campaignKeyOf(actor.sessionId(), state) : owner;
     }
 
     private GeneratorForm form(UUID projectId, String name) {
@@ -348,9 +349,10 @@ public class GeneratorRolls {
     /**
      * The project's tables to roll on, whoever asks: a campaign was linked to it by a GM who could read it.
      *
+     * @param until when who asks has waited long enough ({@link ParsedTables#until})
      * @throws IllegalArgumentException when the project is gone or a table cannot be read
      */
-    private List<Table> tablesOf(UUID projectId, String asker) {
+    private List<Table> tablesOf(UUID projectId, String asker, long until) {
         List<Table> kept = parsed.kept(projectId);
         if (kept != null) {
             return kept;
@@ -358,7 +360,7 @@ public class GeneratorRolls {
         GeneratorProject project = state.aside(() -> projects.findById(projectId))
                 .orElseThrow(() -> new IllegalArgumentException("The tables project is gone"));
         try {
-            return parsed.models(project, asker);
+            return parsed.models(project, asker, until);
         } catch (ResponseStatusException e) {
             throw new IllegalArgumentException(e.getStatusCode() == HttpStatus.TOO_MANY_REQUESTS
                     ? DerivedValues.NOT_IN_TIME : e.getReason(), e);
@@ -366,52 +368,47 @@ public class GeneratorRolls {
     }
 
     /**
-     * The tables of the projects to roll on, as {@link #tablesOf(UUID, String)}: of tables with the same name, the one
-     * of the project first in the list.
+     * The tables of the projects to roll on: of tables with the same name, the one of the project first in the list.
+     * For all of them together who asks waits no longer than for one.
      *
      * @param asker who the reading counts for (see {@link HeavyWork#keyOf})
-     * @throws TablesTooLargeException  when they are too large together, before each is read
+     * @throws TablesTooLargeException  when they are too large together, as they are now or as they were read
      * @throws IllegalArgumentException when a project is gone or a table cannot be read
      */
     public @NonNull List<Table> tablesOf(List<UUID> projectIds, String asker) {
         Map<String, Table> byName = new LinkedHashMap<>();
         List<List<Table>> read = new ArrayList<>();
+        long until = parsed.until();
         for (UUID projectId : projectIds) {
             requireRollable(projectIds); // each time, as one may have grown while the others were read
-            List<Table> ofProject = tablesOf(projectId, asker);
+            requireRoomBeside(read, projectId);
+            List<Table> ofProject = tablesOf(projectId, asker, until);
             read.add(ofProject);
+            requireRollable(sizeOf(read));
             for (Table table : ofProject) {
                 byName.putIfAbsent(table.getName(), table);
             }
         }
-        requireRollable(projectIds); // the last one, or several a little, may have grown before they were read
-        return new Joined(List.copyOf(byName.values()), read);
+        return new ReadTables(List.copyOf(byName.values()), sizeOf(read), read);
     }
 
     /**
-     * Tables of several projects. It holds on to the lists they came from, which others who roll on a large project
-     * share for as long as somebody has them ({@link ParsedTables}).
+     * Refuses to read the project's tables for a request that has {@code read} those of others, when they would be more
+     * together than the limit in force: they may have shrunk, or be linked no longer, since they were read.
+     *
+     * @throws TablesTooLargeException when they would be
      */
-    private static final class Joined extends AbstractList<Table> {
+    void requireRoomBeside(Collection<List<Table>> read, UUID projectId) {
+        requireRollable(sizeOf(read) + sizes.of(projectId));
+    }
 
-        private final List<Table> tables;
-        @SuppressWarnings({"unused", "FieldCanBeLocal"}) // held, not read
-        private final List<List<Table>> read;
+    /** As {@link #requireRoomBeside(Collection, UUID)}, for tables read now, which count as they were read. */
+    void requireRoomBeside(Collection<List<Table>> read, List<Table> now) {
+        requireRollable(sizeOf(read) + ReadTables.sizeOf(now));
+    }
 
-        private Joined(List<Table> tables, List<List<Table>> read) {
-            this.tables = tables;
-            this.read = read;
-        }
-
-        @Override
-        public Table get(int index) {
-            return tables.get(index);
-        }
-
-        @Override
-        public int size() {
-            return tables.size();
-        }
+    private static long sizeOf(Collection<List<Table>> read) {
+        return read.stream().mapToLong(ReadTables::sizeOf).sum();
     }
 
     /** A stored table's content, named as the table is. */

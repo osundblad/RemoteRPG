@@ -132,7 +132,11 @@ public final class GeneratorUploads {
      * The tables and forms of an upload, by name.
      */
     static final class Found {
-        final Map<String, TableJson> tables = new LinkedHashMap<>();
+        /**
+         * The tables' JSON as it is to be saved, not what is made of it: that takes many times the memory, and all of
+         * them are here at once.
+         */
+        final Map<String, String> tables = new LinkedHashMap<>();
         final Map<String, String> forms = new LinkedHashMap<>();
         /** What the uploader says the files that are not clearly tables are. */
         final Map<String, FileKind> kinds;
@@ -222,7 +226,7 @@ public final class GeneratorUploads {
             if (found.hasTable(name)) {
                 errors.add(fileName + ": another file also has table " + name);
             } else {
-                found.tables.put(name, table.withTableNames().withName(name));
+                found.tables.put(name, json.writeValueAsString(table.withTableNames().withName(name)));
             }
         } catch (JacksonException e) {
             addTableToFix(fileName, text, "not in the table format (" + describe(e) + ")", found, errors);
