@@ -30,11 +30,19 @@ public final class SharedPostgres {
     private SharedPostgres() {
     }
 
+    /**
+     * A new container of the tests' Postgres, not started, which other devices on the network cannot reach: its user
+     * is Testcontainers' own, whose password everybody knows, and may do anything in it.
+     */
+    static PostgreSQLContainer onThisMachineOnly() {
+        return new PostgreSQLContainer(TestcontainersConfiguration.POSTGRES)
+                .withCreateContainerCmdModifier(DevContainersConfiguration::onThisMachineOnly);
+    }
+
     /** The run's container, started by the first call. */
     public static synchronized PostgreSQLContainer container() {
         if (postgres == null) {
-            PostgreSQLContainer started = new PostgreSQLContainer(TestcontainersConfiguration.POSTGRES)
-                    .withCommand(COMMAND);
+            PostgreSQLContainer started = onThisMachineOnly().withCommand(COMMAND);
             started.start();
             postgres = started;
         }

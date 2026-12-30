@@ -136,12 +136,8 @@ class EndedLoginHttpTests {
                         }).get(30, TimeUnit.SECONDS);
     }
 
-    private static boolean closedWithin(StompSession socket, Duration time) throws InterruptedException {
-        long start = System.nanoTime();
-        while (socket.isConnected() && System.nanoTime() - start < time.toNanos()) {
-            Thread.sleep(10);
-        }
-        return !socket.isConnected();
+    private static boolean closedWithin(StompSession socket, Duration time) {
+        return Waits.within(time, () -> !socket.isConnected());
     }
 
     /** Ends the browser's login of the participant, its oldest. */

@@ -107,12 +107,8 @@ class SignInWaysHttpTests {
                         }).get(30, TimeUnit.SECONDS);
     }
 
-    private static boolean closes(StompSession socket) throws InterruptedException {
-        long until = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        while (socket.isConnected() && System.nanoTime() < until) {
-            Thread.sleep(20);
-        }
-        return !socket.isConnected();
+    private static boolean closes(StompSession socket) {
+        return Waits.within(Duration.ofSeconds(5), () -> !socket.isConnected());
     }
 
     @Test

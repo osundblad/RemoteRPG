@@ -33,6 +33,8 @@ import java.util.UUID;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.equalTo;
 
 /**
  * A campaign's archive is written into a file on the server's disk before it is sent: a browser that starts one and
@@ -84,12 +86,8 @@ class ExportDownloadHttpTests {
             stalledArchive = kept.getFirst();
         }
 
-        int status = 0;
-        for (int tries = 0; tries < 100 && status != 200; tries++) {
-            Thread.sleep(100);
-            status = status(gm, path);
-        }
-        assertThat(status).as("an archive once the first has ended").isEqualTo(200);
+        await("an archive once the first has ended").atMost(Duration.ofSeconds(10))
+                .until(() -> status(gm, path), equalTo(200));
         // The broken-off archive is deleted before its caller may start another, so it is gone by now.
         assertThat(archives()).as("the broken-off archive").doesNotContain(stalledArchive);
         // The server deletes the last one once it has sent its last byte, which the browser may have read a moment

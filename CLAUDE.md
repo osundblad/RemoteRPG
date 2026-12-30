@@ -14,8 +14,9 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
   collaborators where a Spring test would touch shared data). Run `./mvnw test` (needs Docker).
 - Backend tests are tagged (`TestTags`): `spring` (starts the app) and `docker` (needs Docker), which
   `TestTagsTests` checks and `@ApplicationTest` and the like bring; `slow` (about 5 s or more in every CI run); and
-  `local-only` (left out in the CI), put on with `@LocalOnly`, which asks why: keep those few. One without `spring`
-  and `docker` is pure.
+  `local-only` (left out in the CI), put on with `@LocalOnly`, which asks why: keep those few. `TestTagsTests` names
+  every test left out somewhere (`@LocalOnly`, `@Disabled`, JUnit's conditions). One without `spring` and `docker` is
+  pure.
 - Frontend: Vitest specs next to the code (`*.spec.ts`). Run `cd frontend && npx ng test --watch=false`.
 - The tests use copies of the bundled `systems/` data in `src/test/resources/data/` (same folder layout), checked by
   `BundledDataCopiesTests` (each copy is the same as its original, and every file of a system's `tables` and `gear`

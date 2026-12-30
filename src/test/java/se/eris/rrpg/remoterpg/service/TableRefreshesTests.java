@@ -153,9 +153,8 @@ class TableRefreshesTests {
         resting.changed(project, refreshed::add);
         await().until(() -> refreshed.size() == 1);
         resting.changed(project, refreshed::add);
-        Thread.sleep(200);
 
-        assertThat(refreshed).as("rests").hasSize(1);
+        await("the project to rest").during(Duration.ofMillis(200)).until(() -> refreshed.size() == 1);
         resting.stop();
     }
 

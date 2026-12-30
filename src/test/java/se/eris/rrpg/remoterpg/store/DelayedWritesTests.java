@@ -19,14 +19,13 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import se.eris.rrpg.remoterpg.TestTags;
+import se.eris.rrpg.remoterpg.Waits;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
-import se.eris.rrpg.remoterpg.domain.Wall;
-import se.eris.rrpg.remoterpg.domain.WallKind;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -47,7 +46,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.stream.IntStream;
@@ -232,7 +230,7 @@ class DelayedWritesTests {
                     delayed.writeInCommit(campaign, List.of(), List.of());
                     delayed.committed(campaign);
                 }));
-                await(() -> commit.get().getState() == Thread.State.TIMED_WAITING);
+                Waits.until("the commit to wait", () -> commit.get().getState() == Thread.State.TIMED_WAITING);
                 throw new IllegalStateException("refused");
             }
             return List.of();
@@ -662,7 +660,7 @@ class DelayedWritesTests {
 
         whileCommitting(delayed, () -> {
             write.set(Thread.ofPlatform().start(() -> delayed.writeNow(campaign)));
-            await(() -> write.get().getState() == Thread.State.WAITING);
+            Waits.until("the write to wait", () -> write.get().getState() == Thread.State.WAITING);
             written(0);
         }, () -> delayed.deleted(campaign));
 
@@ -972,14 +970,6 @@ class DelayedWritesTests {
         } finally {
             over.countDown();
             commit.join();
-        }
-    }
-
-    private static void await(BooleanSupplier condition) {
-        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-        while (!condition.getAsBoolean()) {
-            assertThat(System.nanoTime()).as("waited too long").isLessThan(until);
-            Thread.onSpinWait();
         }
     }
 
@@ -1855,7 +1845,7 @@ class DelayedWritesTests {
             if (reader.get() == null) {
                 delayed.later(campaign, line(1));
                 reader.set(Thread.ofPlatform().start(() -> delayed.sendAllLogs(campaign)));
-                await(() -> reader.get().getState() == Thread.State.TIMED_WAITING);
+                Waits.until("the reader to wait", () -> reader.get().getState() == Thread.State.TIMED_WAITING);
             }
             if (invocation.<Collection<Change>>getArgument(1).stream().anyMatch(c -> c.id().equals(bad.getId()))) {
                 throw new IllegalStateException("refused");

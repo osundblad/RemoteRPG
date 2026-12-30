@@ -147,12 +147,8 @@ class BlockingHttpTests {
         return count == null ? 0 : count;
     }
 
-    private void awaitWaiting(int count) throws InterruptedException {
-        long until = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-        while (waitingForLocks() < count) {
-            assertThat(System.nanoTime()).as("%d waiting for the lock", count).isLessThan(until);
-            Thread.sleep(10);
-        }
+    private void awaitWaiting(int count) {
+        Waits.until(count + " waiting for the lock", () -> waitingForLocks() >= count);
     }
 
     /**
@@ -262,11 +258,8 @@ class BlockingHttpTests {
         assertThat(open.isConnected()).as("her GM tab's connection, before she is blocked").isTrue();
         assertThat(setStatus(admin, ulla, UserStatus.BLOCKED)).isEqualTo(200);
 
-        long until = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        while (open.isConnected() && System.nanoTime() < until) {
-            Thread.sleep(20);
-        }
-        assertThat(open.isConnected()).as("her GM tab's connection, once she is blocked").isFalse();
+        Waits.until("her GM tab's connection to be closed, once she is blocked", Duration.ofSeconds(5),
+                () -> !open.isConnected());
         laptop.participant(gm);
         assertThat(laptop.get("/api/sessions/" + created.get("sessionId").asString() + "/board").statusCode())
                 .as("her campaign's board while she is blocked").isEqualTo(401);
@@ -337,11 +330,7 @@ class BlockingHttpTests {
         } catch (ExecutionException refused) {
             return null;
         }
-        long until = System.nanoTime() + Duration.ofSeconds(2).toNanos();
-        while (socket.isConnected() && System.nanoTime() < until) {
-            Thread.sleep(20);
-        }
-        return socket.isConnected() ? socket : null;
+        return Waits.within(Duration.ofSeconds(2), () -> !socket.isConnected()) ? null : socket;
     }
 
     /**
@@ -699,11 +688,7 @@ class BlockingHttpTests {
         assertThat(HttpTestClient.json(laptop.post("/api/sessions/join", rejoin)).get("participantId").asString())
                 .as("the place, hers now").isEqualTo(place);
 
-        long until = System.nanoTime() + Duration.ofSeconds(5).toNanos();
-        while (before.isConnected() && System.nanoTime() < until) {
-            Thread.sleep(20);
-        }
-        assertThat(before.isConnected()).as("the GM's connection from before").isFalse();
+        Waits.until("the GM's connection from before to be closed", Duration.ofSeconds(5), () -> !before.isConnected());
         for (HttpTestClient earlier : List.of(incognito, phone)) {
             earlier.participant(place);
             assertThat(earlier.get("/api/me").statusCode()).as("a login from before").isEqualTo(401);

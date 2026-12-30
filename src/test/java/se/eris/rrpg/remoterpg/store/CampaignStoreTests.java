@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.PreparedStatementCreator;
 import org.springframework.jdbc.core.RowCallbackHandler;
+import se.eris.rrpg.remoterpg.Waits;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
@@ -113,10 +114,7 @@ class CampaignStoreTests {
         reading.await();
 
         Thread committer = Thread.ofPlatform().start(() -> store.replace(campaign, before, after, changes));
-        // Until it waits for the read (or, wrongly, is done without waiting).
-        while (committer.getState() != Thread.State.WAITING && committer.getState() != Thread.State.TERMINATED) {
-            Thread.onSpinWait();
-        }
+        awaitWaitingOrDone(committer);
         read.countDown();
         reader.join();
         committer.join();
@@ -142,9 +140,7 @@ class CampaignStoreTests {
         });
         reading.await();
         Thread committer = Thread.ofPlatform().start(() -> store.replace(campaign, before, after, changes));
-        while (committer.getState() != Thread.State.WAITING && committer.getState() != Thread.State.TERMINATED) {
-            Thread.onSpinWait();
-        }
+        awaitWaitingOrDone(committer);
         fail.countDown();
         reader.join();
         committer.join();
@@ -271,5 +267,11 @@ class CampaignStoreTests {
                 .thenReturn(List.of(campaign));
 
         assertThat(store.campaignOfCharacter(token.getCharacterId())).isEqualTo(campaign);
+    }
+
+    /** Until it waits for the read (or, wrongly, is done without waiting). */
+    private static void awaitWaitingOrDone(Thread committer) {
+        Waits.until("the commit to wait for the read", () -> committer.getState() == Thread.State.WAITING
+                || committer.getState() == Thread.State.TERMINATED);
     }
 }

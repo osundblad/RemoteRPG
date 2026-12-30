@@ -6,6 +6,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.jdbc.datasource.AbstractDataSource;
 
+import se.eris.rrpg.remoterpg.Waits;
+
 import javax.sql.DataSource;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -13,7 +15,6 @@ import java.sql.SQLTransientConnectionException;
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -68,18 +69,10 @@ class DatabaseWatchTests {
         watch.close();
     }
 
-    private static void await(BooleanSupplier condition) {
-        long until = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-        while (!condition.getAsBoolean()) {
-            assertThat(System.nanoTime()).as("waited too long").isLessThan(until);
-            Thread.onSpinWait();
-        }
-    }
-
     /** The one that finds out, and the ping it causes. */
     private void findOut(DataSource watched) {
         assertThatThrownBy(watched::getConnection).isSameAs(failure);
-        await(() -> asked.get() == 2);
+        Waits.until("the database to be asked twice", () -> asked.get() == 2);
     }
 
     @Test
@@ -129,12 +122,12 @@ class DatabaseWatchTests {
             int before = asked.get();
             failure = new SQLTransientConnectionException("away");
             assertThatThrownBy(watched::getConnection).isSameAs(failure);
-            await(() -> asked.get() >= before + 4);
+            Waits.until("the database to be asked four times more", () -> asked.get() >= before + 4);
             assertThat(watch.isAway()).isTrue();
 
             failure = null;
             int backAgain = time;
-            await(() -> backs.get() == backAgain);
+            Waits.until("the database to be back", () -> backs.get() == backAgain);
             assertThat(watch.isAway()).isFalse();
         }
     }
@@ -210,7 +203,7 @@ class DatabaseWatchTests {
 
         assertThatThrownBy(watched::getConnection).isInstanceOf(SQLTransientConnectionException.class);
 
-        await(() -> backs.get() == 1);
+        Waits.until("the database to be back", () -> backs.get() == 1);
         assertThat(watch.isAway()).isFalse();
     }
 
@@ -224,7 +217,7 @@ class DatabaseWatchTests {
 
         assertThatThrownBy(watched::getConnection).isInstanceOf(SQLTransientConnectionException.class);
 
-        await(() -> !watch.isAway());
+        Waits.until("the database to be back", () -> !watch.isAway());
         verify(connection, times(2)).isValid(anyInt());
     }
 

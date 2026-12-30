@@ -17,6 +17,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -24,6 +25,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
+import static org.hamcrest.Matchers.equalTo;
 
 /**
  * A download of several library pictures is sent as it is written: a player who starts one and reads none of it keeps
@@ -69,12 +72,8 @@ class LibraryDownloadHttpTests {
             assertThat(files()).as("files kept on the server's disk").isEqualTo(before);
         }
 
-        int status = 0;
-        for (int tries = 0; tries < 100 && status != 200; tries++) {
-            Thread.sleep(100);
-            status = status(player);
-        }
-        assertThat(status).as("a download once the first has ended").isEqualTo(200);
+        await("a download once the first has ended").atMost(Duration.ofSeconds(10))
+                .until(() -> status(player), equalTo(200));
     }
 
     /** HEAD would read every picture from the database to send none of them. */
