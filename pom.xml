@@ -19,6 +19,9 @@
         <rrpg.commit>unknown</rrpg.commit>
         <!-- An instant, as the build info's time must be (Maven's maven.build.timestamp is UTC). -->
         <maven.build.timestamp.format>yyyy-MM-dd'T'HH:mm:ss'Z'</maven.build.timestamp.format>
+        <!-- How many JVMs run the tests at once, each with its own server, memory and Postgres: Surefire's own property,
+             so that -DforkCount=1 runs them all in one. -->
+        <forkCount>2</forkCount>
     </properties>
     <dependencies>
         <dependency>
@@ -233,13 +236,14 @@
             <!--
                 The tests' temporary files go in a folder of the build's own (made by TestTemporaryFolder), so that
                 no other server on the machine (another checkout's test run, the development server) shares it: the
-                download tests count the archives the server leaves there.
+                download tests count the archives the server leaves there. Each of the JVMs the tests run in (forkCount)
+                has one of its own in it, named by its number, for the same reason.
             -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
                 <configuration>
-                    <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar} -Djava.io.tmpdir=${project.build.directory}/test-tmp</argLine>
+                    <argLine>@{argLine} -javaagent:${org.mockito:mockito-core:jar} -Djava.io.tmpdir=${project.build.directory}/test-tmp/${surefire.forkNumber}</argLine>
                 </configuration>
             </plugin>
             <!-- The copy of the sample tables below is emptied first: a file since removed from systems/ would stay in
