@@ -3,17 +3,24 @@ package se.eris.rrpg.remoterpg.ws;
 import org.junit.jupiter.api.Test;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.messaging.simp.stomp.BufferingStompDecoder;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ExecutorSubscribableChannel;
 import org.springframework.messaging.support.MessageBuilder;
+import org.springframework.messaging.support.MessageHeaderAccessor;
 
 import java.lang.ref.WeakReference;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.QuickWaits.await;
@@ -26,6 +33,7 @@ import static se.eris.rrpg.remoterpg.QuickWaits.await;
 class WaitingFramesTests {
 
     private final WaitingFrames waiting = new WaitingFrames();
+    private final ClientFrames frames = new ClientFrames();
     private final WaitingFrames.Connection connection = new WaitingFrames.Connection();
 
     /**
@@ -76,6 +84,97 @@ class WaitingFramesTests {
         assertThat(connection.waiting()).isZero();
         // A message with no whole command in it counts nothing once it has been read
         assertThat(waiting.receive(connection, 100, () -> { })).isTrue();
+        assertThat(connection.waiting()).isZero();
+    }
+
+    /** What the decoder reads from the connection's message, as the STOMP handler has it read, each command queued. */
+    private boolean received(BufferingStompDecoder decoder, ClientFrames.Order order, String message,
+                             List<Message<byte[]>> queued) throws Exception {
+        byte[] bytes = message.getBytes(StandardCharsets.UTF_8);
+        return waiting.receive(connection, bytes.length, () -> frames.reading(order, () -> {
+            for (Message<byte[]> command : decoder.decode(ByteBuffer.wrap(bytes))) {
+                StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(command, StompHeaderAccessor.class);
+                Objects.requireNonNull(accessor).setHeader(SimpMessageHeaderAccessor.HEART_BEAT_HEADER,
+                        new long[] {0, 0});
+                queued.add(MessageBuilder.createMessage(command.getPayload(), accessor.getMessageHeaders()));
+            }
+        }));
+    }
+
+    private void handled(Message<byte[]> command) {
+        waiting.preSend(command, null);
+        waiting.afterSendCompletion(command, null, true, null);
+    }
+
+    /** The parts before the last are kept with the command, so they count as long as it waits. */
+    @Test
+    void aCommandSentInPartsCountsAllOfThemUntilItHasBeenHandled() throws Exception {
+        frames.setHeaderInitializer(waiting);
+        BufferingStompDecoder decoder = new BufferingStompDecoder(frames, 128 * 1024);
+        ClientFrames.Order order = new ClientFrames.Order();
+        List<Message<byte[]>> queued = new ArrayList<>();
+        assertThat(received(decoder, order, "CONNECT\n\n\0", queued)).isTrue();
+        handled(queued.removeFirst());
+        assertThat(connection.waiting()).isZero();
+
+        String first = "SEND\ndestination:/app/x\n\n" + "x".repeat(50_000);
+        assertThat(received(decoder, order, first, queued)).isTrue();
+        assertThat(received(decoder, order, "x".repeat(50_000), queued)).isTrue();
+        assertThat(queued).isEmpty();
+        assertThat(received(decoder, order, "\0", queued)).isTrue();
+
+        assertThat(queued).hasSize(1);
+        assertThat(connection.waiting()).isEqualTo(first.length() + 50_001 + WaitingFrames.COMMAND_BYTES
+                + WaitingFrames.HEADER_BYTES);
+        handled(queued.getFirst());
+        assertThat(connection.waiting()).isZero();
+    }
+
+    /** However small the last part: what came before it is dropped with the rest once it is too much. */
+    @Test
+    void manyCommandsSentInPartsAreTooMuch() throws Exception {
+        frames.setHeaderInitializer(waiting);
+        BufferingStompDecoder decoder = new BufferingStompDecoder(frames, 128 * 1024);
+        ClientFrames.Order order = new ClientFrames.Order();
+        List<Message<byte[]>> queued = new ArrayList<>();
+        received(decoder, order, "CONNECT\n\n\0", queued);
+        String first = "SEND\ndestination:/app/x\n\n" + "x".repeat(100_000);
+        int fits = (int) (WaitingFrames.MAX_BYTES / 102_000);
+        for (int i = 0; i < fits; i++) {
+            assertThat(received(decoder, order, first, queued)).isTrue();
+            assertThat(received(decoder, order, "\0", queued)).isTrue();
+        }
+        assertThat(queued).hasSize(fits + 1);
+
+        assertThat(received(decoder, order, first, queued) && received(decoder, order, "\0", queued)
+                && received(decoder, order, first, queued) && received(decoder, order, "\0", queued)).isFalse();
+
+        assertThat(queued).allSatisfy(command -> assertThat(waiting.preSend(command, null)).isNull());
+        assertThat(connection.waiting()).isZero();
+    }
+
+    /** A header of a few bytes takes some hundred in memory; each value of a repeated one is a header too. */
+    @Test
+    void eachHeaderCounts_andACommandOfNothingElseIsTooMuch() throws Exception {
+        frames.setHeaderInitializer(waiting);
+        BufferingStompDecoder decoder = new BufferingStompDecoder(frames, 128 * 1024);
+        ClientFrames.Order order = new ClientFrames.Order();
+        List<Message<byte[]>> queued = new ArrayList<>();
+        received(decoder, order, "CONNECT\n\n\0", queued);
+        handled(queued.removeFirst());
+
+        String some = "SEND\ndestination:/app/x\na:1\na:2\nb:1\n\n\0";
+        assertThat(received(decoder, order, some, queued)).isTrue();
+        assertThat(connection.waiting()).isEqualTo(some.length() + WaitingFrames.COMMAND_BYTES
+                + 4 * WaitingFrames.HEADER_BYTES);
+        handled(queued.removeFirst());
+        assertThat(connection.waiting()).isZero();
+
+        String many = IntStream.range(0, 17_000).mapToObj(i -> Integer.toString(i, 36) + ":\n")
+                .collect(Collectors.joining("", "SEND\n", "\n\0"));
+        assertThat(received(decoder, order, many, queued)).isFalse();
+
+        assertThat(queued).isEmpty();
         assertThat(connection.waiting()).isZero();
     }
 

@@ -854,6 +854,28 @@ class StompRoutesTests {
         assertThat(player.sync()).isEmpty();
     }
 
+    /** All parts of a command sent in several messages wait with it, not only the last. */
+    @Test
+    void aConnectionWithTooMuchWaitingIsClosed_alsoWhenItsCommandsComeInParts() {
+        Board board = new Board();
+        Tab player = board.player();
+        String large = "SEND\ndestination:" + board.mapCommand("ping") + "\ncontent-type:application/json\n\n\""
+                + "x".repeat(100_000);
+        order.lock(board.campaign);
+        try {
+            for (int i = 0; i < WaitingFrames.MAX_BYTES / 100_000 + 2 && player.isOpen(); i++) {
+                player.message(large);
+                player.message("\"\0");
+            }
+            assertThat(player.closeStatus()).isEqualTo(ParticipantSockets.TOO_MUCH_WAITING);
+        } finally {
+            order.unlock(board.campaign);
+        }
+        WaitingFrames.Connection waiting = player.waiting();
+        await().atMost(WAIT).until(() -> waiting.waiting() == 0);
+        assertThat(board.gm.isOpen()).isTrue();
+    }
+
     /**
      * Each command waiting counts as a kilobyte at least, about what it takes in memory, however short it was sent:
      * a WebSocket message of thousands of tiny commands behind one that waits for its campaign's turn closes the

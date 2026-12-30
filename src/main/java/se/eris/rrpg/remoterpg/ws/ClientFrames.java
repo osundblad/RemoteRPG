@@ -146,7 +146,9 @@ public class ClientFrames extends StompDecoder {
                                         @Nullable MultiValueMap<String, String> partialMessageHeaders) {
         List<Message<byte[]>> frames;
         try {
+            WaitingFrames.readsInAll(byteBuffer.remaining());
             frames = super.decode(byteBuffer, partialMessageHeaders);
+            WaitingFrames.countHeaders(frames);
         } catch (WaitingFrames.TooMuchWaiting stopped) {
             return List.of();
         } catch (RuntimeException unreadable) {
