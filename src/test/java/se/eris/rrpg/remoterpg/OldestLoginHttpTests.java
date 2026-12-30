@@ -70,12 +70,8 @@ class OldestLoginHttpTests {
                         }).get(30, TimeUnit.SECONDS);
     }
 
-    private static boolean closedWithin(StompSession socket, Duration time) throws InterruptedException {
-        long start = System.nanoTime();
-        while (socket.isConnected() && System.nanoTime() - start < time.toNanos()) {
-            Thread.sleep(20);
-        }
-        return !socket.isConnected();
+    private static boolean closedWithin(StompSession socket, Duration time) {
+        return Waits.within(time, () -> !socket.isConnected());
     }
 
     @Test

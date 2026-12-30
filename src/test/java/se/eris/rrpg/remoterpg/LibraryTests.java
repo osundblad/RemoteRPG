@@ -704,11 +704,10 @@ class LibraryTests {
                 Future<T> other;
                 try {
                     assertThat(changed.await(30, TimeUnit.SECONDS)).isTrue();
-                    other = both.submit(second);
-                    long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
-                    while (!waits() && !other.isDone() && System.nanoTime() < end) {
-                        Thread.sleep(10);
-                    }
+                    Future<T> submitted = both.submit(second);
+                    other = submitted;
+                    Waits.until("the second to wait, or to be done", Duration.ofSeconds(20),
+                            () -> waits() || submitted.isDone());
                     assertThat(other.isDone()).as("the second is done before the first is saved").isFalse();
                 } finally {
                     save.countDown();
@@ -736,11 +735,7 @@ class LibraryTests {
                     for (int i = 0; i < many; i++) {
                         waiting.add(all.submit(() -> library.addLabel(image, lion.id())));
                     }
-                    long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
-                    while (LibraryTurnsProbe.waiting(turns) < many && System.nanoTime() < end) {
-                        Thread.onSpinWait();
-                    }
-                    assertThat(LibraryTurnsProbe.waiting(turns)).isEqualTo(many);
+                    Waits.until("all of them to wait", () -> LibraryTurnsProbe.waiting(turns) == many);
                     assertThat(all.submit(() -> library.search(tag, List.of(), 0).images()))
                             .succeedsWithin(Duration.ofSeconds(2)).asInstanceOf(LIST).hasSize(1);
                 });
@@ -786,10 +781,7 @@ class LibraryTests {
                     });
                 }
                 try {
-                    long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
-                    while (!waits() && System.nanoTime() < end) {
-                        Thread.sleep(5);
-                    }
+                    Waits.until("somebody to wait", this::waits);
                     assertThat(library.emptyTrash()).isPositive();
                 } finally {
                     done.set(true);
@@ -853,10 +845,8 @@ class LibraryTests {
                     users.deleteById(uploader.getId());
                     users.flush();
                     Future<LibraryImageDto> rename = other.submit(() -> library.rename(image, tag + " lion"));
-                    long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
-                    while (!somebodyWaitsForThisTransaction() && System.nanoTime() < end) {
-                        LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(10));
-                    }
+                    Waits.until("the rename to wait for the account to go", Duration.ofSeconds(20),
+                            this::somebodyWaitsForThisTransaction);
                     assertThat(rename.isDone()).as("the rename is done before the account is gone").isFalse();
                     return rename;
                 });

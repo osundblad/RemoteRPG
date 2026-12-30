@@ -38,8 +38,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.locks.LockSupport;
-import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.security.TelegramLoginTests.signedByTelegram;
@@ -169,7 +167,7 @@ class LibraryDownloadSignInHttpTests {
             Future<HttpResponse<String>> trashed = new TransactionTemplate(transactions).execute(t -> {
                 LibraryTurnsProbe.take(turns);
                 Future<HttpResponse<String>> sent = other.submit(() -> admin.post("/api/library/images/trash", ids));
-                await(() -> LibraryTurnsProbe.waiting(turns) > 0);
+                Waits.until("the trashing to wait for its turn", () -> LibraryTurnsProbe.waiting(turns) > 0);
                 assertThat(beside(() -> setAdmin(abeId, false))).succeedsWithin(Duration.ofSeconds(5));
                 return sent;
             });
@@ -183,14 +181,6 @@ class LibraryDownloadSignInHttpTests {
         FutureTask<Void> task = new FutureTask<>(change, null);
         Thread.ofVirtual().start(task);
         return task;
-    }
-
-    private static void await(BooleanSupplier until) {
-        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(8);
-        while (!until.getAsBoolean() && System.nanoTime() < end) {
-            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
-        }
-        assertThat(until.getAsBoolean()).isTrue();
     }
 
     private void setAdmin(long telegramId, boolean admin) {

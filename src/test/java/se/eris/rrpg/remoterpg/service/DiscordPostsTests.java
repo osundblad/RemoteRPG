@@ -18,6 +18,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -189,8 +190,7 @@ class DiscordPostsTests {
         assertThat(firstAsked.await(5, TimeUnit.SECONDS)).isTrue();
         CompletableFuture<DiscordPosts.Outcome> second = threaded.post(CAMPAIGN, WEBHOOK,
                 new DiscordClient.Message("second", null, null, null), DiscordPosts.Patience.LATER);
-        Thread.sleep(50);
-        assertThat(second).isNotDone();
+        await("the second to wait for the first").during(Duration.ofMillis(50)).until(() -> !second.isDone());
         firstMayGo.countDown();
 
         assertThat(second.get(5, TimeUnit.SECONDS).posted()).isTrue();

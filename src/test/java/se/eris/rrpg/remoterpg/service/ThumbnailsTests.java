@@ -4,6 +4,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import se.eris.rrpg.remoterpg.Waits;
+
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
@@ -170,12 +172,9 @@ class ThumbnailsTests {
     }
 
     /** Waits until the thread (once it has started) waits for something, as one that waits for another's copy does. */
-    private static void waitUntilWaiting(Thread[] thread) throws InterruptedException {
-        long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (thread[0] == null || thread[0].getState() != Thread.State.WAITING) {
-            assertThat(System.nanoTime()).as("the second asker waits").isLessThan(until);
-            Thread.sleep(5);
-        }
+    private static void waitUntilWaiting(Thread[] thread) {
+        Waits.until("the second asker to wait",
+                () -> thread[0] != null && thread[0].getState() == Thread.State.WAITING);
     }
 
     @Test
@@ -300,13 +299,9 @@ class ThumbnailsTests {
                     waitingLoads.incrementAndGet();
                     return map;
                 }, 128));
-                long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-                while (waiting.isAlive() && waiting.getState() != Thread.State.WAITING
-                        && System.nanoTime() < until) {
-                    Thread.onSpinWait();
-                }
+                Thread third = waiting;
+                Waits.until("the third to wait", () -> third.getState() == Thread.State.WAITING);
 
-                assertThat(waiting.getState()).isEqualTo(Thread.State.WAITING);
                 assertThat(waitingLoads).hasValue(0);
             } finally {
                 letGo.countDown(); // so a failure above does not leave the pool waiting for ever
