@@ -15,9 +15,9 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.Semaphore;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 /**
  * Has the sheets of the campaigns that roll on a tables project worked out again after it changed
@@ -47,7 +47,8 @@ public class TableRefreshes implements SmartLifecycle {
      * last begun.
      */
     private final Map<UUID, Boolean> changedAgain = new HashMap<>();
-    private final Semaphore againPlaces = new Semaphore(AGAIN_AT_ONCE, true);
+    /** One owner's campaigns have one of these at once, however many they are, so that others' need not wait. */
+    private final SharedPlaces<String> againPlaces = new SharedPlaces<>(AGAIN_AT_ONCE, 1);
     /** Open once the server stops. */
     private volatile CountDownLatch stopping = new CountDownLatch(1);
     private volatile boolean running;
@@ -106,8 +107,8 @@ public class TableRefreshes implements SmartLifecycle {
         changed(projectId, refresh, null);
     }
 
-    /** {@code places}: one of these is taken each time {@code refresh} is run; null for none. */
-    private void changed(UUID projectId, Consumer<UUID> refresh, @Nullable Semaphore places) {
+    /** {@code whose}: who running it counts for, in one of the {@link #againPlaces}; null when it needs none. */
+    private void changed(UUID projectId, Consumer<UUID> refresh, @Nullable Function<UUID, String> whose) {
         synchronized (changedAgain) {
             if (changedAgain.computeIfPresent(projectId, (_, _) -> true) != null) {
                 return;
@@ -115,7 +116,7 @@ public class TableRefreshes implements SmartLifecycle {
             changedAgain.put(projectId, false);
         }
         try {
-            executor.execute(() -> run(projectId, refresh, places));
+            executor.execute(() -> run(projectId, refresh, whose));
         } catch (RuntimeException e) {
             forget(projectId);
             throw e;
@@ -126,18 +127,18 @@ public class TableRefreshes implements SmartLifecycle {
      * Has the sheets of a campaign sent once more, at once unless it rests, and then with rests of its own: those it
      * was given may be older than others sent before them (see {@link CharacterSheets#refreshForTables}). Only its own,
      * however long its projects go on changing: the others that link to them are left alone. At most {@value
-     * #AGAIN_AT_ONCE} campaigns at the same time.
+     * #AGAIN_AT_ONCE} campaigns at the same time, each of another owner.
      */
     public Consumer<UUID> again(CharacterSheets sheets, Consumer<CharacterSheets.Change> publish) {
         return campaign -> changed(campaign, id -> sheets.refreshCampaign(id, publish, again(sheets, publish)),
-                againPlaces);
+                sheets::whoseWork);
     }
 
-    private void run(UUID projectId, Consumer<UUID> refresh, @Nullable Semaphore places) {
+    private void run(UUID projectId, Consumer<UUID> refresh, @Nullable Function<UUID, String> whose) {
         CountDownLatch stop = stopping;
         try {
             do {
-                Duration took = goThrough(projectId, refresh, places);
+                Duration took = goThrough(projectId, refresh, whose);
                 stop.await(rest(took, shortestRest).toNanos(), TimeUnit.NANOSECONDS);
             } while (again(projectId));
         } catch (InterruptedException _) {
@@ -149,11 +150,13 @@ public class TableRefreshes implements SmartLifecycle {
         }
     }
 
-    /** Runs {@code refresh}, once it has one of the {@code places}; returns how long it took without that wait. */
-    private static Duration goThrough(UUID projectId, Consumer<UUID> refresh, @Nullable Semaphore places)
+    /** Runs {@code refresh}, once it has a place if it needs one; returns how long it took without that wait. */
+    private Duration goThrough(UUID projectId, Consumer<UUID> refresh, @Nullable Function<UUID, String> whose)
             throws InterruptedException {
-        if (places != null) {
-            places.acquire();
+        SharedPlaces.Place place = whose == null ? null
+                : againPlaces.takeWithin(whose.apply(projectId), Duration.ofDays(1));
+        if (whose != null && place == null) {
+            throw new InterruptedException(); // it waits as long as it takes else
         }
         long from = System.nanoTime();
         try {
@@ -161,8 +164,8 @@ public class TableRefreshes implements SmartLifecycle {
         } catch (RuntimeException e) {
             log.warn("The sheets of the tables project or campaign {} were not all worked out again", projectId, e);
         } finally {
-            if (places != null) {
-                places.release();
+            if (place != null) {
+                againPlaces.giveBack(place);
             }
         }
         return Duration.ofNanos(System.nanoTime() - from);

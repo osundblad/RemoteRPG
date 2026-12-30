@@ -230,6 +230,22 @@ class ReadingRefusedTests {
         assertThatThrownBy(() -> growing.tablesOf(List.of(last), "anna")).isInstanceOf(TablesTooLargeException.class);
     }
 
+    /** Neither is too large on its own, and the second was small when it was asked about. */
+    @Test
+    void projectsTooLargeTogetherAreRefusedThoughTheLastGrewAsItWasRead() {
+        when(state.aside(ArgumentMatchers.<Supplier<Object>>any()))
+                .thenAnswer(asked -> asked.<Supplier<?>>getArgument(0).get());
+        UUID first = project();
+        UUID last = project();
+        long most = Limit.CAMPAIGN_TABLE_BYTES.byDefault() / 2 + 1;
+        when(tables.findStoredByProjectId(first)).thenReturn(tablesOfSize(most));
+        when(tables.findStoredByProjectId(last)).thenReturn(tablesOfSize(most));
+
+        assertThat(rolls.tablesOf(List.of(first), "anna")).hasSize(1);
+        assertThatThrownBy(() -> rolls.tablesOf(List.of(first, last), "anna"))
+                .isInstanceOf(TablesTooLargeException.class);
+    }
+
     /** A guest's roll and a creature's, while the campaign's owner has as many projects read as one may. */
     @Test
     void theCampaignsRollsCountForItsOwner_andAreToldToTryAgain() {

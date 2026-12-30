@@ -154,7 +154,8 @@ public class GeneratorRolls {
 
     /** As {@link HeavyWork} counts, but by campaign where nobody signs in, as the sheets of a campaign count too. */
     private String asker(ParticipantPrincipal actor, @Nullable String owner) {
-        return owner == null || owner.equals(GeneratorOwner.LOCAL) ? HeavyWork.campaignKeyOf(actor, state) : owner;
+        return owner == null || owner.equals(GeneratorOwner.LOCAL)
+                ? HeavyWork.campaignKeyOf(actor.sessionId(), state) : owner;
     }
 
     private GeneratorForm form(UUID projectId, String name) {

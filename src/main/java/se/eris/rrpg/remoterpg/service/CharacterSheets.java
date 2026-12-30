@@ -557,6 +557,11 @@ public class CharacterSheets {
         return changes;
     }
 
+    /** Who working out the campaign's sheets counts for (see {@link HeavyWork#keyOf}). */
+    String whoseWork(UUID sessionId) {
+        return HeavyWork.campaignKeyOf(sessionId, state);
+    }
+
     /** As {@link #refreshForTables}, for one campaign, whichever of its projects changed. */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void refreshCampaign(UUID sessionId, Consumer<Change> publish, Consumer<UUID> outdated) {

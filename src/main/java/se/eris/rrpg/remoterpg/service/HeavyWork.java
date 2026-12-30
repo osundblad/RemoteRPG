@@ -175,13 +175,13 @@ public class HeavyWork {
         if (!signIn) {
             return "member:" + actor.participantId();
         }
-        return campaignKeyOf(actor, state);
+        return campaignKeyOf(actor.sessionId(), state);
     }
 
-    /** Who work for the campaign the member is logged in to counts for. */
-    static String campaignKeyOf(ParticipantPrincipal actor, PlayState state) {
-        UUID campaignOwner = state.ownerIfInMemory(actor.sessionId(), NOBODY);
-        return keyOf(actor.sessionId(), NOBODY.equals(campaignOwner) ? null : campaignOwner);
+    /** Who work for the campaign counts for, as far as is known without the database. */
+    static String campaignKeyOf(UUID campaignId, PlayState state) {
+        UUID campaignOwner = state.ownerIfInMemory(campaignId, NOBODY);
+        return keyOf(campaignId, NOBODY.equals(campaignOwner) ? null : campaignOwner);
     }
 
     /** Who work for a campaign counts for: its owner, or the campaign itself when it has none that is known. */
