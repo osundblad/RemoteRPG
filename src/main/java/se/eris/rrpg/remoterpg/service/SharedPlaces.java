@@ -25,7 +25,8 @@ import java.util.function.LongSupplier;
  *
  * Nobody has more than so many places at once, if that is given: then a place may stay free while they wait. Some of
  * what the places are for may be bounded more, in all and for each ({@link Bounds}): whoever has to wait for such a
- * place has none meanwhile, and those behind them get theirs.
+ * place has none meanwhile, and those behind them get theirs. When somebody waits for places of both kinds, one of
+ * those bounded more comes first.
  *
  * @param <W> who the time is counted for
  */
@@ -217,7 +218,10 @@ final class SharedPlaces<W> {
                     continue;
                 }
                 long had = place.account.at(now);
-                if (next == null || had < least) {
+                // Of their own, a place bounded more goes first: there are fewer of those than one may have, so the
+                // others get theirs too
+                boolean ownFirst = next != null && next.account == place.account && place.isBounded && !next.isBounded;
+                if (next == null || had < least || ownFirst) {
                     next = place;
                     least = had;
                 }

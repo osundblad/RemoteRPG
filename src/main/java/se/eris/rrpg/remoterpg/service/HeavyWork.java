@@ -189,7 +189,8 @@ public class HeavyWork {
         return ownerUserId == null ? "campaign:" + campaignId : GeneratorOwner.ofUser(ownerUserId);
     }
 
-    private static void requireStillLetIn(LetIn letIn) {
+    /** Refuses the request under way, if there is one, when it no longer counts as it was let in. */
+    static void requireStillLetIn(LetIn letIn) {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes request) {
             letIn.require(request.getRequest());
         }

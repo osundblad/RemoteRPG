@@ -12,7 +12,8 @@ import java.time.Duration;
  * <p>
  * Rolls and uploads, which may take many seconds, leave one place for the sheets, and nobody has more than half the
  * places for them. Beside those one may have one place more for sheets, so that who rolls does not wait for themselves
- * to open one, and no two kinds of work of one user take all the places. Whoever waits has no place meanwhile.
+ * to open one; and of their own work that waits, a roll goes before the sheets. No two kinds of work of one user take
+ * all the places. Whoever waits has no place meanwhile.
  */
 @Component
 class Processors {

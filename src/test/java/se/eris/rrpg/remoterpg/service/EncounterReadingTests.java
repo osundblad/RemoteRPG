@@ -66,7 +66,7 @@ class EncounterReadingTests {
                 .thenAnswer(asked -> asked.<Supplier<?>>getArgument(0).get());
         CampaignTables tables = new CampaignTables(sessions, mock(GeneratorService.class), new GeneratorRolls(projects,
                 stored, mock(GeneratorFormRepository.class), JsonMapper.builder().build(), new TableProjectChanges(),
-                state, new CampaignOrder(), TestLimits.asBuilt()));
+                state, new CampaignOrder(), TestLimits.asBuilt(), new Processors()));
 
         new TravelEncounters(travelMaps, tables, () -> 1).roll(gm, gm.sessionId(), UUID.randomUUID(),
                 new TravelCommand(List.of(1), TravelWay.FOOT, null));

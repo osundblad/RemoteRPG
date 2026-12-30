@@ -108,7 +108,7 @@ class GeneratorUploadsTests {
 
     @Test
     void aTableToFixIsWrittenAsLongAsItMayBeKept() {
-        TableJson small = read(Map.of("Small.json", table(3))).tables.get("Small");
+        TableJson small = JSON.readValue(read(Map.of("Small.json", table(3))).tables.get("Small"), TableJson.class);
         assertThat(uploads.textToFix(small)).isEqualTo(JSON.writerWithDefaultPrettyPrinter().writeValueAsString(small));
     }
 
@@ -117,7 +117,8 @@ class GeneratorUploadsTests {
     void aDeepTableToFixIsNotWrittenFurtherThanItMayBeKept() {
         String deep = "{\"entries\":[{}],\"subTables\":[".repeat(100)
                 + new String(table(190_000), StandardCharsets.UTF_8) + "]}".repeat(100);
-        TableJson table = read(Map.of("Deep.json", deep.getBytes(StandardCharsets.UTF_8))).tables.get("Deep");
+        TableJson table = JSON.readValue(
+                read(Map.of("Deep.json", deep.getBytes(StandardCharsets.UTF_8))).tables.get("Deep"), TableJson.class);
         assertThat(table).isNotNull();
 
         long before = allocated();

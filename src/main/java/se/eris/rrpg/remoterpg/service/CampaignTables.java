@@ -167,8 +167,15 @@ public class CampaignTables {
         }
         List<Table> all;
         try {
-            rolls.requireRollable(session.getRules().tablesProjectIds());
-            all = read.computeIfAbsent(projectId, id -> tablesOf(List.of(id), session));
+            List<UUID> linked = session.getRules().tablesProjectIds();
+            rolls.requireRollable(linked);
+            read.keySet().retainAll(linked); // one linked no longer is not rolled on again
+            all = read.get(projectId);
+            if (all == null) {
+                rolls.requireRoomBeside(read.values(), projectId);
+                all = tablesOf(List.of(projectId), session);
+                read.put(projectId, all);
+            }
         } catch (TablesTooLargeException e) {
             throw new IllegalArgumentException(e.toRoll(), e);
         }
