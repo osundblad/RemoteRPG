@@ -658,6 +658,45 @@ class StompRoutesTests {
     }
 
     /**
+     * Commands that wait for the campaign's turn while their senders are removed, or made a player from a game master:
+     * neither is carried out once the turn is free, and the campaign goes on.
+     */
+    @Test
+    void aCommandWaitingWhileItsSenderIsRemovedOrDemotedIsDropped() {
+        Board board = new Board();
+        ParticipantPrincipal pat = board.join("Pat");
+        Tab player = board.connect(pat);
+        ParticipantPrincipal kim = board.join("Kim");
+        members.setRole(board.gmLogin, null, board.campaign, kim.participantId(), Role.GM);
+        Tab coGm = board.connect(new ParticipantPrincipal(kim.participantId(), board.campaign, Role.GM));
+        player.sync();
+        coGm.sync();
+        board.gm.sync();
+        String name = board.snapshot().maps().getFirst().name();
+        WaitingFrames.Connection playersWaiting = player.waiting();
+        WaitingFrames.Connection coGmsWaiting = coGm.waiting();
+
+        order.lock(board.campaign);
+        try {
+            player.send(board.command("roll"), "{\"notation\":\"1d6\",\"hidden\":false}");
+            coGm.send(board.mapCommand("rename"), "{\"name\":\"Never renamed\"}");
+            members.removeParticipant(board.gmLogin, null, board.campaign, pat.participantId());
+            sockets.close(pat.participantId());
+            members.setRole(board.gmLogin, null, board.campaign, kim.participantId(), Role.PLAYER);
+            sockets.close(kim.participantId(), ParticipantSockets.ROLE_CHANGED);
+            assertThat(playersWaiting.waiting()).as("the roll waits").isPositive();
+            assertThat(coGmsWaiting.waiting()).as("the rename waits").isPositive();
+        } finally {
+            order.unlock(board.campaign);
+        }
+
+        await().atMost(WAIT).until(() -> playersWaiting.waiting() == 0 && coGmsWaiting.waiting() == 0);
+        assertThat(board.gm.sync()).map(Frame::eventType).doesNotContain("ROLLED", "MAP_UPDATED");
+        assertThat(board.snapshot().maps().getFirst().name()).isEqualTo(name);
+        board.gm.command(board.mapCommand("rename"), "{\"name\":\"Goes on\"}", "MAP_UPDATED");
+    }
+
+    /**
      * A player the owner makes a game master, and a player again: each time their connections are closed with "Your
      * role changed", so the app logs in again in the new role; a connection opened with the game master's login they
      * no longer have is closed as it opens, before it can subscribe to the GM topic.

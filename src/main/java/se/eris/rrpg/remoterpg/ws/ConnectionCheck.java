@@ -20,6 +20,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Whether a WebSocket connection's login still holds. A connection is logged in once, when it opens, so a removal, a
@@ -82,6 +83,8 @@ public class ConnectionCheck {
     private final BrowserLogins logins;
     private final Clock clock;
     private final ConcurrentMap<UUID, Known> known = new ConcurrentHashMap<>();
+    /** Counts each time something was forgotten, so that what was looked up before it is not kept after it. */
+    private final AtomicLong timesForgotten = new AtomicLong();
     private final ConcurrentMap<Users.Account, Superadmin> superadmins = new ConcurrentHashMap<>();
 
     @Autowired
@@ -153,9 +156,14 @@ public class ConnectionCheck {
         superadmins.values().removeIf(found -> found.at().isBefore(old));
     }
 
-    /** Forgets what was found about the participant: their connections were closed, as something about them changed. */
+    /**
+     * Forgets what was found about the participant: their connections were closed, as something about them changed. Who
+     * is a superadmin is forgotten too, of everybody, as a visitor's connection is one of the place they visit.
+     */
     public void forget(UUID participantId) {
+        timesForgotten.incrementAndGet();
         known.remove(participantId);
+        superadmins.clear();
     }
 
     /**
@@ -170,15 +178,24 @@ public class ConnectionCheck {
         }
         Superadmin found = kept ? superadmins.get(details.visitor()) : null;
         if (found == null || found.at().isBefore(clock.instant().minus(KEEP))) {
+            long before = timesForgotten.get();
             found = new Superadmin(users.superadmin(details.visitor()), clock.instant());
             superadmins.put(details.visitor(), found);
+            if (timesForgotten.get() != before) {
+                superadmins.remove(details.visitor(), found); // as in load
+            }
         }
         return found.is();
     }
 
     private Known load(UUID participantId) {
+        long before = timesForgotten.get();
         Known found = lookUp(participantId);
         known.put(participantId, found);
+        if (timesForgotten.get() != before) {
+            // Something changed since it was looked up, maybe this participant: the next command looks again
+            known.remove(participantId, found);
+        }
         return found;
     }
 

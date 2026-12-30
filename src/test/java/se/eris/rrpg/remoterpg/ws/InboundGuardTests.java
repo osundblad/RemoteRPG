@@ -93,6 +93,21 @@ class InboundGuardTests {
         verify(sockets).close(player.participantId());
     }
 
+    /** A command let in is checked again in its campaign's turn, and the connections closed after it as for one just sent. */
+    @Test
+    void aCommandLetInIsCheckedAgainInItsTurn() {
+        when(check.forCommand(any())).thenReturn(ConnectionCheck.Verdict.HOLDS);
+        Message<byte[]> roll = send("/app/session/" + campaign + "/roll", login(player));
+        assertThat(guard.preSend(roll, null)).isSameAs(roll);
+        assertThat(guard.stillHolds(roll)).isTrue();
+
+        when(check.forCommand(any())).thenReturn(ConnectionCheck.Verdict.GONE);
+        assertThat(guard.stillHolds(roll)).isFalse();
+        verify(sockets, never()).close(player.participantId()); // not in the turn
+        guard.closeEnded(roll);
+        verify(sockets).close(player.participantId());
+    }
+
     /**
      * A command of a game master whose role changed: from a connection still open, all of the participant's
      * connections close, to connect again with their new role; from one the change closed already (a command that was

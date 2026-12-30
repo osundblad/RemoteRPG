@@ -19,6 +19,9 @@ import java.util.UUID;
  * taken on the thread that handles the command, before the handler runs, and ended after it, once the command's
  * events have been sent.
  * <p>
+ * The turn may be long in coming, so the sender is checked again in it ({@link InboundGuard#stillHolds}): a command of
+ * somebody who was removed, blocked or made a player while it waited is dropped.
+ * <p>
  * Each command is handed to every handler of the channel, one after the other: the app's (the annotated methods), the
  * broker's and the one of the users' destinations. Only the app's handles a command to {@code /app/...}; the others
  * pass it by, so the turn is taken for the app's handler alone, not once for each.
@@ -27,16 +30,32 @@ import java.util.UUID;
 public class CampaignOrderInterceptor implements ExecutorChannelInterceptor {
 
     private final CampaignOrder order;
+    private final InboundGuard guard;
 
-    public CampaignOrderInterceptor(CampaignOrder order) {
+    public CampaignOrderInterceptor(CampaignOrder order, InboundGuard guard) {
         this.order = order;
+        this.guard = guard;
     }
 
+    /** Null for a command that is dropped, whose turn is ended here: Spring does not call the end below for it. */
     @Override
-    public Message<?> beforeHandle(Message<?> message, MessageChannel channel, MessageHandler handler) {
+    public @Nullable Message<?> beforeHandle(Message<?> message, MessageChannel channel, MessageHandler handler) {
         UUID campaign = campaignOf(message, handler);
-        if (campaign != null) {
-            order.lock(campaign);
+        if (campaign == null) {
+            return message;
+        }
+        order.lock(campaign);
+        boolean holds = false;
+        try {
+            holds = guard.stillHolds(message);
+        } finally {
+            if (!holds) {
+                order.unlock(campaign);
+            }
+        }
+        if (!holds) {
+            guard.closeEnded(message);
+            return null;
         }
         return message;
     }

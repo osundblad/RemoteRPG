@@ -52,6 +52,7 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -59,6 +60,7 @@ import static org.mockito.Mockito.when;
 class CampaignOrderTests {
 
     private final CampaignOrder order = new CampaignOrder();
+    private final InboundGuard guard = mock(InboundGuard.class);
     /** Who is signed in on each request: nobody, unless a test says so. */
     private final UserAccess users = mock(UserAccess.class);
     private final UUID campaign = UUID.randomUUID();
@@ -148,9 +150,10 @@ class CampaignOrderTests {
 
     @Test
     void aCommandIsHandledInItsCampaignsTurn() throws Exception {
-        CampaignOrderInterceptor interceptor = new CampaignOrderInterceptor(order);
+        CampaignOrderInterceptor interceptor = new CampaignOrderInterceptor(order, guard);
         MessageHandler app = mock(SimpAnnotationMethodMessageHandler.class);
         Message<byte[]> command = stomp(StompCommand.SEND, "/app/session/" + campaign + "/map/m/token/move");
+        when(guard.stillHolds(command)).thenReturn(true);
 
         interceptor.beforeHandle(command, null, app);
         assertThat(free(campaign)).isFalse();
@@ -164,12 +167,43 @@ class CampaignOrderTests {
     }
 
     /**
+     * The sender is checked in the turn, not before it. A command whose sender's login holds no more is dropped, and
+     * so is one whose check fails; the turn ends then, as Spring tells the interceptor of no end of such a command.
+     */
+    @Test
+    void aCommandWhoseSenderNoLongerHoldsInTheTurnIsDropped_andTheTurnEnded() throws Exception {
+        CampaignOrderInterceptor interceptor = new CampaignOrderInterceptor(order, guard);
+        MessageHandler app = mock(SimpAnnotationMethodMessageHandler.class);
+        Message<byte[]> command = stomp(StompCommand.SEND, "/app/session/" + campaign + "/roll");
+        AtomicBoolean checkedInTurn = new AtomicBoolean();
+        AtomicBoolean closedOutsideTurn = new AtomicBoolean();
+        doAnswer(_ -> {
+            closedOutsideTurn.set(free(campaign));
+            return null;
+        }).when(guard).closeEnded(command);
+        when(guard.stillHolds(command)).thenAnswer(_ -> {
+            checkedInTurn.set(!free(campaign));
+            return false;
+        });
+
+        assertThat(interceptor.beforeHandle(command, null, app)).as("dropped").isNull();
+        assertThat(checkedInTurn).isTrue();
+        assertThat(closedOutsideTurn).isTrue();
+        assertThat(order.remembered()).isZero();
+
+        Message<byte[]> failing = stomp(StompCommand.SEND, "/app/session/" + campaign + "/roll");
+        when(guard.stillHolds(failing)).thenThrow(new IllegalStateException("no answer"));
+        assertThatThrownBy(() -> interceptor.beforeHandle(failing, null, app)).hasMessage("no answer");
+        assertThat(order.remembered()).isZero();
+    }
+
+    /**
      * The channel hands a command to the broker and the handler of the users' destinations too, which pass a command
      * to /app/... by: the turn is taken for the app's handler alone, not once for each of them.
      */
     @Test
     void aCommandTakesTheTurnForTheAppsHandlerAlone() throws Exception {
-        CampaignOrderInterceptor interceptor = new CampaignOrderInterceptor(order);
+        CampaignOrderInterceptor interceptor = new CampaignOrderInterceptor(order, guard);
         Message<byte[]> command = stomp(StompCommand.SEND, "/app/session/" + campaign + "/map/m/token/move");
 
         for (MessageHandler other : List.of(mock(SimpleBrokerMessageHandler.class),
