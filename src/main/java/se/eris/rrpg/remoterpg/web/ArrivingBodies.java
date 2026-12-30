@@ -213,6 +213,7 @@ public class ArrivingBodies extends RequestBodyAdviceAdapter implements HandlerI
     /** Who the body counts for: the signed-in user, else all guests of the campaign, else the address. */
     private Caller callerOf(HttpServletRequest request) {
         return users.currentSignIn(request)
+                .filter(signedIn -> signedIn.user() != null) // none once the account has been deleted
                 .map(signedIn -> new Caller("user:" + signedIn.user().getId(), signedIn.role().canHost()))
                 .or(() -> Principals.find(request.getUserPrincipal())
                         .map(login -> new Caller("campaign:" + login.sessionId(), true)))

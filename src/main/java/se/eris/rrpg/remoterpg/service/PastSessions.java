@@ -58,7 +58,10 @@ public class PastSessions {
     static final long MAX_LOG_BYTES_EACH = 1_500_000;
     /** The most lines of its fights' logs, some hundred for each long fight. */
     static final int MAX_FIGHT_LINES = 10_000;
-    /** How much later than its first line a fight may be said to have started. */
+    /**
+     * How much two times taken one after the other may differ the other way: a fight may be said to have started a
+     * little later than its first line.
+     */
     private static final Duration CLOCK_MARGIN = Duration.ofMinutes(1);
     /** The latest time asked for: the database holds none much later, and no session is near it. */
     private static final Instant LATEST = Instant.parse("9999-12-31T00:00:00Z");
@@ -331,7 +334,9 @@ public class PastSessions {
      */
     public void restore(ParticipantPrincipal actor, UUID sessionId, RestoreLogRequest request) {
         Authorization.requireGm(actor, sessionId);
-        if (request.deletedAt() == null || request.deletedAt().isBefore(Instant.now().minus(undoKeep))) {
+        Instant now = Instant.now();
+        if (request.deletedAt() == null || request.deletedAt().isBefore(now.minus(undoKeep))
+                || request.deletedAt().isAfter(now.plus(CLOCK_MARGIN))) {
             throw Errors.notFound("It is too late to put that log back");
         }
         int back = rolls.restore(sessionId, request.deletedAt()) + fights.restore(sessionId, request.deletedAt());

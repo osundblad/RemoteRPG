@@ -508,6 +508,8 @@ class PastSessionsTests {
         void aLogDeletedLongerAgoThanUndoKeepsItCannotBePutBack() {
             refused(() -> pastSessions.restore(gm, sessionId, new RestoreLogRequest(now.minus(Duration.ofHours(1)))),
                     HttpStatus.NOT_FOUND, "too late");
+            refused(() -> pastSessions.restore(gm, sessionId, new RestoreLogRequest(Instant.MAX)),
+                    HttpStatus.NOT_FOUND, "too late");
             refused(() -> pastSessions.restore(gm, sessionId, new RestoreLogRequest(null)), HttpStatus.NOT_FOUND,
                     "too late");
         }

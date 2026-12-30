@@ -217,6 +217,20 @@ class ArrivingBodiesTests {
         return request;
     }
 
+    /** The sign-ins of an account just deleted have no user until they are ended. */
+    @Test
+    void aSignInWithoutItsUserCountsForTheAddress() throws IOException {
+        MockHttpServletRequest request = from(null);
+        when(users.currentSignIn(request))
+                .thenReturn(Optional.of(new UserAccess.SignedIn(null, null, ServerRole.USER)));
+
+        read(request, MB);
+
+        assertThat(bodies.underWay()).isPositive();
+        done(request);
+        assertThat(bodies.underWay()).isZero();
+    }
+
     @Test
     void theGuestsOfACampaignCountTogether() throws IOException {
         UUID campaign = UUID.randomUUID();
