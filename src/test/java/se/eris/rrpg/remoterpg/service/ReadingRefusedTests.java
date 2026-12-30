@@ -78,7 +78,7 @@ class ReadingRefusedTests {
         UUID first = project();
         UUID second = project();
         when(tables.findStoredByProjectId(first)).thenAnswer(_ -> {
-            when(tables.bytesIn(second)).thenReturn(Limit.CAMPAIGN_TABLE_BYTES.byDefault() + 1);
+            when(tables.sizeOnceRead(second)).thenReturn(Limit.CAMPAIGN_TABLE_BYTES.byDefault() + 1);
             changes.changed(second);
             return List.of();
         });
@@ -86,6 +86,49 @@ class ReadingRefusedTests {
         assertThatThrownBy(() -> growing.tablesOf(List.of(first, second), "anna"))
                 .isInstanceOf(TablesTooLargeException.class);
         verify(tables, never()).findStoredByProjectId(second);
+    }
+
+    /**
+     * Its size was looked at, and it grew before it was read: told as a project of the campaign, which the sheets know
+     * and keep a token's weapons as they are for, and as one project where it is rolled on by itself.
+     */
+    @Test
+    void aProjectThatGrewBeforeItWasReadIsTooLarge_forTheCampaignAndByItself() {
+        when(state.aside(ArgumentMatchers.<Supplier<Object>>any()))
+                .thenAnswer(asked -> asked.<Supplier<?>>getArgument(0).get());
+        UUID grown = project();
+        when(tables.findStoredByProjectId(grown)).thenReturn(List.of(new GeneratorTableRepository.Stored("loot", "{}",
+                null, Limit.CAMPAIGN_TABLE_BYTES.byDefault() * 2)));
+        session.setRules(CampaignRules.DEFAULT.withTablesProjectIds(List.of(grown)));
+        GameSessionRepository sessions = mock(GameSessionRepository.class);
+        when(sessions.require(session.getId())).thenReturn(session);
+        CampaignTables campaign = new CampaignTables(sessions, mock(GeneratorService.class), rolls);
+
+        assertThatThrownBy(() -> rolls.tablesOf(List.of(grown), "anna")).isInstanceOf(TablesTooLargeException.class)
+                .satisfies(e -> assertThat(TablesTooLargeException.isProblem(e.getMessage())).isTrue());
+        assertThatThrownBy(() -> campaign.rollTable(guest, session.getId(), grown, "loot", new RollBudget.Output(),
+                new HashMap<>())).hasMessage("The tables of the campaign's projects are 40 MB together and can be at"
+                + " most 20 MB. Remove a project to roll this");
+        assertThatThrownBy(() -> rolls.roll(guest, null, grown, new GeneratorRollRequest("loot", 1, null, null)))
+                .hasMessageContaining("This project's tables are 40 MB and can be at most 20 MB to be rolled on");
+    }
+
+    /** No other is read after it, before which its size would be looked at. */
+    @Test
+    void theSizeIsLookedAtOnceMoreWhenTheLastProjectIsRead() {
+        when(state.aside(ArgumentMatchers.<Supplier<Object>>any()))
+                .thenAnswer(asked -> asked.<Supplier<?>>getArgument(0).get());
+        TableProjectChanges changes = new TableProjectChanges();
+        GeneratorRolls growing = new GeneratorRolls(projects, tables, mock(GeneratorFormRepository.class),
+                JsonMapper.builder().build(), changes, state, order, TestLimits.asBuilt());
+        UUID last = project();
+        when(tables.findStoredByProjectId(last)).thenAnswer(_ -> {
+            when(tables.sizeOnceRead(last)).thenReturn(Limit.CAMPAIGN_TABLE_BYTES.byDefault() + 1);
+            changes.changed(last);
+            return List.of();
+        });
+
+        assertThatThrownBy(() -> growing.tablesOf(List.of(last), "anna")).isInstanceOf(TablesTooLargeException.class);
     }
 
     /** A guest's roll and a creature's, while the campaign's owner has as many projects read as one may. */

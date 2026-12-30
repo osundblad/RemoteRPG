@@ -868,15 +868,17 @@ public class GeneratorService {
     /**
      * A project a campaign links to, with the names of its tables and its forms, whoever owns it: linking it gave the
      * campaign's GMs the use of it (see {@link CampaignTables}). Listed as gone when there is no such project.
+     *
+     * @param tableSize how large its tables count as ({@link GeneratorRolls#sizeOf})
      */
     @Transactional(readOnly = true)
-    public CampaignTablesProjectDto linkedProject(UUID projectId) {
+    public CampaignTablesProjectDto linkedProject(UUID projectId, long tableSize) {
         return projects.findById(projectId)
                 .map(project -> new CampaignTablesProjectDto(project.getId(), project.getName(),
                         tables.findNamesByProjectId(projectId).stream().sorted().toList(),
                         forms.findByProjectIdOrderByNameAsc(projectId).stream()
                                 .map(f -> new CampaignTablesProjectDto.Form(f.getName(), f.getContent()))
-                                .toList(), tables.bytesIn(projectId)))
+                                .toList(), tableSize))
                 .orElseGet(() -> CampaignTablesProjectDto.gone(projectId));
     }
 

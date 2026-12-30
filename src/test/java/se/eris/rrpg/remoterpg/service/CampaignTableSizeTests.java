@@ -12,21 +12,26 @@ import se.eris.rrpg.remoterpg.TestCampaign;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.CampaignStatDto;
+import se.eris.rrpg.remoterpg.dto.CampaignTablesProjectDto;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.CreatureRollDto;
 import se.eris.rrpg.remoterpg.dto.CreatureRollRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
+import se.eris.rrpg.remoterpg.dto.GeneratorFormRollRequest;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
+import se.eris.rrpg.remoterpg.dto.GeneratorRollRequest;
 import se.eris.rrpg.remoterpg.dto.SheetRollCommand;
 import se.eris.rrpg.remoterpg.dto.WeaponDto;
 import se.eris.rrpg.remoterpg.generator.VariableContext;
 import se.eris.rrpg.remoterpg.generator.engine.RollBudget;
 import se.eris.rrpg.remoterpg.repository.CharacterSheetRepository;
+import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -74,6 +79,8 @@ class CampaignTableSizeTests {
     @Autowired
     GeneratorService generator;
     @Autowired
+    GeneratorRolls rolls;
+    @Autowired
     SheetProjection projection;
     @Autowired
     SheetCampaigns campaigns;
@@ -81,6 +88,8 @@ class CampaignTableSizeTests {
     CharacterSheetRepository sheets;
     @Autowired
     TokenRepository tokens;
+    @Autowired
+    GeneratorTableRepository tables;
     @Autowired
     DiceRolls dice;
     @Autowired
@@ -162,6 +171,54 @@ class CampaignTableSizeTests {
         refused(() -> link(rules, large), HttpStatus.BAD_REQUEST, "The tables of a campaign's projects can be at most"
                 + " 1 MB together, and these are 1.2 MB. Remove a project, or use smaller ones");
         assertThat(linked()).containsExactly(rules);
+    }
+
+    /** Read, they take as much memory as usual rows with more than three times their text. */
+    @Test
+    void veryShortRowsCountForMoreThanTheirText() {
+        lower();
+        UUID brief = project("Short");
+        generator.upload(gm, owner, brief, IntStream.range(0, 45).boxed().collect(Collectors.toMap(
+                i -> "t" + i + ".json", i -> ("{\"name\": \"t" + i + "\", \"entries\": ["
+                        + String.join(",", Collections.nCopies(2_000, "{}")) + "]}")
+                        .getBytes(StandardCharsets.UTF_8))), false);
+        assertThat(generator.size(gm, owner, brief)).as("as text").isLessThan(MEGABYTE / 3);
+
+        refused(() -> link(brief), HttpStatus.BAD_REQUEST, "and these are 1.1 MB. Remove a project");
+        assertThat(linked()).isEmpty();
+    }
+
+    /** Read to be rolled on by itself, a project takes as much memory as through a campaign. */
+    @Test
+    void aProjectTooLargeByItselfIsNotRolledOn_butCanBeChangedUntilItIs() {
+        generator.upload(gm, owner, large, Map.of("note.txt", "$[words]".getBytes(StandardCharsets.UTF_8)), false);
+        link(rules, large);
+        GeneratorRollRequest words = new GeneratorRollRequest("words", 1, null, null);
+        GeneratorFormRollRequest once = new GeneratorFormRollRequest(1);
+        assertThat(rolls.roll(gm, owner, large, words)).hasSize(1);
+        assertThat(rolls.rollForm(gm, owner, large, "note.txt", once)).hasSize(1);
+        lower();
+
+        String said = "This project's tables are 1.2 MB and can be at most 1 MB to be rolled on. Delete some, or put"
+                + " some in another project";
+        refused(() -> rolls.roll(gm, owner, large, words), HttpStatus.BAD_REQUEST, said);
+        refused(() -> rolls.rollForm(gm, owner, large, "note.txt", once), HttpStatus.BAD_REQUEST, said);
+        refused(() -> rolls.tableVariables(gm, owner, large, "words"), HttpStatus.BAD_REQUEST, said);
+        refused(() -> campaignTables.rollForm(gm, sessionId, large, "note.txt", once), HttpStatus.BAD_REQUEST, said);
+        assertThat(generator.table(gm, owner, large, "words").table().entries()).hasSize(1_200);
+
+        upload(large, "words", 10, "x");
+        assertThat(rolls.roll(gm, owner, large, words)).hasSize(1);
+    }
+
+    /** What the Table projects section adds up is what the limit counts. */
+    @Test
+    void theProjectsListedSayWhatTheirTablesCountAs() {
+        link(rules, large);
+
+        assertThat(campaignTables.projects(gm, sessionId)).extracting(CampaignTablesProjectDto::tableBytes)
+                .containsExactly(tables.sizeOnceRead(rules), tables.sizeOnceRead(large));
+        assertThat(tables.sizeOnceRead(large)).isGreaterThan(MEGABYTE);
     }
 
     /** Forms are not read for the sheets, so they do not count. */

@@ -16,21 +16,25 @@ public interface GeneratorTableRepository extends JpaRepository<GeneratorTable, 
 
     List<GeneratorTable> findByProjectIdOrderByNameAsc(UUID projectId);
 
-    /** A table as stored. */
-    record Stored(String name, @Nullable String content, @Nullable String problem) {
+    /** A table as stored, with how large it counts as ({@link GeneratorTable#getSizeOnceRead}). */
+    record Stored(String name, @Nullable String content, @Nullable String problem, long size) {
     }
 
     /**
      * The project's tables by name, as the database has them now: a transaction that has read them as entities before
      * would get those again, whatever was changed since.
      */
-    @Query("select new se.eris.rrpg.remoterpg.repository.GeneratorTableRepository$Stored(t.name, t.content, t.problem)"
-            + " from GeneratorTable t where t.projectId = :projectId order by t.name")
+    @Query("select new se.eris.rrpg.remoterpg.repository.GeneratorTableRepository$Stored(t.name, t.content, t.problem,"
+            + " t.sizeOnceRead) from GeneratorTable t where t.projectId = :projectId order by t.name")
     List<Stored> findStoredByProjectId(@Param("projectId") UUID projectId);
 
     /** The bytes of the project's tables together. */
     @Query("select coalesce(sum(octet_length(t.content)), 0) from GeneratorTable t where t.projectId = :projectId")
     long bytesIn(@Param("projectId") UUID projectId);
+
+    /** How large the project's tables count as together ({@link GeneratorTable#getSizeOnceRead}). */
+    @Query("select coalesce(sum(t.sizeOnceRead), 0) from GeneratorTable t where t.projectId = :projectId")
+    long sizeOnceRead(@Param("projectId") UUID projectId);
 
     /** The bytes of those of the project's tables with these names together. */
     @Query("select coalesce(sum(octet_length(t.content)), 0) from GeneratorTable t where t.projectId = :projectId"

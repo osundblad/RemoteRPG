@@ -332,7 +332,8 @@ The pictures stored before are cleaned once, by V133. An older version, from bef
 uploaded while it runs with all that their files say, and they stay so when you go on to the newer version.
 
 A version from before V136 has a `backup/restore-db.sh` that refuses the backups made since V136, and the databases
-that restores kept since then: "holds what no RemoteRPG backup has (functions in defaults, checks or indexes)".
+that restores kept since then: "holds what no RemoteRPG backup has (functions in defaults, checks or indexes)". One from
+before V143 refuses those made since V143 in the same way.
 Nothing is wrong with them. Take that one script from the newer version, restore, and put the older one back: `git
 checkout <newer commit> -- backup/restore-db.sh`, and after the restore `git checkout HEAD -- backup/restore-db.sh`.
 

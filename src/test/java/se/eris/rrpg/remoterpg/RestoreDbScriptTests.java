@@ -174,6 +174,23 @@ class RestoreDbScriptTests {
         assertThat(roles()).isEmpty();
     }
 
+    /** The database works it out again (V143): a backup does not hold it. */
+    @Test
+    void aTableCountsAsMuchOnceRestored() throws Exception {
+        String size = "SELECT size_once_read FROM generator_table";
+        String project = "00000000-0000-0000-0000-000000000001";
+        backupWith("INSERT INTO generator_project (id, owner, owner_name, name, created_at, updated_at) VALUES"
+                        + " ('" + project + "', 'local', 'GM', 'Loot', now(), now())",
+                "INSERT INTO generator_table (id, project_id, name, content, updated_at) VALUES (gen_random_uuid(), '"
+                        + project + "', 'gems', '{\"entries\":[{},{},{}]}', now())");
+
+        ExecResult load = script("load", BACKUP);
+
+        assertThat(load.getExitCode()).as(load.getStderr()).isZero();
+        // 22 bytes of text, four objects and two quotes, by twelve
+        assertThat(value("remoterpg_restore", size)).isEqualTo("63");
+    }
+
     /** The extra SQL goes into the backup, which then holds more than RemoteRPG's tables. */
     @ParameterizedTest
     @ValueSource(strings = {
