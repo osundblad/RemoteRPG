@@ -1,8 +1,12 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
+import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.GearDto;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
@@ -30,6 +34,7 @@ import se.eris.rrpg.remoterpg.dto.HitLocationTableDto;
 import se.eris.rrpg.remoterpg.dto.HitPointsDto;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
+import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.dto.SetCurrentHpRequest;
 import se.eris.rrpg.remoterpg.dto.SetExperienceRequest;
 import se.eris.rrpg.remoterpg.dto.SetStatModifierRequest;
@@ -618,6 +623,47 @@ class CharacterSheetTests {
             assertThat(change.tokens().getFirst().token().weapons()).extracting(WeaponDto::damage)
                     .containsExactly("1D8 sb: +T4");
         });
+    }
+
+    /** One campaign it fails for keeps none of the others from theirs, and only the first fills the log. */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void changedTablesReachEveryCampaign_alsoWhenOneFails(CapturedOutput output) {
+        String owner = "tables-" + UUID.randomUUID() + "@example.com";
+        UUID project = generator.create(gm, owner, new GeneratorProjectRequest("Rules", "", false)).id();
+        generator.upload(gm, owner, project, Map.of("bonus.json5", """
+                {table: {name: 'bonus', type: 'range', value: '$value', entries: [{range: '*-*', result: '+T2'}]}}"""
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8)), false);
+        SessionInfo second = sessions.create(new CreateSessionRequest("Second", "Greta"), null);
+        ParticipantPrincipal hers = new ParticipantPrincipal(second.participantId(), second.sessionId(), Role.GM);
+        List<DerivedValue> values = List.of(new DerivedValue("sb", "weapons", "$[bonus value=1]"));
+        for (ParticipantPrincipal one : List.of(gm, hers)) {
+            campaignStats.update(one, one.sessionId(), Dtos.updateCampaignStats(
+                    board(snapshots, one, one.sessionId()).stats(), null, values, List.of(project)), owner);
+        }
+        UUID herMap = board(snapshots, hers, hers.sessionId()).maps().getFirst().id();
+        UUID herHero = tokenCommands.addToken(hers, hers.sessionId(), herMap,
+                Dtos.addToken(TokenType.PC, "Hera", null, 35, 35, "#ff0000", null, null)).token().id();
+        sheets.replace(gm, sessionId, hero, orcSheet(5));
+        sheets.replace(hers, hers.sessionId(), herHero, orcSheet(5));
+        List<UUID> asked = new ArrayList<>();
+
+        List<CharacterSheets.Change> sent = sheets.refreshForTables(project, change -> {
+            asked.add(change.sessionId());
+            if (asked.size() == 1) {
+                throw new IllegalStateException("broker");
+            }
+        }, _ -> { });
+
+        assertThat(asked).containsExactlyInAnyOrder(sessionId, hers.sessionId());
+        assertThat(sent).hasSize(1);
+
+        assertThat(sheets.refreshForTables(project, _ -> {
+            throw new IllegalStateException("away");
+        }, _ -> { })).isEmpty();
+
+        assertThat(output.getAll().lines().filter(line -> line.contains("were not sent again"))).hasSize(3);
+        assertThat(output.getAll().lines().filter("java.lang.IllegalStateException: away"::equals)).hasSize(1);
     }
 
     @Test

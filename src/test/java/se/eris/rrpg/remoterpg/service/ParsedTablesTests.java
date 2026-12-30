@@ -285,9 +285,11 @@ class ParsedTablesTests {
         goOn.countDown();
         List<Processors.Held> held = new ArrayList<>();
         for (int i = 0; i < EACH; i++) {
-            held.add(CompletableFuture.supplyAsync(() -> places.forSheet("bo", Duration.ZERO)).join());
+            // Each on a thread of its own: one that has a place already takes no other
+            held.add(CompletableFuture.supplyAsync(() -> places.forSheet("bo", Duration.ZERO),
+                    Executors.newVirtualThreadPerTaskExecutor()).join());
         }
-        assertThat(held).doesNotContainNull();
+        assertThat(held).doesNotContainNull().allSatisfy(one -> assertThat(one.place()).isNotNull());
         assertTooMany(() -> models(slow, project("bo"), "bo"));
 
         Processors.Held mine = places.forRoll("anna", Duration.ZERO);

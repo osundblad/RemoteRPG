@@ -31,6 +31,11 @@ public final class Messages {
         this.kept = kept;
     }
 
+    /** False when nobody reads them: what only they need is then not worked out. */
+    boolean kept() {
+        return kept;
+    }
+
     /** As {@link #add(String)}, of a message written only when it is among those kept. */
     void add(Supplier<String> message) {
         if (!kept) {

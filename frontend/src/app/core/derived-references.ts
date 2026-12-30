@@ -13,10 +13,13 @@ const MAX_FILLED_IN = 20_000;
  * {@link MAX_FILLED_IN} lets it, is left as written. The text stored,
  * edited and exported keeps the references; this is for showing only. The server's
  * {@code DerivedValues.fillIn} does the same for the copies tokens keep.
+ *
+ * @param longest the longest value that is filled in, for a text that shows many times, such as a skill's name
  */
 export function fillDerived(
   text: string | null | undefined,
   values: readonly SheetValue[] | null | undefined,
+  longest = MAX_FILLED_IN,
 ): string {
   if (!text) {
     return text ?? '';
@@ -28,7 +31,10 @@ export function fillDerived(
   return text.replace(REFERENCE, (reference: string, name: string) => {
     const key = name.trim().toLowerCase();
     const found = values.find((v) => v.name.trim().toLowerCase() === key);
-    if (!found || found.value === null || filledIn + found.value.length > MAX_FILLED_IN) {
+    if (!found || found.value === null || found.value.length > longest) {
+      return reference;
+    }
+    if (filledIn + found.value.length > MAX_FILLED_IN) {
       return reference;
     }
     filledIn += found.value.length;

@@ -17,10 +17,12 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.server.ResponseStatusException;
+import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.security.GeneratorUser;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.UserAccess;
+import se.eris.rrpg.remoterpg.service.Users.ServerRole;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -30,6 +32,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.IntUnaryOperator;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -51,8 +54,15 @@ class ArrivingBodiesTests {
 
     @BeforeEach
     void theUserIsTheHeaders() {
-        when(users.currentUserId(any())).thenAnswer(call -> Optional.ofNullable(
-                call.<HttpServletRequest>getArgument(0).getHeader("user")).map(UUID::fromString));
+        when(users.currentSignIn(any())).thenAnswer(call -> {
+            HttpServletRequest request = call.getArgument(0);
+            return Optional.ofNullable(request.getHeader("user")).map(id -> {
+                AppUser user = mock(AppUser.class);
+                when(user.getId()).thenReturn(UUID.fromString(id));
+                return new UserAccess.SignedIn(null, user,
+                        request.getHeader("pending") == null ? ServerRole.USER : ServerRole.PENDING);
+            });
+        });
     }
 
     @AfterEach
@@ -89,14 +99,23 @@ class ArrivingBodiesTests {
 
     /** Has a body come {@code piece} bytes at a time at most, each half a second after the one before. */
     private byte[] trickled(int bytes, int piece) throws IOException {
+        return trickled(bytes, _ -> piece);
+    }
+
+    /** As {@link #trickled(int, int)}, the most of a piece by how many bytes have come; 0: all at once. */
+    private byte[] trickled(int bytes, IntUnaryOperator piece) throws IOException {
         MockHttpServletRequest request = from(UUID.randomUUID());
         RequestContextHolder.setRequestAttributes(new ServletRequestAttributes(request));
         HttpInputMessage input = mock(HttpInputMessage.class);
         when(input.getBody()).thenReturn(new ByteArrayInputStream(new byte[bytes]) {
             @Override
             public synchronized int read(byte[] buffer, int offset, int length) {
+                int most = piece.applyAsInt(pos);
+                if (most == 0) {
+                    return super.read(buffer, offset, length);
+                }
                 now.addAndGet(Duration.ofMillis(500).toNanos());
-                return super.read(buffer, offset, Math.min(length, piece));
+                return super.read(buffer, offset, Math.min(length, most));
             }
         });
         return bodies.beforeBodyRead(input, parameter(GeneratorController.class), null, null).getBody()
@@ -176,6 +195,42 @@ class ArrivingBodiesTests {
         assertThat(bodies.underWay()).isLessThanOrEqualTo(32L * MB);
     }
 
+    /** However many accounts somebody makes: those of others have half the room for themselves. */
+    @Test
+    void whoIsNotApprovedHasASixteenth_andTogetherHalf() throws IOException {
+        UUID pending = UUID.randomUUID();
+        read(pending(pending), 2 * MB);
+        assertThatThrownBy(() -> read(pending(pending), 1)).isInstanceOf(ArrivingBodies.Busy.class);
+        for (int i = 0; i < 7; i++) {
+            read(pending(UUID.randomUUID()), 2 * MB);
+        }
+
+        assertThat(bodies.underWay()).isEqualTo(16L * MB);
+        assertThatThrownBy(() -> read(pending(UUID.randomUUID()), 1)).isInstanceOf(ArrivingBodies.Busy.class);
+        assertThatThrownBy(() -> read(from(null), 1)).isInstanceOf(ArrivingBodies.Busy.class);
+        read(UUID.randomUUID(), 8 * MB);
+    }
+
+    private static MockHttpServletRequest pending(UUID user) {
+        MockHttpServletRequest request = from(user);
+        request.addHeader("pending", "yes");
+        return request;
+    }
+
+    /** The sign-ins of an account just deleted have no user until they are ended. */
+    @Test
+    void aSignInWithoutItsUserCountsForTheAddress() throws IOException {
+        MockHttpServletRequest request = from(null);
+        when(users.currentSignIn(request))
+                .thenReturn(Optional.of(new UserAccess.SignedIn(null, null, ServerRole.USER)));
+
+        read(request, MB);
+
+        assertThat(bodies.underWay()).isPositive();
+        done(request);
+        assertThat(bodies.underWay()).isZero();
+    }
+
     @Test
     void theGuestsOfACampaignCountTogether() throws IOException {
         UUID campaign = UUID.randomUUID();
@@ -203,6 +258,14 @@ class ArrivingBodiesTests {
     void aBodyMustComeAtAPace() {
         assertThatThrownBy(() -> trickled(MB, 1000)).isInstanceOf(ArrivingBodies.TooSlow.class);
         assertThat(now.get()).as("not before the start has gone").isEqualTo(Duration.ofMillis(30_500).toNanos());
+    }
+
+    /** What came fast at first does not make up for it. */
+    @Test
+    void aBodyThatSlowsDownIsRefusedWithinAMinuteOfThat() {
+        assertThatThrownBy(() -> trickled(2 * MB, read -> read < MB ? 0 : 1))
+                .isInstanceOf(ArrivingBodies.TooSlow.class);
+        assertThat(now.get()).isLessThanOrEqualTo(Duration.ofSeconds(62).toNanos());
     }
 
     @Test

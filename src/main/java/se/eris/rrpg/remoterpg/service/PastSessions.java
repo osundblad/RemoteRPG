@@ -58,6 +58,13 @@ public class PastSessions {
     static final long MAX_LOG_BYTES_EACH = 1_500_000;
     /** The most lines of its fights' logs, some hundred for each long fight. */
     static final int MAX_FIGHT_LINES = 10_000;
+    /**
+     * How much two times taken one after the other may differ the other way: a fight may be said to have started a
+     * little later than its first line.
+     */
+    private static final Duration CLOCK_MARGIN = Duration.ofMinutes(1);
+    /** The latest time asked for: the database holds none much later, and no session is near it. */
+    private static final Instant LATEST = Instant.parse("9999-12-31T00:00:00Z");
 
     private final DiceRollLogRepository rolls;
     private final FightLogRepository fights;
@@ -327,7 +334,9 @@ public class PastSessions {
      */
     public void restore(ParticipantPrincipal actor, UUID sessionId, RestoreLogRequest request) {
         Authorization.requireGm(actor, sessionId);
-        if (request.deletedAt() == null || request.deletedAt().isBefore(Instant.now().minus(undoKeep))) {
+        Instant now = Instant.now();
+        if (request.deletedAt() == null || request.deletedAt().isBefore(now.minus(undoKeep))
+                || request.deletedAt().isAfter(now.plus(CLOCK_MARGIN))) {
             throw Errors.notFound("It is too late to put that log back");
         }
         int back = rolls.restore(sessionId, request.deletedAt()) + fights.restore(sessionId, request.deletedAt());
@@ -363,7 +372,9 @@ public class PastSessions {
                                                              Instant from, Instant to) {
         // One a player saw from some time in the span on may have started before it.
         Instant since = viewer.isGm() ? from : Instant.now().minus(keep);
-        return fights.fights(sessionId, since, viewer.isGm() ? to : null).stream()
+        // One a player saw before the span's end began before it too, give or take the clock; asking for none later
+        // leaves room for the span's own among the most that are read
+        return fights.fights(sessionId, since, viewer.isGm() ? to : to.plus(CLOCK_MARGIN)).stream()
                 .filter(f -> viewer.isGm() || f.seen())
                 .filter(f -> !startedAt(f, viewer).isBefore(from) && startedAt(f, viewer).isBefore(to))
                 .toList();
@@ -397,6 +408,9 @@ public class PastSessions {
     private static void requireSpan(Instant from, Instant to) {
         if (from == null || to == null || !from.isBefore(to)) {
             throw Errors.badRequest("Give a time span: from before to");
+        }
+        if (from.isBefore(Instant.EPOCH) || to.isAfter(LATEST)) {
+            throw Errors.badRequest("Give a time span from 1970 to 9999");
         }
     }
 }

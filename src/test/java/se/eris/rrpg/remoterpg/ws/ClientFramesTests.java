@@ -17,6 +17,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -38,7 +39,7 @@ class ClientFramesTests {
     /** The commands of the frames that go on from the message (null for a heart-beat). */
     private List<StompCommand> read(String message) throws Exception {
         List<Message<byte[]>> decoded = new ArrayList<>();
-        frames.reading(order, () -> decoded.addAll(
+        frames.reading(order, message.length(), () -> decoded.addAll(
                 frames.decode(ByteBuffer.wrap(message.getBytes(StandardCharsets.UTF_8)))));
         List<StompCommand> commands = new ArrayList<>();
         for (Message<byte[]> frame : decoded) {
@@ -158,7 +159,7 @@ class ClientFramesTests {
     /** How many commands go on from the message, read as the STOMP handler does: with what came of it before. */
     private int buffered(BufferingStompDecoder connection, String message) throws Exception {
         List<Message<byte[]>> decoded = new ArrayList<>();
-        frames.reading(order, () -> decoded.addAll(
+        frames.reading(order, message.length(), () -> decoded.addAll(
                 connection.decode(ByteBuffer.wrap(message.getBytes(StandardCharsets.UTF_8)))));
         return decoded.size();
     }
@@ -201,6 +202,105 @@ class ClientFramesTests {
 
         assertThat(order.outOfOrder()).isTrue();
         assertThat(connection.getBufferSize()).isEqualTo(kept);
+    }
+
+    /** Reading what has come from its start for each piece takes time by the square of how many there are. */
+    @Test
+    void aCommandInPiecesIsReadOnceItMayBeWhole() throws Exception {
+        AtomicInteger readings = new AtomicInteger();
+        frames.setHeaderInitializer(_ -> readings.incrementAndGet());
+        BufferingStompDecoder connection = new BufferingStompDecoder(frames, ClientFrames.MAX_COMMAND);
+        buffered(connection, CONNECT);
+        readings.set(0);
+
+        buffered(connection, "SEND\ndestination:/app/x\n");
+        for (int piece = 0; piece < 20; piece++) {
+            buffered(connection, "a" + piece + ":b\n");
+        }
+        buffered(connection, "\n{}");
+        assertThat(readings).hasValue(0);
+        assertThat(buffered(connection, "\0")).isOne();
+
+        assertThat(readings).hasValue(1);
+        assertThat(order.outOfOrder()).isFalse();
+    }
+
+    @Test
+    void aCommandReadTooOftenWithoutBeingWholeMarksTheConnection() throws Exception {
+        BufferingStompDecoder connection = new BufferingStompDecoder(frames, ClientFrames.MAX_COMMAND);
+        buffered(connection, CONNECT + "SEND\ndestination:/app/x\na:");
+        for (int reading = 1; reading < ClientFrames.MAX_READINGS; reading++) {
+            buffered(connection, "\0");
+        }
+        assertThat(order.outOfOrder()).isFalse();
+
+        buffered(connection, "\0");
+
+        assertThat(order.outOfOrder()).isTrue();
+    }
+
+    /** Bytes of a body may be anything when its length is given, as binary data. */
+    @Test
+    void aBodyOfAGivenLengthMayHoldNul() throws Exception {
+        BufferingStompDecoder connection = new BufferingStompDecoder(frames, ClientFrames.MAX_COMMAND);
+        buffered(connection, CONNECT);
+
+        String kilobyte = "\0".repeat(1024);
+        assertThat(buffered(connection, "SEND\ndestination:/app/x\ncontent-length:20480\n\n")).isZero();
+        for (int piece = 0; piece < 20; piece++) {
+            assertThat(buffered(connection, kilobyte)).isZero();
+        }
+        assertThat(buffered(connection, "\0")).isOne();
+        assertThat(order.outOfOrder()).isFalse();
+    }
+
+    @Test
+    void messagesThatHoldNothingArePartOfNoCommand() throws Exception {
+        BufferingStompDecoder connection = new BufferingStompDecoder(frames, ClientFrames.MAX_COMMAND);
+        buffered(connection, CONNECT);
+        buffered(connection, "SEND\ndestination:/app/x\n\n");
+        for (int i = 0; i < 3 * ClientFrames.MAX_PIECES; i++) {
+            assertThat(buffered(connection, "")).isZero();
+        }
+
+        assertThat(buffered(connection, "{}\0")).isOne();
+        assertThat(order.outOfOrder()).isFalse();
+    }
+
+    /** The STOMP handler would log an ERROR with a stack trace for each. */
+    @Test
+    void aCommandThatIsTooLargeMarksTheConnection_andIsNotRead() throws Exception {
+        BufferingStompDecoder connection = new BufferingStompDecoder(frames, ClientFrames.MAX_COMMAND);
+        buffered(connection, CONNECT);
+        String half = "x".repeat(ClientFrames.MAX_COMMAND / 2);
+        buffered(connection, half);
+        buffered(connection, half);
+        assertThat(order.outOfOrder()).isFalse();
+
+        assertThat(buffered(connection, "x")).isZero();
+
+        assertThat(order.outOfOrder()).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"abc", "2000000000", "99999999999", "131073"})
+    void aLengthThatCannotBeMarksTheConnection_withOneLine(String length, CapturedOutput output) throws Exception {
+        BufferingStompDecoder connection = new BufferingStompDecoder(frames, ClientFrames.MAX_COMMAND);
+        buffered(connection, CONNECT);
+
+        assertThat(buffered(connection, "SEND\ndestination:/app/x\ncontent-length:" + length + "\na:\0")).isZero();
+
+        assertThat(order.outOfOrder()).isTrue();
+        assertThat(output.getAll()).containsOnlyOnce("cannot be read, so its connection is closed");
+    }
+
+    /** The STOMP handler has forgotten the connection then, and would log an ERROR for each frame. */
+    @Test
+    void nothingGoesOnOnceTheConnectionHasClosed() throws Exception {
+        read(CONNECT);
+        order.end();
+
+        assertThat(read(SEND + SEND)).isEmpty();
     }
 
     /** Frames not read for a connection (none of the server's are) go on as Spring's decoder reads them. */

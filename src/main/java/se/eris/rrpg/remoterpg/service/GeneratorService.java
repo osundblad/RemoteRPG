@@ -41,6 +41,7 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoredJson;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.StreamWriteFeature;
+import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
@@ -849,6 +850,7 @@ public class GeneratorService {
                 zip.putNextEntry(new ZipEntry(table.getName() + ".json"));
                 // Straight to the archive: indented, a table may take many times what it does as stored
                 json.writerWithDefaultPrettyPrinter().without(StreamWriteFeature.AUTO_CLOSE_TARGET)
+                        .without(SerializationFeature.WRAP_EXCEPTIONS) // a refusal for its size comes as it is
                         .writeValue(zip, new TableJson.File(parse(table)));
             }
             zip.closeEntry();

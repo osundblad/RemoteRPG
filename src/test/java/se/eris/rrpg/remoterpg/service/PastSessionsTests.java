@@ -337,6 +337,7 @@ class PastSessionsTests {
             Instant to = early.plus(hours(4));
 
             assertThat(pastSessions.log(gm, sessionId, early, to).fights()).hasSize(1);
+            assertThat(pastSessions.log(alice, sessionId, early, to).fights()).hasSize(1);
             assertThat(pastSessions.delete(gm, sessionId, new DeleteLogRequest(early, to)).fights()).isEqualTo(1);
         }
 
@@ -448,6 +449,14 @@ class PastSessionsTests {
         void aLogIsAskedForByATimeSpan() {
             refused(() -> pastSessions.log(gm, sessionId, now, now), HttpStatus.BAD_REQUEST, "time span");
             refused(() -> pastSessions.log(gm, sessionId, null, now), HttpStatus.BAD_REQUEST, "time span");
+            Instant latest = Instant.parse("9999-12-31T00:00:00Z");
+            for (ParticipantPrincipal viewer : List.of(gm, alice)) {
+                assertThat(pastSessions.log(viewer, sessionId, Instant.EPOCH, latest).fights()).isEmpty();
+                refused(() -> pastSessions.log(viewer, sessionId, now, latest.plusMillis(1)), HttpStatus.BAD_REQUEST,
+                        "from 1970 to 9999");
+                refused(() -> pastSessions.log(viewer, sessionId, Instant.MIN, now), HttpStatus.BAD_REQUEST,
+                        "from 1970 to 9999");
+            }
         }
     }
 
@@ -498,6 +507,8 @@ class PastSessionsTests {
         @Test
         void aLogDeletedLongerAgoThanUndoKeepsItCannotBePutBack() {
             refused(() -> pastSessions.restore(gm, sessionId, new RestoreLogRequest(now.minus(Duration.ofHours(1)))),
+                    HttpStatus.NOT_FOUND, "too late");
+            refused(() -> pastSessions.restore(gm, sessionId, new RestoreLogRequest(Instant.MAX)),
                     HttpStatus.NOT_FOUND, "too late");
             refused(() -> pastSessions.restore(gm, sessionId, new RestoreLogRequest(null)), HttpStatus.NOT_FOUND,
                     "too late");

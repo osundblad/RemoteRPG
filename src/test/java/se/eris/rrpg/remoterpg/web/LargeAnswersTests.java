@@ -108,6 +108,24 @@ class LargeAnswersTests {
         refused(() -> ask(ANN, 1), HttpStatus.TOO_MANY_REQUESTS, REFUSED);
     }
 
+    /** A guest counts for the campaign's owner, who has something left however many of them read slowly. */
+    @Test
+    void thoseWhoCountForSomebodyMayHaveAQuarterTogether() {
+        GeneratorUser guest = user(null);
+        refused(() -> ask(guest, 9), HttpStatus.INSUFFICIENT_STORAGE,
+                "This is more than the server can send at once");
+        MockHttpServletRequest first = ask(guest, 5);
+        ask(user(null), 3);
+
+        refused(() -> ask(guest, 1), HttpStatus.TOO_MANY_REQUESTS, REFUSED);
+        ask(BEN, 1);
+        ask(ANN, 8);
+        done(first);
+        ask(guest, 5);
+
+        assertThat(answers.underWay()).isEqualTo(17L * MB);
+    }
+
     /** Those who fill what is shared do not keep others from an answer of a common size. */
     @Test
     void someRoomIsKeptForThoseWhoHaveNothingUnderWay() {

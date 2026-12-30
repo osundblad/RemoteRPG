@@ -38,7 +38,8 @@ import java.util.function.LongSupplier;
  * nobody else has any; one past it is refused with 429 Too Many Requests, or with 507 Insufficient Storage when it is
  * too large on its own. The last quarter is for those who have nothing under way: each may have an answer of up to a
  * sixteenth of the room, so that a few who fill the rest do not keep everybody from theirs. One of less than
- * {@link #SMALL} bytes is not counted.
+ * {@link #SMALL} bytes is not counted. Those who may own no projects count for the campaign's owner ({@link
+ * HeavyWork#whoIs}), but may have a quarter of the room together, so that the owner has something left.
  * <p>
  * Each must go at least at a set pace ({@link PacedBody}): {@code rrpg.answers.send-pace} (64 KB a second unless set)
  * once {@code rrpg.answers.send-start} (30 s) has gone.
@@ -62,6 +63,8 @@ public class LargeAnswers implements HandlerInterceptor {
     private final LongSupplier nanos;
     /** The bytes of each user's answers under way; one with none is not there. */
     private final Map<String, Long> taken = new HashMap<>();
+    /** Of those, the bytes of others who count for the user. */
+    private final Map<String, Long> takenByOthers = new HashMap<>();
     /** The bytes of all answers under way. */
     private long total;
 
@@ -87,10 +90,13 @@ public class LargeAnswers implements HandlerInterceptor {
     private final class Taken {
 
         private final String who;
+        /** Whether it is of somebody else, who counts for the user. */
+        private final boolean byOther;
         private long bytes;
 
-        private Taken(String who) {
+        private Taken(String who, boolean byOther) {
             this.who = who;
+            this.byOther = byOther;
         }
 
         /** Makes it so many bytes; refused, when it {@code mayRefuse}, if that is more than there is room for. */
@@ -102,7 +108,7 @@ public class LargeAnswers implements HandlerInterceptor {
                 if (mayRefuse && wanted > bytes) {
                     requireRoom(wanted, theirs, all);
                 }
-                set(theirs + wanted, all + wanted);
+                set(theirs + wanted, all + wanted, wanted);
                 bytes = wanted;
             }
         }
@@ -110,13 +116,14 @@ public class LargeAnswers implements HandlerInterceptor {
         /** Room for so many bytes beside the user's other answers and all others. */
         private void requireRoom(long wanted, long theirs, long all) {
             long shared = inAll / 4 * 3;
-            if (wanted > shared) {
+            if (wanted > (byOther ? inAll / 4 : shared)) {
                 throw new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE,
                         "This is more than the server can send at once");
             }
             boolean fits = all + wanted <= shared && (all == theirs || theirs + wanted <= inAll / 2);
             boolean fitsInTheRest = theirs == 0 && wanted <= inAll / 16 && all + wanted <= inAll;
-            if (!fits && !fitsInTheRest) {
+            boolean othersFit = !byOther || takenByOthers.getOrDefault(who, 0L) - bytes + wanted <= inAll / 4;
+            if (!othersFit || !fits && !fitsInTheRest) {
                 throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                         "Too many large answers under way; try again in a moment");
             }
@@ -124,18 +131,26 @@ public class LargeAnswers implements HandlerInterceptor {
 
         private void giveBack() {
             synchronized (taken) {
-                set(taken.getOrDefault(who, 0L) - bytes, total - bytes);
+                set(taken.getOrDefault(who, 0L) - bytes, total - bytes, 0);
                 bytes = 0;
             }
         }
 
-        private void set(long theirs, long all) {
-            if (theirs == 0) {
-                taken.remove(who);
-            } else {
-                taken.put(who, theirs);
+        /** The user's bytes, everybody's, and what this one takes from now on. */
+        private void set(long theirs, long all, long now) {
+            put(taken, theirs);
+            if (byOther) {
+                put(takenByOthers, takenByOthers.getOrDefault(who, 0L) - bytes + now);
             }
             total = all;
+        }
+
+        private void put(Map<String, Long> of, long size) {
+            if (size == 0) {
+                of.remove(who);
+            } else {
+                of.put(who, size);
+            }
         }
     }
 
@@ -162,7 +177,7 @@ public class LargeAnswers implements HandlerInterceptor {
     private ResponseEntity<InputStreamResource> made(GeneratorUser user, LongSupplier size,
                                                      HeavyWork.Work<?, RuntimeException> work, boolean mayRefuse) {
         return heavy.of(user, () -> {
-            Taken room = new Taken(heavy.whoIs(user));
+            Taken room = new Taken(heavy.whoIs(user), user.owner() == null);
             boolean sent = false;
             try {
                 long from = size.getAsLong();
