@@ -157,7 +157,7 @@ class UndoForgettingTests {
 
     private UndoService undoService() {
         PartyPlayers partyPlayers = mock(PartyPlayers.class);
-        when(partyPlayers.news(any())).thenReturn(() -> {
+        when(partyPlayers.news(any(), any())).thenReturn(() -> {
         });
         return new UndoService(mock(BoardAccess.class), new TokenRepository(play.state()),
                 new StrokeRepository(play.state()), new WallRepository(play.state()), new NoteRepository(play.state()),

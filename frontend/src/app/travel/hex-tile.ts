@@ -26,11 +26,14 @@ import {
 /** What a tile is drawn with: a canvas's context, or a stand-in in tests. */
 export type TileContext = CanvasRenderingContext2D;
 
+/** Shallow water, off a coast and between the islands of an archipelago. */
+const SHALLOW_COLOR = '#74bfda';
+
 const TERRAIN_COLORS: Readonly<Record<number, string>> = {
   [UNEXPLORED]: '#32343e',
   [SEA]: '#27597d',
-  [SHALLOWS]: '#74bfda',
-  [ARCHIPELAGO]: '#2f6c8e',
+  [SHALLOWS]: SHALLOW_COLOR,
+  [ARCHIPELAGO]: SHALLOW_COLOR,
   [LAKE]: '#3b86ad',
   [PLAIN]: '#a9b872',
   [HILLS]: '#b3a566',
