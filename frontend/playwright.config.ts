@@ -6,6 +6,11 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './e2e',
+  // The workers share out single tests rather than whole files, as most are in one (board.spec.ts). No test needs
+  // another: those on the board each make a campaign of their own, in browsers of their own.
+  fullyParallel: true,
+  // Each test with its time, in the CI too, where it would print a dot for each.
+  reporter: 'list',
   timeout: 60_000,
   expect: { timeout: 10_000 },
   use: {
