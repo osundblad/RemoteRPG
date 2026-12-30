@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.dto.GeneratorProjectRequest;
@@ -110,5 +111,27 @@ class GeneratorMemoryTests {
 
         // Reading it takes about 35 MB, and writing it in memory first another 20
         assertThat(allocated() - before).isLessThan(45_000_000);
+    }
+
+    /** A refusal as the archive is written, such as one for its size, answers as what it is. */
+    @Test
+    void aRefusalInTheMiddleOfADownloadComesAsItIs() {
+        String subTables = IntStream.range(0, 60_000).mapToObj(i -> "{\"name\":\"n" + i + "\"}")
+                .collect(Collectors.joining(","));
+        generator.upload(gm, owner, project, Map.of("a.json",
+                ("{\"name\":\"a\",\"entries\":[],\"subTables\":[" + subTables + "]}").getBytes(StandardCharsets.UTF_8)),
+                false);
+        ResponseStatusException full = new ResponseStatusException(HttpStatus.INSUFFICIENT_STORAGE);
+
+        assertThatThrownBy(() -> generator.download(gm, owner, project, new OutputStream() {
+            private int written;
+
+            @Override
+            public void write(int b) {
+                if (++written > 10_000) {
+                    throw full;
+                }
+            }
+        })).isSameAs(full);
     }
 }

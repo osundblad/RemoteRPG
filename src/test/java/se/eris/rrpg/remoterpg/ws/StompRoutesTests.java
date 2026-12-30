@@ -47,6 +47,7 @@ import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.web.servlet.HandlerMapping;
 import org.springframework.web.servlet.handler.SimpleUrlHandlerMapping;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.PongMessage;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketExtension;
 import org.springframework.web.socket.WebSocketHandler;
@@ -919,6 +920,32 @@ class StompRoutesTests {
             inbound.removeInterceptor(first);
             inbound.removeInterceptor(counting);
         }
+    }
+
+    /** A pong or an empty message holds nothing of a command, so any number of them may come. */
+    @Test
+    void pongsAndEmptyMessagesDoNotCloseTheConnection() {
+        Tab tab = new Board().player();
+
+        for (int i = 0; i <= ClientFrames.MAX_PIECES; i++) {
+            tab.message(new PongMessage(ByteBuffer.wrap(new byte[]{1, 2})));
+            tab.message("");
+        }
+
+        assertThat(tab.sync()).isEmpty();
+    }
+
+    /** The STOMP handler would log an ERROR with a stack trace for it: here one line, and the connection is closed. */
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void aLengthThatCannotBeClosesTheConnection_withoutAnError(CapturedOutput output) {
+        Tab tab = new Tab(login(new Board().join("Pat")));
+        tab.connect();
+
+        tab.message("SEND\ndestination:/app/x\ncontent-length:2000000000\n\nx\0");
+        assertThat(tab.closeStatus()).isEqualTo(ParticipantSockets.OUT_OF_ORDER);
+
+        assertThat(output.getAll()).doesNotContain(" ERROR ");
     }
 
     /** A command in several messages is handled as one; in more than allowed it closes the connection. */
@@ -1957,8 +1984,12 @@ class StompRoutesTests {
 
         /** Sends one WebSocket message as it is, its frames ended or not. */
         void message(String text) {
+            message(new TextMessage(text));
+        }
+
+        void message(WebSocketMessage<?> message) {
             try {
-                handler.handleMessage(this, new TextMessage(text));
+                handler.handleMessage(this, message);
             } catch (Exception e) {
                 throw new IllegalStateException(e);
             }

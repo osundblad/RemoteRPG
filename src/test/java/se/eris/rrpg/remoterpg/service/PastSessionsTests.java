@@ -337,6 +337,7 @@ class PastSessionsTests {
             Instant to = early.plus(hours(4));
 
             assertThat(pastSessions.log(gm, sessionId, early, to).fights()).hasSize(1);
+            assertThat(pastSessions.log(alice, sessionId, early, to).fights()).hasSize(1);
             assertThat(pastSessions.delete(gm, sessionId, new DeleteLogRequest(early, to)).fights()).isEqualTo(1);
         }
 

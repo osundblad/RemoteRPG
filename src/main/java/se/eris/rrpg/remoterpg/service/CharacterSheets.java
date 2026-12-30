@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -73,6 +74,7 @@ import static se.eris.rrpg.remoterpg.service.SheetImporter.*;
  * transaction, so another change of it waits rather than one of the two being lost, and the tokens it read are as
  * committed.
  */
+@Slf4j
 @Service
 @Transactional
 public class CharacterSheets {
@@ -531,7 +533,8 @@ public class CharacterSheets {
      * (see {@code CampaignStore}), and the campaign's events go out in the order of its changes. So it runs in no
      * transaction of its own, which would only hold a connection meanwhile. The values are worked out before the turn
      * is taken, and are kept for it, so that who plays does not wait for them. Several changes of a project in a row
-     * are to be refreshed for together ({@link TableRefreshes}).
+     * are to be refreshed for together ({@link TableRefreshes}). A campaign it fails for is told of in the log, and
+     * the others are sent theirs all the same.
      *
      * @param outdated told when sheets were sent although another of their campaign's projects had changed since they
      *                 were worked out: they may be older than those sent for that, so the campaign
@@ -543,10 +546,15 @@ public class CharacterSheets {
         for (GameSession found : sessions.findByRulesContaining(projectId.toString())) {
             CampaignRules rules = found.getRules();
             if (rules.tablesProjectIds().contains(projectId) && !rules.derivedValues().isEmpty()) {
-                refresh(found.getId(), projectId, change -> {
-                    publish.accept(change);
-                    changes.add(change);
-                }, outdated);
+                try {
+                    refresh(found.getId(), projectId, change -> {
+                        publish.accept(change);
+                        changes.add(change);
+                    }, outdated);
+                } catch (RuntimeException e) {
+                    log.error("The sheets of campaign {} were not sent again after a change of its tables",
+                            found.getId(), e);
+                }
             }
         }
         return changes;

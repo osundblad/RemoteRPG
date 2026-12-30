@@ -491,6 +491,7 @@ public class CampaignMembers {
                                               UUID sessionId, UUID participantId) {
         Authorization.requireGm(actor, sessionId);
         GameSession session = sessions.require(sessionId);
+        requireGmNow(actor, session); // may have lost the role while the request waited for its turn
         Participant member = member(sessionId, participantId);
         if (session.isOwnedBy(member) || member.getId().equals(actor.participantId())) {
             throw Errors.badRequest(session.isOwnedBy(member)

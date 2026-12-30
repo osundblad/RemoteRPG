@@ -34,6 +34,14 @@ describe('fillDerived', () => {
     expect(shown).toBe(`${'x'.repeat(9_000)}, ${'x'.repeat(9_000)}, {long}, +T4`);
   });
 
+  it('leaves a value longer than asked for as written', () => {
+    const values: SheetValue[] = [
+      { name: 'long', section: 'none', value: 'x'.repeat(201) },
+      { name: 'fits', section: 'none', value: 'y'.repeat(200) },
+    ];
+    expect(fillDerived('{long} {fits}', values, 200)).toBe(`{long} ${'y'.repeat(200)}`);
+  });
+
   it('shows null and undefined as nothing', () => {
     expect(fillDerived(null, VALUES)).toBe('');
     expect(fillDerived(undefined, VALUES)).toBe('');

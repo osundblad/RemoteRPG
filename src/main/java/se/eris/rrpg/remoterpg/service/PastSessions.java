@@ -58,6 +58,8 @@ public class PastSessions {
     static final long MAX_LOG_BYTES_EACH = 1_500_000;
     /** The most lines of its fights' logs, some hundred for each long fight. */
     static final int MAX_FIGHT_LINES = 10_000;
+    /** How much later than its first line a fight may be said to have started. */
+    private static final Duration CLOCK_MARGIN = Duration.ofMinutes(1);
 
     private final DiceRollLogRepository rolls;
     private final FightLogRepository fights;
@@ -363,7 +365,9 @@ public class PastSessions {
                                                              Instant from, Instant to) {
         // One a player saw from some time in the span on may have started before it.
         Instant since = viewer.isGm() ? from : Instant.now().minus(keep);
-        return fights.fights(sessionId, since, viewer.isGm() ? to : null).stream()
+        // One a player saw before the span's end began before it too, give or take the clock; asking for none later
+        // leaves room for the span's own among the most that are read
+        return fights.fights(sessionId, since, viewer.isGm() ? to : to.plus(CLOCK_MARGIN)).stream()
                 .filter(f -> viewer.isGm() || f.seen())
                 .filter(f -> !startedAt(f, viewer).isBefore(from) && startedAt(f, viewer).isBefore(to))
                 .toList();

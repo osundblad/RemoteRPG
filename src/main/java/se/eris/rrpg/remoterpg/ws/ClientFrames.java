@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.simp.stomp.StompCommand;
+import org.springframework.messaging.simp.stomp.StompConversionException;
 import org.springframework.messaging.simp.stomp.StompDecoder;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.MessageHeaderAccessor;
@@ -28,16 +29,18 @@ import java.util.List;
  * A frame the decoder cannot read (an unknown command, such as a lower-case {@code connect}, or a malformed header)
  * ends the message and marks the connection out of order too, with one line in the log, at WARN and in plain printable
  * text: the STOMP handler would log an ERROR with a stack trace for it, beginning with the frame's first characters as
- * they came, line ends and all. A message over the handler's buffer is refused before it reaches this decoder, and
- * logged by the handler still.
+ * they came, line ends and all. So does a command whose {@code content-length} is no number or more than a command may
+ * be, which the handler would fail on once it has been read here.
  * <p>
  * A message whose reading was stopped for too much waiting ({@link WaitingFrames.TooMuchWaiting}) holds no frames here,
  * rather than being one the handler cannot read, which it logs as an error: the connection is closed for it all the
  * same (see {@link ParticipantSockets}).
  * <p>
- * A command may come in several messages, but in {@link #MAX_PIECES} at most: the handler keeps the pieces and reads
- * them from the first again as each new one comes. The message after that is not handed on, and marks the connection
- * out of order too. The app's client sends each command in one.
+ * A command may come in several messages, but in {@link #MAX_PIECES} at most, and be {@link #MAX_COMMAND} bytes: the
+ * message past either is not handed on, and marks the connection out of order too. The app's client sends each command
+ * in one. The handler keeps the pieces and would read them from the first again as each new one comes; here they are
+ * read only when the new ones hold a NUL, which ends every command, and {@link #MAX_READINGS} times at most when no
+ * command is whole then.
  * <p>
  * The frames dropped here never reach the channel, and {@link WaitingFrames} counts them out once their message has
  * been read.
@@ -55,6 +58,12 @@ public class ClientFrames extends StompDecoder {
      */
     static final int MAX_PIECES = 32;
 
+    /** The largest command a client may send, in bytes, in one message or in several. */
+    public static final int MAX_COMMAND = 128 * 1024;
+
+    /** How many times what has come of one command is read without finding it whole. */
+    static final int MAX_READINGS = 4;
+
     /** The order of the connection whose message is being read on this thread. */
     private static final ThreadLocal<Order> READING = new ThreadLocal<>();
 
@@ -68,28 +77,75 @@ public class ClientFrames extends StompDecoder {
         private volatile boolean outOfOrder;
         /** How many messages have come of the command that is not whole yet; 0 between commands. */
         private volatile int pieces;
+        /** The bytes that have come of it. */
+        private volatile int held;
+        /** How many of those have been looked through for its end. */
+        private volatile int lookedThrough;
+        /** How many times it has been read without being whole. */
+        private volatile int readings;
+        private volatile boolean ended;
 
         /** Whether the connection sent a frame out of order: it is to be closed, and nothing more of it is read. */
         public boolean outOfOrder() {
             return outOfOrder;
         }
 
-        /** Counts one more message in; false, marking the connection, when its command has come in too many. */
-        private boolean takes() {
-            if (pieces >= MAX_PIECES) {
+        /** The connection has closed: no frame read from now on goes on, as the STOMP handler does not know it. */
+        void end() {
+            ended = true;
+        }
+
+        /**
+         * Counts one more message of so many bytes in; false, marking the connection, when its command has come in too
+         * many or is too large. One of no bytes is part of no command.
+         */
+        private boolean takes(int bytes) {
+            if (bytes == 0) {
+                return true;
+            }
+            if (pieces >= MAX_PIECES || held + bytes > MAX_COMMAND) {
                 outOfOrder = true;
                 return false;
             }
             pieces = pieces + 1;
+            held = held + bytes;
             return true;
         }
 
-        /** The messages come so far have been read: they held {@code whole} frames, and {@code rest} of another. */
-        private void read(boolean whole, boolean rest) {
-            if (!rest) {
+        /**
+         * Whether what has come may hold a whole frame: a NUL, which ends each, has come since it was last looked
+         * through, or it is line ends alone, a heart-beat.
+         */
+        private boolean mayHoldFrame(ByteBuffer come) {
+            boolean lineEnds = true;
+            for (int i = come.position() + lookedThrough; i < come.limit(); i++) {
+                byte b = come.get(i);
+                if (b == 0) {
+                    return true;
+                }
+                lineEnds &= b == '\n' || b == '\r';
+            }
+            if (lineEnds && lookedThrough == 0) {
+                return true;
+            }
+            lookedThrough = come.remaining();
+            return false;
+        }
+
+        /**
+         * What has come has been read: it held {@code whole} frames, and {@code rest} bytes of another. Marks the
+         * connection when that one has been read too many times.
+         */
+        private void read(boolean whole, int rest) {
+            held = rest;
+            lookedThrough = rest;
+            if (rest == 0) {
                 pieces = 0;
-            } else if (whole) {
-                pieces = 1;
+                readings = 0;
+            } else {
+                pieces = whole ? 1 : pieces;
+                readings = whole ? 1 : readings + 1;
+                outOfOrder |= readings > MAX_READINGS;
             }
         }
 
@@ -100,7 +156,7 @@ public class ClientFrames extends StompDecoder {
         private List<Message<byte[]>> keep(List<Message<byte[]>> frames) {
             List<Message<byte[]>> kept = new ArrayList<>(frames.size());
             for (Message<byte[]> frame : frames) {
-                if (outOfOrder) {
+                if (outOfOrder || ended) {
                     break;
                 }
                 StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(frame, StompHeaderAccessor.class);
@@ -127,10 +183,12 @@ public class ClientFrames extends StompDecoder {
 
     /**
      * Reads the connection's message ({@code handing} hands it to the STOMP handler) with this its order, unless its
-     * command has come in too many messages.
+     * command has come in too many messages or is too large.
+     *
+     * @param bytes how much the message holds of commands: 0 for one that is no text or binary message
      */
-    void reading(Order order, WaitingFrames.Handing handing) throws Exception {
-        if (!order.takes()) {
+    void reading(Order order, int bytes, WaitingFrames.Handing handing) throws Exception {
+        if (!order.takes(bytes)) {
             return;
         }
         READING.set(order);
@@ -144,27 +202,44 @@ public class ClientFrames extends StompDecoder {
     @Override
     public List<Message<byte[]>> decode(ByteBuffer byteBuffer,
                                         @Nullable MultiValueMap<String, String> partialMessageHeaders) {
+        Order order = READING.get();
+        if (order != null && !order.mayHoldFrame(byteBuffer)) {
+            return List.of();
+        }
         List<Message<byte[]>> frames;
         try {
             frames = super.decode(byteBuffer, partialMessageHeaders);
+            if (order != null && byteBuffer.hasRemaining()) {
+                requireLength(partialMessageHeaders);
+            }
         } catch (WaitingFrames.TooMuchWaiting stopped) {
             return List.of();
         } catch (RuntimeException unreadable) {
-            Order order = READING.get();
             if (order == null) {
                 throw unreadable;
             }
             order.outOfOrder = true;
+            if (partialMessageHeaders != null) {
+                partialMessageHeaders.clear(); // the handler would read the length in them
+            }
             log.warn("A client sent a STOMP frame that cannot be read, so its connection is closed: {}",
                     plain(unreadable));
             return List.of();
         }
-        Order order = READING.get();
         if (order == null) {
             return frames;
         }
-        order.read(!frames.isEmpty(), byteBuffer.hasRemaining());
-        return order.keep(frames);
+        List<Message<byte[]>> kept = order.keep(frames);
+        order.read(!frames.isEmpty(), byteBuffer.remaining());
+        return kept;
+    }
+
+    /** Refuses a command not whole yet whose length, when it gives one, is no number or more than it may be. */
+    private static void requireLength(@Nullable MultiValueMap<String, String> headers) {
+        Integer length = headers == null ? null : StompHeaderAccessor.getContentLength(headers);
+        if (length != null && length > MAX_COMMAND) {
+            throw new StompConversionException("content-length " + length + " is more than a command may be");
+        }
     }
 
     /** What the error says, in printable ASCII alone (anything else as ?) and at most {@link #LOGGED} characters. */

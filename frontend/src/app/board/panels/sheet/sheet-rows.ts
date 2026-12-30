@@ -63,20 +63,22 @@ export function statRowsOf(
     });
 }
 
+/** The longest derived value a skill's name shows: a sheet may have hundreds of skills. */
+const MAX_IN_SKILL = 200;
+
 /** The skills with their values from the sheet ({@code base}) and with the gear that is on ({@code value}). */
 export function skillRowsOf(sheet: CharacterSheet | null): SkillRow[] {
   return (sheet?.skills ?? []).map((skill) => {
     const gear = skillGear(sheet, skill.name);
     const value = Math.max(0, skill.value + gear.change);
+    const shown = fillDerived(skill.name, sheet?.values, MAX_IN_SKILL);
     return {
       ...skill,
-      shown: fillDerived(skill.name, sheet?.values),
+      shown,
       base: skill.value,
       value,
       change: value - skill.value,
-      title: gear.sources.length
-        ? changeTitle(fillDerived(skill.name, sheet?.values), skill.value, value, 0, gear.sources)
-        : '',
+      title: gear.sources.length ? changeTitle(shown, skill.value, value, 0, gear.sources) : '',
     };
   });
 }

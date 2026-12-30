@@ -48,6 +48,7 @@ public class TimeController {
     /** GM: saves how the campaign keeps its in-game time, and returns it as stored. */
     @PutMapping("/sessions/{sessionId}/time")
     public GameTime update(@PathVariable UUID sessionId, @RequestBody GameTime settings, ParticipantPrincipal actor) {
+        throttles.logged(actor.participantId());
         BoardEvent event = time.update(actor, sessionId, settings);
         publisher.publish(sessionId, event);
         time.burningLights(sessionId).forEach(publisher.to(sessionId));

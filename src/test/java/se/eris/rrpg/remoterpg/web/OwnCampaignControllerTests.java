@@ -4,8 +4,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.security.LetIn;
@@ -52,8 +54,10 @@ class OwnCampaignControllerTests {
     private final CampaignTrash trash = mock(CampaignTrash.class);
     private final CampaignOrder order = new CampaignOrder();
     private final LetIn letIn = mock(LetIn.class);
+    private final ArchiveService archives = mock(ArchiveService.class);
+    private final ExportDownloads exports = mock(ExportDownloads.class);
     private final OwnCampaignController controller = new OwnCampaignController(login, mock(UserAccess.class),
-            memberships, deletion, mock(ArchiveService.class), mock(ExportDownloads.class), sockets,
+            memberships, deletion, archives, exports, sockets,
             trash, members, mock(BoardEventPublisher.class), new LeaveThrottle(1), order, letIn,
             mock(SessionService.class));
     private final MockHttpServletRequest request = new MockHttpServletRequest();
@@ -119,6 +123,27 @@ class OwnCampaignControllerTests {
                 "New", true, false, Instant.now()));
         assertThatThrownBy(() -> controller.leave(place, request)).isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("Many have left");
+    }
+
+    /** The browser may be let in with another of its campaigns, so this one's own logout is asked for. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aDownloadStopsOnceItsCampaignIsLoggedOut(boolean trashed) throws Exception {
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        when(archives.exportName(campaign)).thenReturn("Dragons");
+        when(trash.requireMayDownload(any())).thenReturn("Dragons");
+        if (trashed) {
+            controller.exportFromTrash(place, request, response);
+        } else {
+            controller.export(place, request, response);
+        }
+        ArgumentCaptor<Runnable> stillMay = ArgumentCaptor.forClass(Runnable.class);
+        verify(exports).send(any(), any(), any(), any(), stillMay.capture());
+        stillMay.getValue().run();
+
+        doThrow(new ResponseStatusException(HttpStatus.UNAUTHORIZED)).when(letIn).require(request, place);
+
+        assertThatThrownBy(stillMay.getValue()::run).isInstanceOf(ResponseStatusException.class);
     }
 
     private Map<String, Runnable> changes() {

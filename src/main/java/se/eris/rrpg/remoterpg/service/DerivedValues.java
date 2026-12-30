@@ -199,7 +199,8 @@ public final class DerivedValues {
      * The text as a sheet shows it: each {@code {name}} of one of the sheet's derived values, e.g. "1T8+2{skadebonus}",
      * is replaced by its current value ("1T8+2+T4"; nothing for an empty value). Names match trimmed and ignoring
      * case. A name with no value, or whose value could not be worked out or is longer than {@link #MAX_FILLED_IN}, is
-     * left as written. The frontend's {@code fillDerived} does the same for the sheet it shows, however long.
+     * left as written. The frontend's {@code fillDerived} does the same for the sheet it shows, with longer values too
+     * except in the names of skills.
      */
     public static String fillIn(@Nullable String text, List<CharacterSheetDto.Value> values) {
         if (text == null || values.isEmpty() || text.indexOf('{') < 0) {

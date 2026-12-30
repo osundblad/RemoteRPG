@@ -130,6 +130,16 @@ describe('skillRowsOf', () => {
     ]);
     expect(skillRowsOf(null)).toEqual([]);
   });
+
+  it('leaves a long derived value out of a name, as a sheet may have hundreds of skills', () => {
+    const [row] = skillRowsOf(
+      sheet({
+        skills: [{ name: 'Dodge {long}', value: 3 }],
+        values: [{ name: 'long', section: 'none', value: 'x'.repeat(201) }],
+      }),
+    );
+    expect(row.shown).toBe('Dodge {long}');
+  });
 });
 
 describe('weaponRowsOf', () => {

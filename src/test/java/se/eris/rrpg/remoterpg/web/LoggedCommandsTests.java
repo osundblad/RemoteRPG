@@ -46,7 +46,9 @@ class LoggedCommandsTests {
                 (t, id) -> t.resources().setResource(t.sessionId, id, null, t.actor),
                 (t, _) -> t.resources().rest(t.sessionId, null, t.actor),
                 (t, _) -> new TimeController(t.publisher, t.time, mock(TokenCommands.class), t.dice, t.throttles)
-                        .move(t.sessionId, null, t.actor));
+                        .move(t.sessionId, null, t.actor),
+                (t, _) -> new TimeController(t.publisher, t.time, mock(TokenCommands.class), t.dice, t.throttles)
+                        .update(t.sessionId, null, t.actor));
     }
 
     private ResourceController resources() {

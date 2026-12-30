@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import org.mockito.InOrder;
 import org.springframework.context.ApplicationEventPublisher;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,7 +26,9 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -68,6 +71,22 @@ class AccountDeletionFailureTests {
         assertThatThrownBy(this::delete).isSameAs(first);
 
         assertThat(first.getSuppressed()).containsExactly(then);
+    }
+
+    /** One stored just before the first were ended would count for the same person's next account. */
+    @Test
+    void signInsMadeWhileTheAccountIsDeletedEndToo_andAFailureOfThatUndoesNothing() {
+        when(users.startDeletion(actor, user, true)).thenReturn(started);
+        when(users.delete(user, started)).thenReturn(true);
+        doNothing().doThrow(new DataAccessResourceFailureException("no connection")).when(signIns).endAll(any());
+
+        delete();
+
+        InOrder inOrder = inOrder(users, signIns);
+        inOrder.verify(signIns).endAll(started.ways());
+        inOrder.verify(users).delete(user, started);
+        inOrder.verify(signIns).endAll(started.ways());
+        verify(users, never()).deletionFailed(any(), any());
     }
 
     @Test

@@ -275,6 +275,23 @@ describe('DicePanel', () => {
     });
   });
 
+  it('works out what came up of a result once, however often the log is drawn', () => {
+    const result = sum(many(11, 4, 2));
+    let read = 0;
+    const counted = new Proxy(result, {
+      get: (target, key, self) => {
+        read += key === 'parts' ? 1 : 0;
+        return Reflect.get(target, key, self);
+      },
+    });
+    const first = roll({ results: [counted] });
+    const { fixture } = setup([first]);
+    const once = read;
+    fixture.componentInstance['describe'](counted);
+    expect(once).toBeGreaterThan(0);
+    expect(read).toBe(once);
+  });
+
   it('says what a roll was for before what was rolled, when it says', () => {
     const { el } = setup([
       roll({ label: 'Hit location of Orc', notation: 'd20' }),

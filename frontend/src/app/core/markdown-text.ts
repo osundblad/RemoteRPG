@@ -9,6 +9,9 @@ const MAX_NESTING = 40;
 /** How many cells short table rows may be filled up with, in all the tables of a text. */
 const MAX_ADDED_CELLS = 5_000;
 
+/** An address whose path comes where its host should be, which a browser would take as the host. */
+const HOST_LOST = /^(https?|ftp):\/\/\//i;
+
 /**
  * Markdown as users write it: a line break is kept, an address or email becomes a link, and HTML is shown as the text
  * it is. A name with a dot in it (`readme.md`, `goblin.it`) is no address.
@@ -21,6 +24,10 @@ const markdown = new MarkdownIt({
 });
 markdown.linkify.set({ fuzzyLink: false });
 markdown.linkify.add('//', null);
+
+// The library's reading of an address leaves out a host of more than 255 characters: the link would lead elsewhere
+const mayLink = markdown.validateLink;
+markdown.validateLink = (url) => mayLink(url) && !HOST_LOST.test(url);
 
 // <del>, as GitHub has it, and the columns of a table told by an attribute: inline styles are not kept
 markdown.renderer.rules['s_open'] = () => '<del>';

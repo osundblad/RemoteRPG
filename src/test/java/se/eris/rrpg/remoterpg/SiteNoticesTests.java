@@ -125,7 +125,11 @@ class SiteNoticesTests {
             assertRefused(HttpStatus.BAD_REQUEST, "Write", () -> notices.putUp(Level.INFO, null, null));
             assertRefused(HttpStatus.BAD_REQUEST, "at most 500",
                     () -> notices.putUp(Level.INFO, "x".repeat(SiteNotices.MAX_LENGTH + 1), null));
+            String halfAnEmoji = String.valueOf((char) 0xD83C);
+            assertRefused(HttpStatus.BAD_REQUEST, "half a character",
+                    () -> notices.putUp(Level.INFO, "Party " + halfAnEmoji + "!", null));
             assertThat(notices.up()).isEmpty();
+            putUp(Level.INFO, "Party " + Character.toString(0x1F389));
 
             assertThat(putUp(Level.INFO, "x".repeat(SiteNotices.MAX_LENGTH)).text())
                     .hasSize(SiteNotices.MAX_LENGTH);
