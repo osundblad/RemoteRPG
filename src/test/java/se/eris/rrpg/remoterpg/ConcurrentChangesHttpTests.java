@@ -101,12 +101,8 @@ class ConcurrentChangesHttpTests {
         return count == null ? 0 : count;
     }
 
-    private void awaitWaiting(int count) throws InterruptedException {
-        long until = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-        while (waitingForLocks() < count) {
-            assertThat(System.nanoTime()).as("%d waiting for the lock", count).isLessThan(until);
-            Thread.sleep(10);
-        }
+    private void awaitWaiting(int count) {
+        Waits.until(count + " waiting for the lock", () -> waitingForLocks() >= count);
     }
 
     private String calendar(String path) throws Exception {
@@ -195,12 +191,7 @@ class ConcurrentChangesHttpTests {
                     "{\"userId\":\"" + coraUser + "\"}"));
             awaitWaiting(1); // the change of owner holds the campaign's turn, writing it
             switching = async(() -> ann.post("/api/admin/sessions/" + campaign + "/enter", ""));
-            long until = System.nanoTime() + Duration.ofSeconds(10).toNanos();
-            while (!aRequestWaitsForTheTurn()) {
-                assertThat(System.nanoTime()).as("the switch waits for the turn")
-                        .isLessThan(until);
-                Thread.sleep(10);
-            }
+            Waits.until("the switch to wait for the turn", ConcurrentChangesHttpTests::aRequestWaitsForTheTurn);
             lock.rollback();
         }
         assertThat(giving.get(10, TimeUnit.SECONDS).statusCode()).as("the change of owner").isEqualTo(200);

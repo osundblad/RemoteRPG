@@ -7,6 +7,8 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 
+import se.eris.rrpg.remoterpg.Waits;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.List;
@@ -162,10 +164,7 @@ class CoalescingRunnerTests {
             }
             assertThat(done.await(10, TimeUnit.SECONDS)).isTrue();
         }
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (!runner.idle() && System.nanoTime() < deadline) {
-            Thread.onSpinWait();
-        }
+        Waits.until("the last run to end", runner::idle);
         pool.shutdown();
 
         assertThat(runner.idle()).isTrue();
