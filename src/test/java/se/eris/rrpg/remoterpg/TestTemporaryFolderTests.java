@@ -16,12 +16,17 @@ class TestTemporaryFolderTests {
     @TempDir
     Path folder;
 
-    /** What keeps the download tests from counting another server's archives (see the surefire plugin). */
+    /**
+     * What keeps the download tests from counting another server's archives, another test JVM's too (see the surefire
+     * plugin).
+     */
     @Test
-    void theTestsHaveATemporaryFolderOfTheBuildsOwn() {
+    void eachTestJvmHasATemporaryFolderOfItsOwnInTheBuilds() {
         Path temporary = Path.of(System.getProperty("java.io.tmpdir"));
 
-        assertThat(temporary).endsWith(Path.of("target", "test-tmp")).isDirectory();
+        assertThat(temporary).isDirectory();
+        assertThat(temporary.getParent()).endsWith(Path.of("target", "test-tmp"));
+        assertThat(temporary.getFileName().toString()).matches("[1-9][0-9]*");
     }
 
     @Test
