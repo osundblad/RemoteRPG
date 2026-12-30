@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.web;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -9,6 +10,7 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.test.context.TestPropertySource;
 import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.HttpTestClient;
+import se.eris.rrpg.remoterpg.TestTags;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.BufferedReader;
@@ -25,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 /** Bodies whose rest does not come take no more than their share, and are read only from who may send them. */
+@Tag(TestTags.SLOW)
 @ApplicationTest
 @TestPropertySource(properties = {"rrpg.max-body=1MB", "rrpg.bodies.at-once=16MB", "rrpg.bodies.start=1s"})
 @Timeout(value = 60, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)

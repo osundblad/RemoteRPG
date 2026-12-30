@@ -139,6 +139,7 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
  */
 @Tag(TestTags.SPRING)
 @Tag(TestTags.DOCKER)
+@Tag(TestTags.SLOW)
 @Import({TestcontainersConfiguration.class, CountedSql.class})
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
 @AutoConfigureMockMvc
