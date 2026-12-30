@@ -82,6 +82,8 @@ public class MapService {
     private final TravelSuggestions suggestions;
     /** What is on the travel maps. */
     private final TravelMaps travelMaps;
+    /** Whose the PCs in the parties of the travel maps are. */
+    private final PartyPlayers partyPlayers;
     /** What is taken now, on top of the most the code takes. */
     private final Limits limits;
 
@@ -89,7 +91,8 @@ public class MapService {
                       LightChanges lights, LightService light, PlayState state, UndoStash undo,
                       StoredImageRepository images, ImageDimensions dimensions, TokenApproaches approaches,
                       TimeKeeper time, CombatTracker combats, TravelMaps travelMaps, TravelSuggestions suggestions,
-                      Limits limits) {
+                      PartyPlayers partyPlayers, Limits limits) {
+        this.partyPlayers = partyPlayers;
         this.limits = limits;
         this.suggestions = suggestions;
         this.travelMaps = travelMaps;
@@ -607,8 +610,10 @@ public class MapService {
         }
         boolean revealed = map.isRevealed();
         time.forgetMap(map);
+        Runnable partyNews = partyPlayers.news(sessionId);
         maps.delete(map); // with its tokens, walls, objects, drawings, notes and fog
         sheets.deleteOrphans(sessionId);
+        partyNews.run();
         // What the server keeps of it in memory goes once it is gone for good: when the deletion fails, it is kept.
         state.afterCommit(() -> {
             light.forget(List.of(mapId));
