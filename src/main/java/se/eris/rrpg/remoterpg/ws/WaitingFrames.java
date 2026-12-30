@@ -10,9 +10,12 @@ import org.springframework.messaging.support.ExecutorChannelInterceptor;
 import org.springframework.messaging.support.ExecutorSubscribableChannel;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.messaging.support.MessageHeaderInitializer;
+import org.springframework.messaging.support.NativeMessageHeaderAccessor;
 import org.springframework.stereotype.Component;
 
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
@@ -27,9 +30,11 @@ import java.util.concurrent.atomic.AtomicLong;
  * has been handled by each of the channel's handlers ({@link #afterMessageHandled}; it may wait for its campaign's
  * turn on its way), or refused or dropped on its way into the channel ({@link #afterSendCompletion}); a message
  * that holds no whole command (the start of one sent in parts, whose bytes STOMP's decoder keeps, up to the size of a
- * message) at once. Each command waiting counts {@link #COMMAND_BYTES} more besides, about what it takes in memory
+ * message) at once. The message that brings the last of a command sent in parts counts the parts before it too
+ * ({@link #readsInAll}). Each command waiting counts {@link #COMMAND_BYTES} more besides, about what it takes in memory
  * however short it was sent: otherwise a connection could have hundreds of thousands of tiny commands waiting (an
- * {@code ACK} is 6 bytes), each taking a kilobyte. The commands are found as the STOMP handler reads them: it is given
+ * {@code ACK} is 6 bytes), each taking a kilobyte. Each of its headers counts {@link #HEADER_BYTES} for the same reason
+ * ({@link #countHeaders}). The commands are found as the STOMP handler reads them: it is given
  * this as its header initializer, which marks each command read from the message being received on this thread with
  * that message's {@link Batch}. Its decoder asks for the headers as soon as it has read a frame's command, so some
  * of those marked never reach the connection's queue (a frame cut short or not well formed, one the handler refuses):
@@ -49,6 +54,8 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
     static final long MAX_BYTES = 4L * 1024 * 1024;
     /** What each command waiting counts besides the bytes it was sent in: about what it takes in memory, at least. */
     static final long COMMAND_BYTES = 1024;
+    /** What each header of a command waiting counts, of a few bytes as sent: at least what it takes in memory. */
+    static final long HEADER_BYTES = 256;
 
     /** The header that marks a command read from a message with its {@link Command}. */
     static final String HEADER = "rrpgWaitingCommand";
@@ -122,7 +129,8 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
      */
     private static final class Batch {
         private final Connection connection;
-        private final long bytes;
+        /** Only the receiving thread changes it, while it holds the batch itself. */
+        private long bytes;
         private final AtomicInteger holders = new AtomicInteger(1);
         /**
          * The commands read from the message, until it has been settled; only the receiving thread reads and changes
@@ -133,6 +141,22 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
         Batch(Connection connection, long bytes) {
             this.connection = connection;
             this.bytes = bytes;
+        }
+
+        /** The message is read with what came before it of its command: {@code all} bytes together count from now on. */
+        void readsInAll(long all) {
+            if (all > bytes) {
+                connection.add(all - bytes);
+                bytes = all;
+            }
+        }
+
+        /** Stops the reading of the message, and drops the connection, once it has too much waiting. */
+        void requireRoom() {
+            if (connection.bytes.get() > MAX_BYTES) {
+                connection.dropped = true;
+                throw new TooMuchWaiting();
+            }
         }
 
         /** A command read from the message: it holds the message's bytes, and counts its own. */
@@ -185,6 +209,8 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
         private @Nullable MessageHeaderAccessor accessor;
         /** Set once the command has reached the channel: it was queued. */
         private volatile boolean reached;
+        /** What the command counts itself; only the receiving thread changes it, before the command is queued. */
+        private long own = COMMAND_BYTES;
         private final AtomicBoolean done = new AtomicBoolean();
         /**
          * The channel's handlers still to handle the command, less those that have: each handler's task may finish
@@ -197,6 +223,13 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
         Command(Batch batch, @NonNull MessageHeaderAccessor accessor) {
             this.batch = batch;
             this.accessor = accessor;
+        }
+
+        /** The command has been read, with so many headers. */
+        void hasHeaders(int headers) {
+            long more = headers * HEADER_BYTES;
+            own += more;
+            batch.connection.add(more);
         }
 
         /** The command went to that many handlers, each of which may have handled it already. */
@@ -218,7 +251,7 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
         /** The command no longer waits: it no longer counts, nor holds its message's bytes. */
         void done() {
             if (done.compareAndSet(false, true)) {
-                batch.connection.add(-COMMAND_BYTES);
+                batch.connection.add(-own);
                 batch.release();
             }
         }
@@ -282,11 +315,48 @@ public class WaitingFrames implements ExecutorChannelInterceptor, MessageHeaderI
         // connection closes on this thread meanwhile reaches the channel and ends the connection there
         if (batch != null && !batch.connection.dropped) {
             accessor.setHeader(HEADER, batch.command(accessor));
-            if (batch.connection.bytes.get() > MAX_BYTES) {
-                batch.connection.dropped = true;
-                throw new TooMuchWaiting();
+            batch.requireRoom();
+        }
+    }
+
+    /**
+     * Tells how many bytes the message being received on this thread is read with, those that came before it of a
+     * command sent in parts too: they count until its commands have been handled, as they are kept with them. Nothing
+     * when no message is being received.
+     *
+     * @throws TooMuchWaiting when the connection has too much waiting with them: the message is not to be read
+     */
+    static void readsInAll(int bytes) {
+        Batch batch = RECEIVING.get();
+        if (batch != null) {
+            batch.readsInAll(bytes);
+            batch.requireRoom();
+        }
+    }
+
+    /**
+     * Counts the headers of the commands read from the message being received on this thread, until each is handled.
+     *
+     * @throws TooMuchWaiting when the connection has too much waiting with them: none of the commands is to be queued
+     */
+    static void countHeaders(List<Message<byte[]>> commands) {
+        for (Message<byte[]> message : commands) {
+            if (message.getHeaders().get(HEADER) instanceof Command command) {
+                command.hasHeaders(headersOf(message));
+                command.batch.requireRoom();
             }
         }
+    }
+
+    /** How many headers the client gave the command, each value of a repeated one counted. */
+    private static int headersOf(Message<?> message) {
+        int count = 0;
+        if (message.getHeaders().get(NativeMessageHeaderAccessor.NATIVE_HEADERS) instanceof Map<?, ?> headers) {
+            for (Object values : headers.values()) {
+                count += values instanceof List<?> list ? list.size() : 1;
+            }
+        }
+        return count;
     }
 
     /**

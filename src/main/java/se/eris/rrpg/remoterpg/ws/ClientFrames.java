@@ -208,10 +208,12 @@ public class ClientFrames extends StompDecoder {
         }
         List<Message<byte[]>> frames;
         try {
+            WaitingFrames.readsInAll(byteBuffer.remaining());
             frames = super.decode(byteBuffer, partialMessageHeaders);
             if (order != null && byteBuffer.hasRemaining()) {
                 requireLength(partialMessageHeaders);
             }
+            WaitingFrames.countHeaders(frames);
         } catch (WaitingFrames.TooMuchWaiting stopped) {
             return List.of();
         } catch (RuntimeException unreadable) {
