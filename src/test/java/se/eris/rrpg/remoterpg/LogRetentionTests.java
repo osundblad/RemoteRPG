@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.output.OutputFrame.OutputType;
@@ -25,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * megabytes of each container's own output. The Caddyfile is read by the Caddy image docker-compose.yaml pins, as
  * production reads it.
  */
+@Tag(TestTags.DOCKER)
 class LogRetentionTests {
 
     private static final long DAY_IN_NANOS = Duration.ofDays(1).toNanos();

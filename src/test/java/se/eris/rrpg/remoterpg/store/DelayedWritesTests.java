@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.store;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
@@ -17,6 +18,7 @@ import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import se.eris.rrpg.remoterpg.TestTags;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Participant;
@@ -71,6 +73,7 @@ import static org.mockito.Mockito.when;
  * Changes wait until the oldest of a campaign has waited the delay, then are written at once, each thing once with what
  * it is now; what fails waits again; a campaign goes from memory only with nothing unwritten; a stop writes all.
  */
+@Tag(TestTags.SLOW)
 @ExtendWith(OutputCaptureExtension.class)
 class DelayedWritesTests {
 

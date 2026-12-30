@@ -2,11 +2,13 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import se.eris.rrpg.remoterpg.TestTags;
 import se.eris.rrpg.remoterpg.TestcontainersConfiguration;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
@@ -46,6 +48,8 @@ import static org.mockito.Mockito.when;
  * other test classes' users would be too. No interval between messages, so each sign-up is told at once; {@link
  * Throttled} has one.
  */
+@Tag(TestTags.SPRING)
+@Tag(TestTags.DOCKER)
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = {
         "rrpg.auth.superadmins=boss@example.com, other.boss@example.com",

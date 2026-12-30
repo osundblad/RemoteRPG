@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -26,6 +27,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A context and database of its own, not the shared one ({@link ApplicationTest}): it has superadmins of its
  * own, as the tests sign them in and change what they may do.
  */
+@Tag(TestTags.SPRING)
+@Tag(TestTags.DOCKER)
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "rrpg.auth.superadmins=Boss@example.com, other.boss@example.com")
 class UsersTests {

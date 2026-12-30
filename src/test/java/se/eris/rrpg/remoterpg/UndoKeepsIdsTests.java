@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -63,6 +64,8 @@ import static se.eris.rrpg.remoterpg.Refusals.refused;
  * The id of what was deleted is nobody else's for as long as an undo may bring the thing back with it. What is changed
  * here waits until the test has it written.
  */
+@Tag(TestTags.SPRING)
+@Tag(TestTags.DOCKER)
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
 class UndoKeepsIdsTests {

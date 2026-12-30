@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -56,6 +57,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A campaign goes on when something in it cannot be written: what is written as it commits (a member, a map, a setting)
  * is, with everything else that waited, and what the database refuses, or another transaction has, waits by itself.
  */
+@Tag(TestTags.SPRING)
+@Tag(TestTags.DOCKER)
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
 @ExtendWith(OutputCaptureExtension.class)

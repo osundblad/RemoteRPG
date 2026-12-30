@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import se.eris.rrpg.remoterpg.domain.SheetData;
@@ -12,6 +13,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** A sheet's skills move from their own column into its JSON data, beside its field values, and the column goes. */
+@Tag(TestTags.DOCKER)
 class SheetSkillsMigrationTests {
 
     @RegisterExtension

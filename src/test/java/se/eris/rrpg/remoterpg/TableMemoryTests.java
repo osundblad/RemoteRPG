@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -114,6 +115,8 @@ class TableMemoryTests {
         return ManagementFactory.getMemoryMXBean().getHeapMemoryUsage().getUsed();
     }
 
+    @LocalOnly("slow there, and what it measures varies with the memory of the servers the test JVM keeps")
+    @Tag(TestTags.SLOW)
     @ParameterizedTest(name = "{0}")
     @MethodSource("kinds")
     void tablesTakeNoMoreMemoryThanTwelveTimesWhatTheyCountAs(String kind, String content) {

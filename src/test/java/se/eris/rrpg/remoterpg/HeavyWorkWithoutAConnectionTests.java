@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg;
 import com.zaxxer.hikari.HikariDataSource;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -91,6 +92,8 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
  * Work that may take seconds, reading tables and rolling on them, holds no connection to the database while it is
  * done: there are few of those, and everybody needs one now and then.
  */
+@Tag(TestTags.SPRING)
+@Tag(TestTags.DOCKER)
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
 class HeavyWorkWithoutAConnectionTests {

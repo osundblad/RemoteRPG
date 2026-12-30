@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -17,6 +18,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The production profile's sign-in gate with Discord alone: Google's client left "unset", as docker-compose.yaml passes
  * it when the env file has none. The app starts, offers Discord only, and has no Google client to send anybody to.
  */
+@Tag(TestTags.SPRING)
+@Tag(TestTags.DOCKER)
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = {"GOOGLE_CLIENT_ID=unset", "GOOGLE_CLIENT_SECRET=unset",
         "DISCORD_CLIENT_ID=discord-test", "DISCORD_CLIENT_SECRET=discord-secret"})

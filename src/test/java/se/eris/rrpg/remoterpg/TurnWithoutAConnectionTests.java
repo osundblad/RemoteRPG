@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg;
 
 import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -46,6 +47,8 @@ import static org.awaitility.Awaitility.await;
  * the turn needs one to be done with it. Changing tables, which are no
  * campaign's, waits for no turn at all.
  */
+@Tag(TestTags.SPRING)
+@Tag(TestTags.DOCKER)
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
 class TurnWithoutAConnectionTests {

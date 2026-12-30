@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -20,6 +21,8 @@ import java.nio.file.Path;
  * a folder) skips it rather than waiting forever. The tutorial's generate.sh starts it with that variable and
  * {@code -Dtest=TutorialServer}.
  */
+@Tag(TestTags.SPRING)
+@Tag(TestTags.DOCKER)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT, properties = "server.port=18299")
 @Import({TestcontainersConfiguration.class, DevSignInConfiguration.class})
 @EnabledIfEnvironmentVariable(named = "RRPG_TUTORIAL_SERVER", matches = "1")

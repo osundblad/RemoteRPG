@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.SettingsChange;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
@@ -97,6 +98,8 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
  * written once the database is back. Only what is written as it commits (a new map) fails meanwhile, at once and in
  * words.
  */
+@Tag(TestTags.SPRING)
+@Tag(TestTags.DOCKER)
 @Import({TestcontainersConfiguration.class, PlayWhileTheDatabaseIsAwayTests.Away.class})
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
 @AutoConfigureMockMvc

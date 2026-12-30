@@ -4,6 +4,7 @@ import com.zaxxer.hikari.HikariDataSource;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -63,6 +64,9 @@ import static org.awaitility.Awaitility.await;
  * Who waits for one of the few threads that calculate has no connection to the database meanwhile: there are few of
  * those too, and as many boards or changes that wait with one as the pool has would leave none for anybody else.
  */
+@Tag(TestTags.SPRING)
+@Tag(TestTags.DOCKER)
+@Tag(TestTags.SLOW)
 @Import({TestcontainersConfiguration.class, CountedSql.class})
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
 @AutoConfigureMockMvc

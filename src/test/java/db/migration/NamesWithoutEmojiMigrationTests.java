@@ -1,9 +1,11 @@
 package db.migration;
 
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import se.eris.rrpg.remoterpg.MigrationDatabase;
+import se.eris.rrpg.remoterpg.TestTags;
 import se.eris.rrpg.remoterpg.service.DisplayNames;
 
 import java.sql.SQLException;
@@ -16,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * them, becomes "Player", and one that then shows as another user's is numbered (see
  * {@link V127__names_without_emoji}).
  */
+@Tag(TestTags.DOCKER)
 class NamesWithoutEmojiMigrationTests {
 
     @RegisterExtension

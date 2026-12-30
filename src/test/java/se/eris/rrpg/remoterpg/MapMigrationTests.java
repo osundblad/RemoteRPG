@@ -1,11 +1,13 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Campaigns created before the multiple maps feature must keep everything on one revealed map. */
+@Tag(TestTags.DOCKER)
 class MapMigrationTests {
 
     @RegisterExtension

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -13,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * that showed the same bytes share them, while another campaign keeps its own; every picture keeps its id and shows
  * what it showed.
  */
+@Tag(TestTags.DOCKER)
 class ImageDataMigrationTests {
 
     @RegisterExtension

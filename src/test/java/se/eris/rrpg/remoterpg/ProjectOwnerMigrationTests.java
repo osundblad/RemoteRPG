@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import se.eris.rrpg.remoterpg.config.BeforeV86ProjectNames;
@@ -13,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * Table projects owned by an email go to the user with that email (V86), so they stay theirs when it changes; projects
  * of one name under emails that differ only in case are renamed first ({@link BeforeV86ProjectNames}).
  */
+@Tag(TestTags.DOCKER)
 class ProjectOwnerMigrationTests {
 
     @RegisterExtension

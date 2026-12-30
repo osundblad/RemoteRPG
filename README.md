@@ -833,6 +833,8 @@ only run a server without the gate for people you trust.
 ```bash
 ./mvnw test                                   # backend (needs Docker for Testcontainers), in two JVMs at once;
                                               # -DforkCount=1 runs the tests in one
+./mvnw test -DexcludedGroups='docker | slow'  # the quick ones only, without Docker (tags: spring, docker, slow,
+                                              # local-only; see TestTags in the test sources)
 cd frontend && npx ng test --watch=false      # frontend unit tests
 cd frontend && npm run test:coverage          # the same, with a coverage report in frontend/coverage/
 cd frontend && npx ng lint                    # ESLint, with the Angular template and accessibility rules

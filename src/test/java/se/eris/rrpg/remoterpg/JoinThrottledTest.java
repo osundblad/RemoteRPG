@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 
@@ -15,6 +16,8 @@ import java.lang.annotation.Target;
  * Docker Desktop's gateway is in production), so a browser is counted by its cookie or by who it is known as, not by
  * its address. The test classes with it share one context and database.
  */
+@Tag(TestTags.SPRING)
+@Tag(TestTags.DOCKER)
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @Documented

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.repository;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -8,6 +9,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.TestCampaign;
+import se.eris.rrpg.remoterpg.TestTags;
 import se.eris.rrpg.remoterpg.TestcontainersConfiguration;
 import se.eris.rrpg.remoterpg.dto.RollDto;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
@@ -21,6 +23,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 /** The rolls' rows: a roll's id is the client's, its row's key the campaign's own. */
+@Tag(TestTags.SPRING)
+@Tag(TestTags.DOCKER)
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest
 class DiceRollLogRepositoryTests {

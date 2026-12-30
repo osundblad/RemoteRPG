@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import se.eris.rrpg.remoterpg.dto.SamplePictureDto;
@@ -13,6 +14,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * The image library's labels on the sample pictures (V135): a server with no labels gets a few to start with, once; one
  * that has labels gets none.
  */
+@Tag(TestTags.DOCKER)
 class SamplePictureLabelsMigrationTests {
 
     @RegisterExtension

@@ -4,6 +4,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -31,6 +32,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * image of the backup service: a backup is restored beside the live database and swapped in by renaming, the replaced
  * database is kept to swap back, and the app's migrations then bring an older backup up to date.
  */
+@Tag(TestTags.DOCKER)
+@Tag(TestTags.SLOW)
 class RestoreDbScriptTests {
 
     private static final String SCRIPT = "/restore-db.sh";

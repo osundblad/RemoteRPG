@@ -4,6 +4,7 @@ import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -26,6 +27,7 @@ import static org.awaitility.Awaitility.await;
  * finds the state a backup cut short left behind when it starts, a backup asked for (the dump, what is written to
  * backup_state, and which older backups are kept), and a backup to Google Drive when no folder is set up for it.
  */
+@Tag(TestTags.DOCKER)
 class BackupScriptTests {
 
     private static final String SCRIPT = "/backup.sh";

@@ -1,11 +1,13 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Each campaign there was before V134 has an id of its latest save from then on, its own; it goes with the campaign. */
+@Tag(TestTags.DOCKER)
 class CampaignSaveMigrationTests {
 
     @RegisterExtension

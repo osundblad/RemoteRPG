@@ -1,11 +1,13 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The travel maps there were before V141 count as painted all over, and their sites stay in the middle of their hexes. */
+@Tag(TestTags.DOCKER)
 class TravelMapShoreMigrationTests {
 
     private static final String CAMPAIGN = "00000000-0000-0000-0000-000000000001";

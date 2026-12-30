@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import se.eris.rrpg.remoterpg.dto.SettingsChange;
 import se.eris.rrpg.remoterpg.security.SessionLogin;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
@@ -136,6 +137,8 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
  * with a change that is written as it commits (a new map). Nor does what only reads the play state (a measure, a ping,
  * an area template, a read of the board): its read-only transaction takes no connection from the pool.
  */
+@Tag(TestTags.SPRING)
+@Tag(TestTags.DOCKER)
 @Import({TestcontainersConfiguration.class, CountedSql.class})
 @SpringBootTest(properties = "rrpg.store.flush-delay=1h")
 @AutoConfigureMockMvc

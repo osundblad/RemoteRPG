@@ -1,11 +1,13 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The one notice of the home page there was before V129 stays up as a warning, as old as it was; an empty one goes. */
+@Tag(TestTags.DOCKER)
 class HomeNoticesMigrationTests {
 
     @RegisterExtension

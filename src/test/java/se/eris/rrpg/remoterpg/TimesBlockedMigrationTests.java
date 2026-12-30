@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -11,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Every user gets a count of the times they have been blocked (V121): 1 for those blocked now, so that no sign-in or
  * campaign login of theirs from before (which counts as made at 0) works once they are let back in; 0 for the rest.
  */
+@Tag(TestTags.DOCKER)
 class TimesBlockedMigrationTests {
 
     @RegisterExtension

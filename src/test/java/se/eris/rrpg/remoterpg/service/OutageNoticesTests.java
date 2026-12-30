@@ -1,10 +1,12 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import se.eris.rrpg.remoterpg.TestTags;
 import se.eris.rrpg.remoterpg.service.TelegramMessages.Sent;
 import se.eris.rrpg.remoterpg.store.DatabaseWatch;
 
@@ -33,6 +35,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** When the admins are told on Telegram that the database is away, and that it works again: looked at every 5 s. */
+@Tag(TestTags.SLOW)
 class OutageNoticesTests {
 
     private static final Instant START = Instant.parse("2026-12-25T18:00:00Z");

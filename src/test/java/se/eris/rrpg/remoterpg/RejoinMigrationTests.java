@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -8,6 +9,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** Players that joined before rejoin keys existed get a key too, so they can use the feature. */
+@Tag(TestTags.DOCKER)
 class RejoinMigrationTests {
 
     @RegisterExtension
