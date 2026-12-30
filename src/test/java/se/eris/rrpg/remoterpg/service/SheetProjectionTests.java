@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.ApplicationEventPublisher;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
@@ -49,6 +50,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /** What a changed sheet puts on its tokens and shows, worked out from the campaign's derived values. */
@@ -61,6 +63,7 @@ class SheetProjectionTests {
     private final CampaignOrder order = mock(CampaignOrder.class);
     private final SheetProjection projection = new SheetProjection(tokens, generator, tokenCache, changes, order,
             new Processors());
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     private final UUID project = UUID.randomUUID();
     private final GameSession session = new GameSession("Campaign", "ABCDEF");
 
@@ -306,11 +309,11 @@ class SheetProjectionTests {
 
         assertThat(derived.get()).as("still used by another").isSameAs(tables);
         assertThat(read).hasValue(1);
-        campaign.letGoOfTables();
+        campaign.rest();
         WeakReference<List<Table>> held = new WeakReference<>(new ArrayList<>());
         SheetCampaign alone = campaign();
         alone.derivedTables(held::get).get();
-        alone.letGoOfTables();
+        alone.rest();
         await().until(() -> {
             System.gc();
             return held.get() == null;
@@ -406,6 +409,53 @@ class SheetProjectionTests {
         campaign.waiting(Duration.ofSeconds(1), (left, _) -> assertThat(left).isZero());
     }
 
+    /** A sheet that changed meanwhile is worked out in the turn: with the time that was left before the wait for it. */
+    @Test
+    void theWaitForTheTurnDoesNotCountAgainstTheTimeLimit() {
+        SheetCampaign before = campaign();
+        assertThat(before.derivedBudget().timeUp()).isFalse();
+        before.rest();
+        sleep(DerivedValues.MAX_DURATION.plusMillis(100));
+
+        SheetCampaign now = campaign().after(before);
+
+        assertThat(now.derivedBudget()).isSameAs(before.derivedBudget());
+        assertThat(now.derivedBudget().timeUp()).isFalse();
+        now.waiting(Duration.ofSeconds(1), (left, _) -> assertThat(left).as("for places").isEqualTo(
+                Duration.ofSeconds(1)));
+    }
+
+    @Test
+    void sheetsThatTookLongAreNotWorkedOutAgain() {
+        assertThat(CharacterSheets.isLastTry(1, Duration.ofMillis(500))).isFalse();
+        assertThat(CharacterSheets.isLastTry(1, CharacterSheets.LONGEST_TRYING)).isTrue();
+        assertThat(CharacterSheets.isLastTry(CharacterSheets.MOST_TRIES, Duration.ZERO)).isTrue();
+    }
+
+    /** A new token has no weapons to keep: it gets them as written, and the sheets are worked out once more. */
+    @Test
+    void aNewTokenWhoseWeaponsAreNotWorkedOutGetsThemLater() {
+        CharacterSheetRepository sheets = mock(CharacterSheetRepository.class);
+        SheetCampaigns campaigns = mock(SheetCampaigns.class);
+        CharacterSheets characterSheets = new CharacterSheets(sheets, mock(GameSessionRepository.class), tokens,
+                mock(CampaignGears.class), campaigns, projection, mock(TokenCache.class), mock(PlayState.class),
+                TestLimits.asBuilt(), mock(PartyNames.class), events);
+        UUID characterId = UUID.randomUUID();
+        when(sheets.findById(characterId)).thenReturn(Optional.of(sheet(characterId)));
+        when(campaigns.load(session.getId())).thenAnswer(_ -> campaign());
+        List<Table> tables = generator.tablesOf(List.of(project), asker);
+        when(generator.tablesOf(List.of(project), asker))
+                .thenThrow(new IllegalArgumentException(DerivedValues.NOT_IN_TIME)).thenReturn(tables);
+
+        assertThat(characterSheets.weapons(characterId)).singleElement()
+                .satisfies(weapon -> assertThat(weapon.getStats().damage()).isEqualTo("1T8{Bonus}"));
+        verify(events).publishEvent(new WeaponsNotWorkedOut(session.getId()));
+
+        assertThat(characterSheets.weapons(characterId)).singleElement()
+                .satisfies(weapon -> assertThat(weapon.getStats().damage()).isEqualTo("1T8+T4"));
+        verifyNoMoreInteractions(events);
+    }
+
     /**
      * When another of the campaign's projects changes while the sheets are worked out, they are worked out again before
      * the turn is taken once more, never in it; when that goes on, what there is is sent.
@@ -419,7 +469,8 @@ class SheetProjectionTests {
         SheetCampaigns campaigns = mock(SheetCampaigns.class);
         PlayState state = mock(PlayState.class);
         CharacterSheets characterSheets = new CharacterSheets(sheets, sessions, tokens, mock(CampaignGears.class),
-                campaigns, projection, mock(TokenCache.class), state, TestLimits.asBuilt(), mock(PartyNames.class));
+                campaigns, projection, mock(TokenCache.class), state, TestLimits.asBuilt(),
+                mock(PartyNames.class), events);
         UUID characterId = token(UUID.randomUUID()).getCharacterId();
         when(sessions.findByRulesContaining(project.toString())).thenReturn(List.of(session));
         when(sessions.findById(session.getId())).thenReturn(Optional.of(session));
@@ -468,7 +519,8 @@ class SheetProjectionTests {
         SheetCampaigns campaigns = mock(SheetCampaigns.class);
         PlayState state = mock(PlayState.class);
         CharacterSheets characterSheets = new CharacterSheets(sheets, sessions, tokens, mock(CampaignGears.class),
-                campaigns, projection, mock(TokenCache.class), state, TestLimits.asBuilt(), mock(PartyNames.class));
+                campaigns, projection, mock(TokenCache.class), state, TestLimits.asBuilt(),
+                mock(PartyNames.class), events);
         GameSession gone = new GameSession("Gone", "code");
         gone.setRules(session.getRules());
         UUID characterId = token(UUID.randomUUID()).getCharacterId();
@@ -512,7 +564,8 @@ class SheetProjectionTests {
         SheetCampaigns campaigns = mock(SheetCampaigns.class);
         PlayState state = mock(PlayState.class);
         CharacterSheets characterSheets = new CharacterSheets(sheets, sessions, tokens, mock(CampaignGears.class),
-                campaigns, projection, mock(TokenCache.class), state, TestLimits.asBuilt(), mock(PartyNames.class));
+                campaigns, projection, mock(TokenCache.class), state, TestLimits.asBuilt(),
+                mock(PartyNames.class), events);
         UUID characterId = token(UUID.randomUUID()).getCharacterId();
         when(sessions.findByRulesContaining(project.toString())).thenReturn(List.of(session));
         when(sessions.findById(session.getId())).thenReturn(Optional.of(session));
@@ -568,7 +621,7 @@ class SheetProjectionTests {
         SheetCampaigns campaigns = mock(SheetCampaigns.class);
         CharacterSheets characterSheets = new CharacterSheets(sheets, mock(GameSessionRepository.class), tokens,
                 mock(CampaignGears.class), campaigns, projection, mock(TokenCache.class), mock(PlayState.class),
-                TestLimits.asBuilt(), mock(PartyNames.class));
+                TestLimits.asBuilt(), mock(PartyNames.class), events);
         UUID characterId = UUID.randomUUID();
         List<Token> copies = List.of(token(characterId), token(characterId), token(characterId));
         when(sheets.findBySessionId(session.getId())).thenReturn(List.of(sheet(characterId)));
@@ -592,7 +645,7 @@ class SheetProjectionTests {
         SheetCampaigns campaigns = mock(SheetCampaigns.class);
         CharacterSheets characterSheets = new CharacterSheets(sheets, mock(GameSessionRepository.class), tokens,
                 mock(CampaignGears.class), campaigns, projection, mock(TokenCache.class), mock(PlayState.class),
-                TestLimits.asBuilt(), mock(PartyNames.class));
+                TestLimits.asBuilt(), mock(PartyNames.class), events);
         UUID characterId = UUID.randomUUID();
         List<Token> copies = List.of(token(characterId), token(characterId));
         copies.forEach(t -> t.getWeapons().add(new TokenWeapon("Sword",
@@ -622,7 +675,7 @@ class SheetProjectionTests {
         SheetCampaigns campaigns = mock(SheetCampaigns.class);
         CharacterSheets characterSheets = new CharacterSheets(sheets, mock(GameSessionRepository.class), tokens,
                 mock(CampaignGears.class), campaigns, projection, mock(TokenCache.class), mock(PlayState.class),
-                TestLimits.asBuilt(), mock(PartyNames.class));
+                TestLimits.asBuilt(), mock(PartyNames.class), events);
         UUID characterId = UUID.randomUUID();
         List<Token> copies = List.of(token(characterId), token(characterId));
         when(tokens.findByCharacterId(session.getId(), characterId)).thenReturn(copies);

@@ -18,10 +18,12 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.when;
 
 /** Several changes of a tables project in a row have its campaigns' sheets worked out again together. */
 class TableRefreshesTests {
@@ -89,6 +91,7 @@ class TableRefreshesTests {
             }
             return null;
         }).when(sheets).refreshCampaign(eq(campaign), eq(publish), any());
+        when(sheets.whoseWork(campaign)).thenReturn("anna");
 
         refreshes.again(sheets, publish).accept(campaign);
 
@@ -108,7 +111,7 @@ class TableRefreshesTests {
     }
 
     @Test
-    void theRestEndsWhenTheServerStops() {
+    void whatChangedWhileItRestedIsGoneThroughWhenTheServerStops() {
         TableRefreshes resting = new TableRefreshes(executor, Duration.ofMinutes(1));
         resting.changed(project, refreshed::add);
         await().until(() -> refreshed.size() == 1);
@@ -116,8 +119,112 @@ class TableRefreshesTests {
         resting.changed(project, refreshed::add);
         resting.stop();
 
-        await().until(() -> resting.projects() == 0);
-        assertThat(refreshed).as("not gone through again").hasSize(1);
+        assertThat(resting.projects()).as("the stop waited for it").isZero();
+        assertThat(refreshed).containsExactly(project, project);
+    }
+
+    @Test
+    void aStopDoesNotWaitLongForAProjectThatTakesLong() {
+        CountDownLatch goOn = new CountDownLatch(1);
+        refreshes.changed(project, _ -> awaited(goOn));
+        long from = System.nanoTime();
+
+        refreshes.stop();
+
+        assertThat(Duration.ofNanos(System.nanoTime() - from))
+                .isBetween(TableRefreshes.LONGEST_STOP.minusMillis(100), TableRefreshes.LONGEST_STOP.plusSeconds(5));
+        goOn.countDown();
+        await().until(() -> refreshes.projects() == 0);
+    }
+
+    /** As a test's context does that is paused while another's is used. */
+    @Test
+    void projectsRestAgainAfterANewStart() throws Exception {
+        TableRefreshes resting = new TableRefreshes(executor, Duration.ofMinutes(1));
+        resting.start();
+        resting.stop();
+        assertThat(resting.isRunning()).isFalse();
+        resting.start();
+        assertThat(resting.isRunning()).isTrue();
+
+        resting.changed(project, refreshed::add);
+        await().until(() -> refreshed.size() == 1);
+        resting.changed(project, refreshed::add);
+        Thread.sleep(200);
+
+        assertThat(refreshed).as("rests").hasSize(1);
+        resting.stop();
+    }
+
+    /** However many campaigns link the same two projects, few are sent their sheets once more at the same time. */
+    @Test
+    void fewCampaignsAreSentTheirSheetsOnceMoreAtTheSameTime() {
+        CharacterSheets sheets = mock(CharacterSheets.class);
+        AtomicInteger now = new AtomicInteger();
+        AtomicInteger most = new AtomicInteger();
+        doAnswer(_ -> {
+            most.accumulateAndGet(now.incrementAndGet(), Math::max);
+            Thread.sleep(30);
+            now.decrementAndGet();
+            return null;
+        }).when(sheets).refreshCampaign(any(), any(), any());
+        when(sheets.whoseWork(any())).thenAnswer(asked -> asked.getArgument(0).toString());
+        Consumer<UUID> again = refreshes.again(sheets, _ -> {
+        });
+
+        for (int i = 0; i < 8; i++) {
+            again.accept(UUID.randomUUID());
+        }
+
+        await().until(() -> refreshes.projects() == 0);
+        assertThat(most).hasValue(TableRefreshes.AGAIN_AT_ONCE);
+        verify(sheets, times(8)).refreshCampaign(any(), any(), any());
+    }
+
+    @Test
+    void aCampaignWhoseOwnerCannotBeToldIsNotLeftOutForGood() {
+        CharacterSheets sheets = mock(CharacterSheets.class);
+        UUID campaign = UUID.randomUUID();
+        when(sheets.whoseWork(campaign)).thenThrow(new IllegalStateException("Not now")).thenReturn("anna");
+        Consumer<UUID> again = refreshes.again(sheets, _ -> {
+        });
+
+        again.accept(campaign);
+        await().until(() -> refreshes.projects() == 0);
+        verify(sheets, never()).refreshCampaign(any(), any(), any());
+        again.accept(campaign);
+
+        await().until(() -> refreshes.projects() == 0);
+        verify(sheets).refreshCampaign(eq(campaign), any(), any());
+    }
+
+    /** Whoever has many campaigns has them go one at a time, and somebody else's goes beside them. */
+    @Test
+    void theCampaignsOfOneOwnerDoNotKeepAnothersWaiting() {
+        CharacterSheets sheets = mock(CharacterSheets.class);
+        UUID others = UUID.randomUUID();
+        CountDownLatch goOn = new CountDownLatch(1);
+        List<UUID> begun = new CopyOnWriteArrayList<>();
+        doAnswer(call -> {
+            begun.add(call.getArgument(0));
+            goOn.await();
+            return null;
+        }).when(sheets).refreshCampaign(any(), any(), any());
+        when(sheets.whoseWork(any())).thenAnswer(asked -> others.equals(asked.getArgument(0)) ? "bo" : "anna");
+        Consumer<UUID> again = refreshes.again(sheets, _ -> {
+        });
+
+        for (int i = 0; i < 8; i++) {
+            again.accept(UUID.randomUUID());
+        }
+        await().until(() -> begun.size() == 1);
+        again.accept(others);
+
+        await().untilAsserted(() -> assertThat(begun).contains(others));
+        assertThat(begun).hasSize(2);
+        goOn.countDown();
+        await().until(() -> refreshes.projects() == 0);
+        assertThat(begun).hasSize(9);
     }
 
     @Test

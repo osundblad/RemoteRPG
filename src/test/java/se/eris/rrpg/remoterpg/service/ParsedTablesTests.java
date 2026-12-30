@@ -12,6 +12,9 @@ import se.eris.rrpg.remoterpg.generator.engine.table.Table;
 import se.eris.rrpg.remoterpg.repository.GeneratorTableRepository;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.LongConsumer;
 import java.util.stream.IntStream;
 import java.lang.ref.WeakReference;
@@ -24,6 +27,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -40,13 +44,17 @@ class ParsedTablesTests {
      */
     private static final TableJson NO_TABLE = new TableJson("none", List.of(), List.of());
 
+    /** How many places one may have for this. */
+    private static final int EACH = 2;
+    private final Processors places = new Processors(4, new SharedPlaces.Bounds(EACH, 4, EACH));
+    private static final TableJson TABLE = new TableJson("a", List.of(), List.of());
     private final TableProjectChanges changes = new TableProjectChanges();
     private volatile Duration wait = Duration.ofSeconds(30);
     /** Tables of any size are read. */
     private static final LongConsumer ANY = _ -> {
     };
     private final ParsedTables parsed = new ParsedTables(_ -> List.of(), ANY,
-            _ -> NO_TABLE, changes, () -> wait);
+            _ -> NO_TABLE, changes, () -> wait, places);
     private final UUID project = UUID.randomUUID();
     private final AtomicInteger reads = new AtomicInteger();
 
@@ -119,6 +127,10 @@ class ParsedTablesTests {
         assertThat(readsOf(another, "rat.txt", 10)).isZero();
     }
 
+    private static List<Table> models(ParsedTables parsed, GeneratorProject project, String asker) {
+        return parsed.models(project, asker, parsed.until());
+    }
+
     private static GeneratorProject project(String owner) {
         GeneratorProject project = mock(GeneratorProject.class);
         when(project.getId()).thenReturn(UUID.randomUUID());
@@ -138,10 +150,10 @@ class ParsedTablesTests {
             Thread.currentThread().interrupt();
         }
         return List.of();
-    }, ANY, _ -> NO_TABLE, changes, () -> wait);
+    }, ANY, _ -> NO_TABLE, changes, () -> wait, places);
 
     private CompletableFuture<List<Table>> asked(GeneratorProject project) {
-        return CompletableFuture.supplyAsync(() -> slow.models(project, project.getOwner()),
+        return CompletableFuture.supplyAsync(() -> models(slow, project, project.getOwner()),
                 Executors.newVirtualThreadPerTaskExecutor());
     }
 
@@ -173,17 +185,17 @@ class ParsedTablesTests {
             read.incrementAndGet();
             return List.of(new GeneratorTableRepository.Stored("long", "x", null,
                     ParsedTables.MAX_PARSED + 1));
-        }, ANY, _ -> table, changes, () -> wait);
+        }, ANY, _ -> table, changes, () -> wait, places);
         GeneratorProject asked = project("anna");
 
-        List<Table> first = large.models(asked, "anna");
-        assertThat(large.models(asked, "bo")).isSameAs(first);
+        List<Table> first = models(large, asked, "anna");
+        assertThat(models(large, asked, "bo")).isSameAs(first);
         assertThat(large.kept(asked.getId())).isSameAs(first);
         assertThat(read).hasValue(1);
 
         changes.changed(asked.getId());
         assertThat(large.kept(asked.getId())).isNull();
-        assertThat(large.models(asked, "bo")).isNotSameAs(first);
+        assertThat(models(large, asked, "bo")).isNotSameAs(first);
         assertThat(read).hasValue(2);
         assertThat(first).hasSize(1); // used until here
     }
@@ -194,12 +206,12 @@ class ParsedTablesTests {
         TableJson table = JsonMapper.builder().build().readValue(
                 "{\"name\": \"long\", \"entries\": [{\"result\": \"x\"}]}", TableJson.class);
         ParsedTables some = new ParsedTables(_ -> List.of(new GeneratorTableRepository.Stored("long",
-                "x", null, ParsedTables.MAX_PARSED)), ANY, _ -> table, changes, () -> wait);
+                "x", null, ParsedTables.MAX_PARSED)), ANY, _ -> table, changes, () -> wait, places);
         int most = (int) (ParsedTables.MAX_PARSED_IN_ALL / ParsedTables.MAX_PARSED);
         List<GeneratorProject> asked = IntStream.rangeClosed(0, most).mapToObj(_ -> project("anna")).toList();
 
         List<WeakReference<List<Table>>> read = asked.stream()
-                .map(project -> new WeakReference<>(some.models(project, "anna"))).toList();
+                .map(project -> new WeakReference<>(models(some, project, "anna"))).toList();
 
         await().until(() -> {
             System.gc();
@@ -210,6 +222,82 @@ class ParsedTablesTests {
                 assertThat(some.kept(project.getId())).isNotNull());
     }
 
+    /** Whoever had the most read loses their own, in how much it is and in how many. */
+    @Test
+    void whoRollsOnManyProjectsPushesOutTheirOwn() {
+        AtomicLong size = new AtomicLong(ParsedTables.MAX_PARSED);
+        ParsedTables some = new ParsedTables(_ -> List.of(new GeneratorTableRepository.Stored("a", "x", null,
+                size.get())), ANY, _ -> TABLE, changes, () -> wait, places);
+        GeneratorProject annas = project("anna");
+        models(some, annas, "anna");
+        List<GeneratorProject> large = Stream.generate(() -> project("bo")).limit(6).toList();
+        large.forEach(project -> models(some, project, "bo"));
+
+        assertThat(keptFor(some, annas)).isTrue();
+        assertThat(keptFor(some, large.getFirst())).isFalse();
+        assertThat(keptFor(some, large.getLast())).isTrue();
+
+        size.set(1);
+        Stream.generate(() -> project("bo")).limit(ParsedTables.PARSED_PROJECTS + 5)
+                .forEach(project -> models(some, project, "bo"));
+        assertThat(keptFor(some, annas)).as("also when there are many small ones").isTrue();
+    }
+
+    /** Whether the project is kept, and not only there as somebody may use it still. */
+    private static boolean keptFor(ParsedTables parsed, GeneratorProject project) {
+        return ((Map<?, ?>) Objects.requireNonNull(ReflectionTestUtils.getField(parsed, "parsed")))
+                .containsKey(project.getId());
+    }
+
+    /** One that took long, begun before a change, does not take the place of what was read after it. */
+    @Test
+    void anOlderReadingIsNotKeptOverANewerOne() {
+        CountDownLatch older = new CountDownLatch(1);
+        AtomicInteger read = new AtomicInteger();
+        ParsedTables some = new ParsedTables(_ -> {
+            if (read.incrementAndGet() == 1) {
+                try {
+                    older.await();
+                } catch (InterruptedException e) {
+                    throw new IllegalStateException(e);
+                }
+            }
+            return List.of();
+        }, ANY, _ -> TABLE, changes, () -> wait, places);
+        GeneratorProject asked = project("anna");
+        CompletableFuture<List<Table>> before = CompletableFuture.supplyAsync(() -> models(some, asked, "anna"),
+                Executors.newVirtualThreadPerTaskExecutor());
+        await().until(() -> read.get() == 1);
+        changes.changed(asked.getId());
+        List<Table> newer = models(some, asked, "bo");
+
+        older.countDown();
+        before.join();
+
+        assertThat(some.kept(asked.getId())).isSameAs(newer);
+        assertThat(read).hasValue(2);
+    }
+
+    /** A roll or a sheet has a place already, and reads its tables in it, whoever else waits for one. */
+    @Test
+    void whoHasAPlaceReadsInIt() {
+        wait = Duration.ZERO;
+        goOn.countDown();
+        List<Processors.Held> held = new ArrayList<>();
+        for (int i = 0; i < EACH; i++) {
+            held.add(CompletableFuture.supplyAsync(() -> places.forSheet("bo", Duration.ZERO)).join());
+        }
+        assertThat(held).doesNotContainNull();
+        assertTooMany(() -> models(slow, project("bo"), "bo"));
+
+        Processors.Held mine = places.forRoll("anna", Duration.ZERO);
+        try {
+            assertThat(models(slow, project("bo"), "bo")).isEmpty();
+        } finally {
+            places.giveBack(mine);
+        }
+    }
+
     /** What a project read again, or grown too large to be kept, took before is not counted any more. */
     @Test
     void aProjectThatChangesOftenPushesNoOtherOut() {
@@ -217,15 +305,15 @@ class ParsedTablesTests {
                 "{\"name\": \"long\", \"entries\": [{\"result\": \"x\"}]}", TableJson.class);
         AtomicInteger length = new AtomicInteger((int) ParsedTables.MAX_PARSED);
         ParsedTables some = new ParsedTables(_ -> List.of(new GeneratorTableRepository.Stored("long",
-                "x", null, length.get())), ANY, _ -> table, changes, () -> wait);
+                "x", null, length.get())), ANY, _ -> table, changes, () -> wait, places);
         GeneratorProject still = project("anna");
         GeneratorProject changing = project("bo");
-        some.models(still, "anna");
+        models(some, still, "anna");
 
         for (int i = 0; i < 12; i++) {
             length.set((int) ParsedTables.MAX_PARSED + i % 2); // every second time too large to be kept
             changes.changed(changing.getId());
-            some.models(changing, "bo");
+            models(some, changing, "bo");
         }
 
         assertThat(ReflectionTestUtils.getField(some, "parsedSize")).isEqualTo(ParsedTables.MAX_PARSED);
@@ -242,9 +330,9 @@ class ParsedTablesTests {
             }
         }, _ -> {
             throw new AssertionError("read");
-        }, changes, () -> wait);
+        }, changes, () -> wait, places);
 
-        assertThatThrownBy(() -> some.models(project("anna"), "anna")).hasMessage("too large: 11");
+        assertThatThrownBy(() -> models(some, project("anna"), "anna")).hasMessage("too large: 11");
     }
 
     /** One that changed since is read again: what the others wait for is from before the change. */
@@ -256,7 +344,7 @@ class ParsedTablesTests {
         changes.changed(asked.getId());
 
         // Another, as few processors leave each only one place
-        CompletableFuture<List<Table>> after = CompletableFuture.supplyAsync(() -> slow.models(asked, "bo"),
+        CompletableFuture<List<Table>> after = CompletableFuture.supplyAsync(() -> models(slow, asked, "bo"),
                 Executors.newVirtualThreadPerTaskExecutor());
 
         await().until(() -> begun.get() == 2);
@@ -270,15 +358,15 @@ class ParsedTablesTests {
     void whoReadsAsManyAsOneMayWaitsAndIsRefused_andAnotherIsNot() {
         wait = Duration.ofMillis(50);
         List<CompletableFuture<List<Table>>> all = new ArrayList<>();
-        for (int i = 0; i < Processors.EACH; i++) {
+        for (int i = 0; i < EACH; i++) {
             all.add(asked(project("anna")));
         }
-        await().until(() -> begun.get() == Processors.EACH);
+        await().until(() -> begun.get() == EACH);
 
-        assertTooMany(() -> slow.models(project("anna"), "anna"));
-        assertThat(begun).hasValue(Processors.EACH);
+        assertTooMany(() -> models(slow, project("anna"), "anna"));
+        assertThat(begun).hasValue(EACH);
         all.add(asked(project("bo")));
-        await().until(() -> begun.get() == Processors.EACH + 1);
+        await().until(() -> begun.get() == EACH + 1);
 
         goOn.countDown();
         assertThat(all).allSatisfy(one -> assertThat(one.join()).isEmpty());
@@ -289,16 +377,16 @@ class ParsedTablesTests {
     void readingSomebodyElsesProjectCountsForWhoAsks() {
         wait = Duration.ofMillis(50);
         List<CompletableFuture<List<Table>>> all = new ArrayList<>();
-        for (int i = 0; i < Processors.EACH; i++) {
+        for (int i = 0; i < EACH; i++) {
             GeneratorProject annas = project("anna");
-            all.add(CompletableFuture.supplyAsync(() -> slow.models(annas, "bo"),
+            all.add(CompletableFuture.supplyAsync(() -> models(slow, annas, "bo"),
                     Executors.newVirtualThreadPerTaskExecutor()));
         }
-        await().until(() -> begun.get() == Processors.EACH);
+        await().until(() -> begun.get() == EACH);
 
-        assertTooMany(() -> slow.models(project("anna"), "bo"));
+        assertTooMany(() -> models(slow, project("anna"), "bo"));
         all.add(asked(project("anna")));
-        await().until(() -> begun.get() == Processors.EACH + 1);
+        await().until(() -> begun.get() == EACH + 1);
 
         goOn.countDown();
         assertThat(all).allSatisfy(one -> assertThat(one.join()).isEmpty());
@@ -311,7 +399,7 @@ class ParsedTablesTests {
         await().until(() -> begun.get() == 1);
         wait = Duration.ofMillis(50);
 
-        assertTooMany(() -> slow.models(asked, "bo"));
+        assertTooMany(() -> models(slow, asked, "bo"));
 
         goOn.countDown();
         assertThat(first.join()).isEmpty();
@@ -327,11 +415,11 @@ class ParsedTablesTests {
         ParsedTables broken = new ParsedTables(_ -> {
             begun.incrementAndGet();
             throw new IllegalStateException("away");
-        }, ANY, _ -> NO_TABLE, changes, () -> wait);
+        }, ANY, _ -> NO_TABLE, changes, () -> wait, places);
         GeneratorProject asked = project("anna");
 
         for (int i = 1; i <= 2; i++) {
-            assertThatThrownBy(() -> broken.models(asked, "anna")).hasMessage("away");
+            assertThatThrownBy(() -> models(broken, asked, "anna")).hasMessage("away");
             assertThat(begun).hasValue(i);
         }
     }
@@ -340,18 +428,18 @@ class ParsedTablesTests {
     @Test
     void whoAsksForWhatSomebodyWaitsToReadReadsItThemselves() {
         List<CompletableFuture<List<Table>>> all = new ArrayList<>();
-        for (int i = 0; i < Processors.EACH; i++) {
+        for (int i = 0; i < EACH; i++) {
             all.add(asked(project("anna")));
         }
-        await().until(() -> begun.get() == Processors.EACH);
+        await().until(() -> begun.get() == EACH);
         GeneratorProject wanted = project("anna");
         CompletableFuture<List<Table>> annas = asked(wanted);
-        await().until(() -> slow.waiting() == 1);
+        await().until(() -> places.waiting() == 1);
 
-        all.add(CompletableFuture.supplyAsync(() -> slow.models(wanted, "bo"),
+        all.add(CompletableFuture.supplyAsync(() -> models(slow, wanted, "bo"),
                 Executors.newVirtualThreadPerTaskExecutor()));
 
-        await().until(() -> begun.get() == Processors.EACH + 1);
+        await().until(() -> begun.get() == EACH + 1);
         goOn.countDown();
         all.add(annas);
         assertThat(all).allSatisfy(one -> assertThat(one.join()).isEmpty());
