@@ -72,7 +72,7 @@ class LibraryDownloadHttpTests {
             assertThat(files()).as("files kept on the server's disk").isEqualTo(before);
         }
 
-        await("a download once the first has ended").atMost(Duration.ofSeconds(30))
+        await("a download once the first has ended").atMost(Duration.ofSeconds(10))
                 .until(() -> status(player), equalTo(200));
     }
 
