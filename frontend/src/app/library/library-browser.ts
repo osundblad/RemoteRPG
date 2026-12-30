@@ -766,6 +766,9 @@ export class LibraryBrowser {
     inject(DestroyRef).onDestroy(() => {
       this.destroyed = true;
       untrack();
+      if (this.offered !== null) {
+        this.notices.dismiss(this.offered); // its button would load what nobody sees
+      }
       clearTimeout(this.timer);
     });
   }
@@ -1162,6 +1165,9 @@ export class LibraryBrowser {
     await this.reload();
   }
 
+  /** The notice that offers another tab's pictures, null before there is one. */
+  private offered: number | null = null;
+
   /**
    * Another tab added pictures: they are shown at once, or offered while loading again would let go of what is selected
    * or shown beyond the first page. An upload under way here loads everything again when it ends.
@@ -1174,7 +1180,7 @@ export class LibraryBrowser {
       void this.reload();
       return;
     }
-    this.notices.info('Pictures were added to the library in another tab.', {
+    this.offered = this.notices.info('Pictures were added to the library in another tab.', {
       label: 'Show them',
       run: () => void this.reload(),
     });

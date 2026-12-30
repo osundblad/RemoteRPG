@@ -284,7 +284,7 @@ class MapArchive {
             }
             String contentType = ImageService.pictureType(data,
                     "Only PNG, JPEG, GIF and WebP images are supported: " + entry.file(),
-                    "The picture \"" + name + "\"");
+                    "The picture \"" + name + "\" (" + entry.file() + ")");
             StoredImage image = new StoredImage(sessionId, name,
                     Boolean.TRUE.equals(entry.floor()) ? ImageType.FLOOR : entry.type(), contentType);
             image.setBuiltin(builtin);

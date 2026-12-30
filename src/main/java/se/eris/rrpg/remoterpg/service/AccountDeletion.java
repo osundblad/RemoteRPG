@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -42,6 +43,7 @@ import java.util.stream.Collectors;
  * The play state is changed one campaign at a time, each in its turn and a transaction of its own, so nothing is left
  * half done in one campaign. When a step fails, what was done stays done, and deleting again finishes the rest.
  */
+@Slf4j
 @Service
 public class AccountDeletion {
 
@@ -166,6 +168,7 @@ public class AccountDeletion {
             for (int round = 0; round < MOST_ROUNDS; round++) {
                 deleteWhatIsTheirs(userId, shared, left, publish, publishSheet, cutOff);
                 if (users.delete(userId, started)) {
+                    endSignInsMadeMeanwhile(started);
                     return;
                 }
             }
@@ -178,6 +181,18 @@ public class AccountDeletion {
             if (own && !left.isEmpty()) {
                 events.publishEvent(new CampaignsLeft(left.size()));
             }
+        }
+    }
+
+    /**
+     * Ends the sign-ins stored since the first were ended, so that none counts for a new account of the same way to
+     * sign in. The account is gone by now, whatever comes of this.
+     */
+    private void endSignInsMadeMeanwhile(Users.DeletionStarted started) {
+        try {
+            signIns.endAll(started.ways());
+        } catch (RuntimeException e) {
+            log.warn("The sign-ins of a deleted account were not ended a second time", e);
         }
     }
 

@@ -44,11 +44,12 @@ import java.util.function.LongSupplier;
  * <p>
  * All such bodies may be {@code rrpg.bodies.at-once} (128 MB unless set) together, and one caller's a quarter of that:
  * a signed-in user, whatever browsers they use, or the guests of one campaign. The last quarter is for callers whose
- * bodies take a sixteenth at most, so that a few cannot keep everybody else out. The bytes count as they arrive, from
- * the first past {@link #FREE} of a body, until its handler is done; one whose bytes would go past is refused with 503
- * Service Unavailable. A body must come at least at a set pace, {@code rrpg.bodies.pace} (16 KB a second unless set),
- * once {@code rrpg.bodies.start} (30 s) has gone, or is refused with 408 Request Timeout: it would otherwise keep its
- * room for as long as its sender liked.
+ * bodies take a sixteenth at most, so that a few cannot keep everybody else out. Who is signed in but not approved, or
+ * not known at all, may have a sixteenth, and only while all bodies take less than half. The bytes count as they
+ * arrive, from the first past {@link #FREE} of a body, until its handler is done; one whose bytes would go past is
+ * refused with 503 Service Unavailable. A body must come at least at a set pace, {@code rrpg.bodies.pace} (16 KB a
+ * second unless set), in each {@code rrpg.bodies.start} (30 s) it takes, or is refused with 408 Request Timeout: it
+ * would otherwise keep its room for as long as its sender liked.
  * <p>
  * Only the routes that take tables, forms and creatures take a large body ({@link #LARGE}), and only from a game
  * master: anybody else is refused before theirs is read. Any other route takes {@link #SMALL} at most.
@@ -118,17 +119,19 @@ public class ArrivingBodies extends RequestBodyAdviceAdapter implements HandlerI
     private final class Taken {
 
         private final String who;
+        private final boolean known;
         private long bytes;
 
-        private Taken(String who) {
-            this.who = who;
+        private Taken(Caller caller) {
+            this.who = caller.key();
+            this.known = caller.known();
         }
 
         private void more(long count) throws Busy {
             synchronized (taken) {
                 long theirs = taken.getOrDefault(who, 0L) + count;
-                long most = theirs > inAll / 16 ? inAll / 4 * 3 : inAll;
-                if (total + count > most || theirs > inAll / 4) {
+                long most = !known ? inAll / 2 : theirs > inAll / 16 ? inAll / 4 * 3 : inAll;
+                if (total + count > most || theirs > inAll / (known ? 4 : 16)) {
                     throw new Busy();
                 }
                 taken.put(who, theirs);
@@ -203,18 +206,27 @@ public class ArrivingBodies extends RequestBodyAdviceAdapter implements HandlerI
         return room;
     }
 
+    /** Who a body counts for; {@code known} for an approved user and a campaign's members. */
+    private record Caller(String key, boolean known) {
+    }
+
     /** Who the body counts for: the signed-in user, else all guests of the campaign, else the address. */
-    private String callerOf(HttpServletRequest request) {
-        return users.currentUserId(request).map(user -> "user:" + user)
-                .or(() -> Principals.find(request.getUserPrincipal()).map(login -> "campaign:" + login.sessionId()))
-                .orElseGet(() -> "address:" + request.getRemoteAddr());
+    private Caller callerOf(HttpServletRequest request) {
+        return users.currentSignIn(request)
+                .filter(signedIn -> signedIn.user() != null) // none once the account has been deleted
+                .map(signedIn -> new Caller("user:" + signedIn.user().getId(), signedIn.role().canHost()))
+                .or(() -> Principals.find(request.getUserPrincipal())
+                        .map(login -> new Caller("campaign:" + login.sessionId(), true)))
+                .orElseGet(() -> new Caller("address:" + request.getRemoteAddr(), false));
     }
 
     /** A request's body, whose bytes past the first {@link #FREE} count, and which must keep the pace. */
     private final class Counted extends FilterInputStream {
 
         private final HttpServletRequest request;
-        private final long started = nanos.getAsLong();
+        /** When the stretch began that the pace is looked at for, and what had been read then. */
+        private long began = nanos.getAsLong();
+        private long readBefore;
         private long read;
 
         private Counted(InputStream body, HttpServletRequest request) {
@@ -246,9 +258,14 @@ public class ArrivingBodies extends RequestBodyAdviceAdapter implements HandlerI
             if (counted > 0) {
                 taken(request).more(counted);
             }
-            long gone = nanos.getAsLong() - started;
-            if (gone > startNanos && read < minPerSecond * (gone / 1_000_000_000L)) {
-                throw new TooSlow();
+            long now = nanos.getAsLong();
+            long gone = now - began;
+            if (gone > startNanos) {
+                if (read - readBefore < minPerSecond * (gone / 1_000_000_000L)) {
+                    throw new TooSlow();
+                }
+                began = now; // what came fast before does not make up for what comes slowly after
+                readBefore = read;
             }
         }
     }

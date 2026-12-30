@@ -362,6 +362,23 @@ class TravelExploringTests {
             assertThat(heard(save(cave)).sites()).as("the removal undone").hasSize(1);
         }
 
+        /** As when the hex a site goes back to is explored just before its move is taken back. */
+        @Test
+        void aHiddenOneMovedBetweenExploredHexes_staysHidden_untilTheGmShowsIt() {
+            show();
+            explore(true, MIDDLE, CORNER);
+            TravelSiteDto cave = site(MIDDLE, true, null);
+            save(cave);
+
+            BoardEvent moved = save(with(cave, CORNER, false));
+
+            assertThat(moved.travelChange().sites()).containsExactly(with(cave, CORNER, true));
+            assertThat(filter.forPlayers(moved)).as("a move shows them nothing").isNull();
+            assertThat(heard(save(with(cave, CORNER, false))).sites()).as("shown by the GM").hasSize(1);
+            assertThat(heard(save(with(cave, MIDDLE, false))).sites()).as("known, so moved before their eyes")
+                    .extracting(TravelSiteDto::hex).containsExactly(MIDDLE);
+        }
+
         @Test
         void onesNamedNothing_areNamedAfterWhatTheyAre() {
             TravelSiteDto bare = new TravelSiteDto(UUID.randomUUID(), 3, TravelSiteType.RUIN, " ", null, null, false,

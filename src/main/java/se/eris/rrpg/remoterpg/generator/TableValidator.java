@@ -187,6 +187,9 @@ public final class TableValidator {
                 errors.add("%s: form %s needs a name and how many of it".formatted(where, form));
                 return;
             }
+            if (!warnings.kept()) {
+                return; // what follows only warns
+            }
             if (!projectForms.contains(form)) {
                 warnings.add("%s: no form called %s".formatted(where, form));
             }
@@ -325,6 +328,9 @@ public final class TableValidator {
         } catch (IllegalArgumentException e) {
             errors.add("%s: %s".formatted(where, e.getMessage()));
             return;
+        }
+        if (!warnings.kept()) {
+            return; // what follows only warns
         }
         for (int n : refs(() -> ResultTemplate.refs(text))) {
             if (n < 1 || n > expressionCount) {

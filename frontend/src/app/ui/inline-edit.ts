@@ -78,7 +78,7 @@ function focusLost(): boolean {
           [attr.placeholder]="placeholder() || null"
           [required]="required()"
           [attr.aria-label]="label()"
-          [value]="value()"
+          [value]="opened()"
         />
         <button type="submit" class="small" [disabled]="busy()">
           {{ busy() ? 'Saving...' : 'Save' }}
@@ -176,6 +176,8 @@ export class InlineEdit {
   /** Escape or Cancel: the edit closed and the value stays as it was. */
   readonly canceled = output<void>();
 
+  /** The value as it was when the field opened: one saved elsewhere meanwhile does not replace what is typed. */
+  protected readonly opened = computed(() => (this.editing() ? untracked(this.value) : ''));
   protected readonly byDoubleClick = computed(() => this.trigger() === 'double-click');
   private readonly field = viewChild<ElementRef<HTMLInputElement>>('field');
   private readonly shown = viewChild<ElementRef<HTMLElement>>('shown');

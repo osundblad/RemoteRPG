@@ -6,6 +6,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.Role;
@@ -22,15 +24,21 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.Users;
 
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import javax.sql.DataSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -61,6 +69,13 @@ class CampaignRolesTests {
     ParticipantPrincipal owner;
     ParticipantPrincipal alice;
     ParticipantPrincipal guest;
+
+    @Autowired
+    private Users accounts;
+    @Autowired
+    private DataSource dataSource;
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     private UUID user(String name) {
         return users.save(new AppUser(name + "-" + tag + "@example.com", name, name + " " + tag)).getId();
@@ -267,6 +282,25 @@ class CampaignRolesTests {
         assertThat(members.addMember(next, ownerUser, next.sessionId(), daves).participant().account()).isTrue();
     }
 
+    /** Whoever hands something to a user has the campaign's turn, which its players would wait for too. */
+    @Test
+    void aUserBeingChangedReceivesNothing_andNobodyWaitsLong() throws Exception {
+        UUID dave = user("dave");
+        try (Connection lock = dataSource.getConnection()) {
+            lock.setAutoCommit(false);
+            try (PreparedStatement select = lock.prepareStatement("select id from app_user where id = ? for update")) {
+                select.setObject(1, dave);
+                select.executeQuery().close();
+            }
+
+            assertThatThrownBy(() -> CompletableFuture.runAsync(() -> new TransactionTemplate(transactions)
+                    .executeWithoutResult(_ -> accounts.requireMayReceive(dave))).get(10, TimeUnit.SECONDS))
+                    .cause().satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.TOO_MANY_REQUESTS));
+            lock.rollback();
+        }
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> accounts.requireMayReceive(dave));
+    }
+
     /**
      * Of two GMs of a campaign nobody owns who make each other players, or remove each other, at the same moment, the
      * second is refused: the first has changed what they are while they waited.
@@ -292,6 +326,8 @@ class CampaignRolesTests {
         assertThatThrownBy(() -> members.setRole(secondGm, null, first.sessionId(), first.participantId(), Role.PLAYER))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         assertThatThrownBy(() -> members.removeParticipant(secondGm, null, first.sessionId(), first.participantId()))
+                .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        assertThatThrownBy(() -> members.removeParticipant(secondGm, null, first.sessionId(), player))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         assertThatThrownBy(() -> members.rejoinKeyOf(secondGm, null, first.sessionId(), player))
                 .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));

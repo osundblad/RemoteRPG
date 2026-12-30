@@ -192,7 +192,7 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
      * The largest command a client may send, in one WebSocket message or in several: more than any the app sends (a
      * pen's line of 1800 points comes to about 30 KB).
      */
-    static final int MAX_MESSAGE = 128 * 1024;
+    static final int MAX_MESSAGE = ClientFrames.MAX_COMMAND;
 
     @Override
     public void configureWebSocketTransport(WebSocketTransportRegistration registration) {

@@ -185,6 +185,23 @@ describe('InlineEdit', () => {
     });
   });
 
+  it('keeps what is typed when the value changes meanwhile, and starts with the new one the next time', async () => {
+    const host = await create();
+    button('Change')!.click();
+    await settle();
+    field()!.value = 'Adalina';
+
+    host.value.set('Ada of the Reload');
+    await settle();
+    expect(field()!.value).toBe('Adalina');
+
+    button('Cancel')!.click();
+    await settle();
+    button('Change')!.click();
+    await settle();
+    expect(field()!.value).toBe('Ada of the Reload');
+  });
+
   it('waits while the page saves, and shows why the server refused the value', async () => {
     const host = await create();
     host.editing.set('Ada');

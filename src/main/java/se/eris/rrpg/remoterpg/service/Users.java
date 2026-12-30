@@ -927,10 +927,12 @@ public class Users {
     /**
      * For something about to become the user's, in the transaction that saves it: refused when they are blocked, as
      * they are while their account is deleted, or gone. Until that transaction ends no deletion of theirs ends, so the
-     * last step of one that started meanwhile finds it.
+     * last step of one that started meanwhile finds it. Refused (429) when a change of the user's takes longer than
+     * {@link #RENAME_WAITS}, as in {@link #nameForNewPlace}.
      */
     public void requireMayReceive(UUID userId) {
-        if (users.holdFromDeletion(userId).isEmpty() || isBlocked(userId)) {
+        users.waitForLocksAtMost(RENAME_WAITS);
+        if (waitingShortly(() -> users.holdFromDeletion(userId)).isEmpty() || isBlocked(userId)) {
             throw Errors.conflict("That account is blocked or being deleted");
         }
     }

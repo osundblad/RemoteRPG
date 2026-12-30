@@ -1,7 +1,9 @@
 package se.eris.rrpg.remoterpg.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -40,6 +42,7 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -49,8 +52,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -73,6 +76,7 @@ import static se.eris.rrpg.remoterpg.service.SheetImporter.*;
  * transaction, so another change of it waits rather than one of the two being lost, and the tokens it read are as
  * committed.
  */
+@Slf4j
 @Service
 @Transactional
 public class CharacterSheets {
@@ -96,6 +100,7 @@ public class CharacterSheets {
     private final CampaignGears campaignGears;
     private final SheetCampaigns campaigns;
     private final SheetProjection projection;
+    private final ApplicationEventPublisher events;
     /** The campaign's tokens, and their characters' descriptions. */
     private final TokenCache tokenCache;
     /** For changes to several campaigns, one transaction each, in its turn (see {@link #refreshForTables}). */
@@ -106,7 +111,9 @@ public class CharacterSheets {
 
     public CharacterSheets(CharacterSheetRepository sheets, GameSessionRepository sessions, TokenRepository tokens,
                            CampaignGears campaignGears, SheetCampaigns campaigns, SheetProjection projection,
-                           TokenCache tokenCache, PlayState state, Limits limits, PartyNames names) {
+                           TokenCache tokenCache, PlayState state, Limits limits, PartyNames names,
+                           ApplicationEventPublisher events) {
+        this.events = events;
         this.limits = limits;
         this.names = names;
         this.tokenCache = tokenCache;
@@ -531,7 +538,8 @@ public class CharacterSheets {
      * (see {@code CampaignStore}), and the campaign's events go out in the order of its changes. So it runs in no
      * transaction of its own, which would only hold a connection meanwhile. The values are worked out before the turn
      * is taken, and are kept for it, so that who plays does not wait for them. Several changes of a project in a row
-     * are to be refreshed for together ({@link TableRefreshes}).
+     * are to be refreshed for together ({@link TableRefreshes}). A campaign it fails for is told of in the log, and
+     * the others are sent theirs all the same.
      *
      * @param outdated told when sheets were sent although another of their campaign's projects had changed since they
      *                 were worked out: they may be older than those sent for that, so the campaign
@@ -540,16 +548,32 @@ public class CharacterSheets {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public List<Change> refreshForTables(UUID projectId, Consumer<Change> publish, Consumer<UUID> outdated) {
         List<Change> changes = new ArrayList<>();
+        boolean failed = false;
         for (GameSession found : sessions.findByRulesContaining(projectId.toString())) {
             CampaignRules rules = found.getRules();
             if (rules.tablesProjectIds().contains(projectId) && !rules.derivedValues().isEmpty()) {
-                refresh(found.getId(), projectId, change -> {
-                    publish.accept(change);
-                    changes.add(change);
-                }, outdated);
+                try {
+                    refresh(found.getId(), projectId, change -> {
+                        publish.accept(change);
+                        changes.add(change);
+                    }, outdated);
+                } catch (RuntimeException e) {
+                    String message = "The sheets of campaign {} were not sent again after a change of its tables";
+                    if (failed) {
+                        log.error(message + ": {}", found.getId(), e.toString()); // the first one tells where
+                    } else {
+                        log.error(message, found.getId(), e);
+                    }
+                    failed = true;
+                }
             }
         }
         return changes;
+    }
+
+    /** Who working out the campaign's sheets counts for (see {@link HeavyWork#keyOf}). */
+    String whoseWork(UUID sessionId) {
+        return HeavyWork.campaignKeyOf(sessionId, state);
     }
 
     /** As {@link #refreshForTables}, for one campaign, whichever of its projects changed. */
@@ -560,45 +584,58 @@ public class CharacterSheets {
 
     private void refresh(UUID sessionId, @Nullable UUID projectId, Consumer<Change> publish,
                          Consumer<UUID> outdated) {
-        for (int tries = 1; tries < MOST_TRIES; tries++) {
-            if (refreshed(sessionId, projectId, false, publish)) {
-                return;
-            }
-        }
-        if (!refreshed(sessionId, projectId, true, publish)) {
+        long from = System.nanoTime();
+        Sent sent;
+        int tries = 0;
+        do {
+            int now = ++tries;
+            sent = refreshed(sessionId, projectId,
+                    () -> isLastTry(now, Duration.ofNanos(System.nanoTime() - from)), publish);
+        } while (sent == Sent.NOT);
+        if (sent == Sent.PERHAPS_OLD) {
             outdated.accept(sessionId);
         }
     }
 
+    /** What became of a campaign's sheets once they were worked out. */
+    private enum Sent { AS_THEY_ARE, PERHAPS_OLD, NOT }
+
     /** How many times a campaign's sheets are worked out for one change when its other projects change meanwhile. */
-    private static final int MOST_TRIES = 3;
+    static final int MOST_TRIES = 3;
+    /** They are not worked out again once that has taken so long: it counts for the campaign's owner. */
+    static final Duration LONGEST_TRYING = Duration.ofSeconds(3);
+
+    static boolean isLastTry(int tries, Duration spent) {
+        return tries >= MOST_TRIES || spent.compareTo(LONGEST_TRYING) >= 0;
+    }
 
     /**
-     * Works out a campaign's sheets and then, in its turn, has them published. False when another of its projects than
-     * {@code projectId} changed meanwhile: they are to be worked out again, which would keep the players waiting in the
-     * turn. Nothing is done in the turn then, unless it is the {@code last} time: then they are published anyway.
+     * Works out a campaign's sheets and then, in its turn, has them published. When another of its projects than
+     * {@code projectId} changed meanwhile they are to be worked out again, which would keep the players waiting in the
+     * turn: nothing is done in the turn then, unless it is the {@code last} time, when they are published anyway.
      */
-    private boolean refreshed(UUID sessionId, @Nullable UUID projectId, boolean last, Consumer<Change> publish) {
+    private Sent refreshed(UUID sessionId, @Nullable UUID projectId, BooleanSupplier last, Consumer<Change> publish) {
         AtomicReference<SheetCampaign> before = new AtomicReference<>();
         state.beforeCampaignTurn(sessionId, () -> before.set(workOut(sessionId)));
-        AtomicBoolean done = new AtomicBoolean(true);
+        AtomicReference<Sent> sent = new AtomicReference<>(Sent.AS_THEY_ARE);
         state.inCampaignTurn(sessionId, () -> {
             if (sessions.findById(sessionId).isEmpty()) {
                 return List.<Change>of(); // deleted meanwhile; the others are gone through
             }
             SheetCampaign now = campaigns.load(sessionId);
             if (projection.outdated(now, before.get(), projectId)) {
-                done.set(false);
-                if (!last) {
+                if (!last.getAsBoolean()) {
+                    sent.set(Sent.NOT);
                     return List.<Change>of();
                 }
+                sent.set(Sent.PERHAPS_OLD);
             }
             SheetCampaign campaign = now.after(before.get());
             return sheets.findBySessionId(sessionId).stream()
                     .map(sheet -> projection.change(campaign, sheet.getCharacterId(), sheet, false))
                     .toList();
         }, made -> made.forEach(publish));
-        return done.get();
+        return sent.get();
     }
 
     /** Works out the derived values of the campaign's sheets; the campaign with them, null when it is gone. */
@@ -608,7 +645,7 @@ public class CharacterSheets {
         }
         SheetCampaign campaign = campaigns.load(sessionId);
         sheets.findBySessionId(sessionId).forEach(sheet -> projection.derivedValues(campaign, sheet));
-        campaign.letGoOfTables(); // the wait for the turn may be long
+        campaign.rest(); // the wait for the turn may be long
         return campaign;
     }
 
@@ -713,11 +750,23 @@ public class CharacterSheets {
         sheets.insert(sheet); // its own id again
     }
 
-    /** The weapons a character's sheet has on, for a new token of it. */
+    /**
+     * The weapons a character's sheet has on, for a new token of it. Those that read a derived value that could not be
+     * worked out in time hold its reference as written until the sheets are worked out once more, soon after.
+     */
     @Transactional(readOnly = true)
     public List<TokenWeapon> weapons(UUID characterId) {
         CharacterSheet sheet = sheets.findById(characterId).orElse(null);
-        return sheet == null ? List.of() : projection.weapons(campaigns.load(sheet.getSessionId()), sheet);
+        if (sheet == null) {
+            return List.of();
+        }
+        SheetCampaign campaign = campaigns.load(sheet.getSessionId());
+        List<TokenWeapon> weapons = projection.tokenWeapons(campaign, sheet);
+        if (weapons != null) {
+            return weapons;
+        }
+        events.publishEvent(new WeaponsNotWorkedOut(sheet.getSessionId()));
+        return projection.weapons(campaign, sheet);
     }
 
     private Token accessible(ParticipantPrincipal actor, UUID sessionId, @Nullable UUID tokenId) {

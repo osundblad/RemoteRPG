@@ -200,6 +200,9 @@ public class SiteNotices implements SmartInitializingSingleton {
         if (trimmed.length() > MAX_LENGTH) {
             throw Errors.badRequest("A notice is at most " + MAX_LENGTH + " characters");
         }
+        if (trimmed.codePoints().anyMatch(cp -> Character.getType(cp) == Character.SURROGATE)) {
+            throw Errors.badRequest("The notice holds half a character, which cannot be saved");
+        }
         Instant now = clock.instant();
         if (takeDownAt != null && !takeDownAt.isAfter(now)) {
             throw Errors.badRequest("The time to take the notice down has passed");

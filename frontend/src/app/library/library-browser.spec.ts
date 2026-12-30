@@ -455,6 +455,17 @@ describe('LibraryBrowser', () => {
       await settle();
       expect(api.libraryImages).toHaveBeenCalledExactlyOnceWith('', [], 0, PLAIN);
     });
+
+    it('takes the offer away with the library', async () => {
+      const { fixture, settle, select } = setup();
+      await settle();
+      await select('Lion');
+      fixture.componentInstance.addedElsewhere();
+      expect(notices()).toHaveLength(1);
+
+      fixture.destroy();
+      expect(notices()).toEqual([]);
+    });
   });
 
   it('chooses a picture with a click when picking, with no tools for changing the library', async () => {

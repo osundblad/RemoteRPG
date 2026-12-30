@@ -116,8 +116,11 @@ public class OwnCampaignController {
         Memberships.Member member = requireMayDownload(participantId, request);
         exports.send(request, response, ArchiveService.fileName(archives.exportName(member.sessionId())),
                 out -> archives.export(member.sessionId(), out),
-                // Still theirs: a campaign handed to another owner since is not sent on
-                () -> requireMayDownload(participantId, request));
+                // Still theirs, and not logged out of: a campaign handed to another owner since is not sent on
+                () -> {
+                    letIn.require(request, participantId);
+                    requireMayDownload(participantId, request);
+                });
     }
 
     /** Restores the campaign from the trash, with everything and everybody in it. */
@@ -133,7 +136,10 @@ public class OwnCampaignController {
         Memberships.Member member = memberInTrash(participantId, request);
         exports.send(request, response, ArchiveService.fileName(trash.requireMayDownload(member)),
                 out -> trash.export(member.sessionId(), out),
-                () -> trash.requireMayDownload(memberInTrash(participantId, request)));
+                () -> {
+                    letIn.require(request, participantId);
+                    trash.requireMayDownload(memberInTrash(participantId, request));
+                });
     }
 
     /** Deletes the campaign, in the trash already, for good with everything in it. */

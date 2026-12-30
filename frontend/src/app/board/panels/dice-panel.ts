@@ -66,9 +66,7 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
             [title]="open ? 'Hide the dice' : 'Show each die'"
             (click)="toggleDice(key + '/' + $index, $event)"
           >
-            <app-icon [name]="open ? 'chevron-down' : 'chevron-right'" [size]="12" />{{
-              piece.text
-            }}
+            {{ piece.text }}
           </button>
           @if (open) {
             <span class="each">{{ ' ' + piece.dice }}</span>
@@ -514,9 +512,20 @@ export const QUICK_DICE: readonly number[] = [4, 6, 8, 10, 12, 20, 100];
       color: var(--accent-text);
       text-decoration: underline dotted;
     }
-    .many app-icon {
-      margin-right: var(--space-2xs);
+    /* Its chevron, drawn here: an icon for each makes a log full of them slow. */
+    .many::before {
+      content: '';
+      display: inline-block;
+      width: 5px;
+      height: 5px;
+      margin-right: var(--space-xs);
+      border: solid currentColor;
+      border-width: 0 1.5px 1.5px 0;
       vertical-align: middle;
+      transform: rotate(-45deg);
+    }
+    .many[aria-expanded='true']::before {
+      transform: rotate(45deg);
     }
     .total {
       font-size: var(--text-xl);
@@ -781,9 +790,17 @@ export class DicePanel {
     this.actions.roll(notation, this.hidden(), this.isGm() && this.forPcs());
   }
 
+  /** What came up of each result shown, worked out once: a result does not change. */
+  private readonly described = new WeakMap<RollResult, RollPiece[]>();
+
   /** What came up; nothing for a card drawn, which shows as its total. */
   protected describe(result: RollResult): RollPiece[] {
-    return cardDrawn(result) === null ? describeParts(result.parts) : [];
+    let pieces = this.described.get(result);
+    if (!pieces) {
+      pieces = cardDrawn(result) === null ? describeParts(result.parts) : [];
+      this.described.set(result, pieces);
+    }
+    return pieces;
   }
 
   /** Shows each die of a group of many, or hides them again; shown, they are scrolled into view. */

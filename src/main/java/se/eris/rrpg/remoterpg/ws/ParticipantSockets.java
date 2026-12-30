@@ -5,7 +5,9 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.messaging.simp.SimpAttributes;
 import org.springframework.stereotype.Component;
+import org.springframework.web.socket.BinaryMessage;
 import org.springframework.web.socket.CloseStatus;
+import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -68,8 +70,8 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
      */
     static final CloseStatus TOO_MUCH_WAITING = new CloseStatus(4003, "Too many commands waiting");
     /**
-     * Sent to a connection that sends a frame out of the order the app's client sends them in, or in too many pieces
-     * (see {@link ClientFrames}): that frame and the rest of its message are dropped.
+     * Sent to a connection that sends a frame out of the order the app's client sends them in, too large or in too many
+     * pieces (see {@link ClientFrames}): that frame and the rest of its message are dropped.
      */
     static final CloseStatus OUT_OF_ORDER = CloseStatus.PROTOCOL_ERROR.withReason("Frames out of order");
     /** Sent to a connection without a campaign login, which Spring Security does not let through anyway. */
@@ -139,7 +141,8 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
                 ClientFrames.Order order = orderOf(session);
                 try {
                     if (!waiting.receive(waitingOf(session), message.getPayloadLength(),
-                            () -> frames.reading(order, () -> super.handleMessage(session, message)))) {
+                            () -> frames.reading(order, commandBytes(message),
+                                    () -> super.handleMessage(session, message)))) {
                         closeFor(session, TOO_MUCH_WAITING);
                     } else if (order.outOfOrder()) {
                         closeFor(session, OUT_OF_ORDER);
@@ -168,6 +171,7 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
                 }
                 // Marked first: a message being handled meanwhile runs the end again once it is done (see above)
                 session.getAttributes().put(ENDED_ATTRIBUTE, Boolean.TRUE);
+                orderOf(session).end();
                 // Not refused, so it has a participant
                 release(participantOf(session), session);
                 super.afterConnectionClosed(session, status);
@@ -233,6 +237,11 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
                     status.getReason());
         }
         session.close(status);
+    }
+
+    /** How much the message holds of commands: nothing for a pong, which the STOMP handler passes over. */
+    private static int commandBytes(WebSocketMessage<?> message) {
+        return message instanceof TextMessage || message instanceof BinaryMessage ? message.getPayloadLength() : 0;
     }
 
     /** Whether the connection's end has begun. */

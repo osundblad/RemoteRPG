@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
+import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -33,17 +34,20 @@ import se.eris.rrpg.remoterpg.repository.InProject;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
+import se.eris.rrpg.remoterpg.security.LetIn;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import se.eris.rrpg.remoterpg.store.PlayState;
 import se.eris.rrpg.remoterpg.store.StoredJson;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.StreamWriteFeature;
+import tools.jackson.databind.SerializationFeature;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -102,12 +106,14 @@ public class GeneratorService {
     /** What is taken now, on top of the most the code takes. */
     private final Limits limits;
     private final PlayState state;
+    private final LetIn letIn;
     /** Whose turn it is to change each project (by its id, see {@link #change}), or to make one for an owner. */
     private final CampaignOrder changing = new CampaignOrder();
 
     public GeneratorService(GeneratorProjectRepository projects, GeneratorTableRepository tables,
                             GeneratorFormRepository forms, ParticipantRepository participants, JsonMapper json,
-                            Users users, TableProjectChanges changes, PlayState state, Limits limits) {
+                            Users users, TableProjectChanges changes, PlayState state, Limits limits, LetIn letIn) {
+        this.letIn = letIn;
         this.limits = limits;
         this.state = state;
         this.changes = changes;
@@ -543,7 +549,8 @@ public class GeneratorService {
         Map<String, String> usable = new LinkedHashMap<>();
         Map<String, Instant> tooLarge = new HashMap<>();
         Kept kept = new Kept(replace, state.aside(() -> bytesIn(projectId)));
-        found.tables.forEach((name, content) -> {
+        found.tables.forEach((name, text) -> {
+            TableJson content = json.readValue(text, TableJson.class); // one at a time, as it takes much memory
             String tooMany = tooManyRows(projectId, name, content, tooLarge);
             if (tooMany != null) {
                 errors.add(name + ": " + tooMany);
@@ -552,18 +559,17 @@ public class GeneratorService {
             List<String> wrong = TableValidator.errors(content, names.tables(), names.forms());
             if (!wrong.isEmpty()) {
                 // Kept as it was uploaded, so it can be fixed in the Raw tab, when it is not too large to keep.
-                String text = uploads.textToFix(content);
+                String toFix = uploads.textToFix(content);
                 String problem = cut(String.join("; ", wrong), MAX_PROBLEM);
-                if (text != null) {
-                    kept.add(text);
+                if (toFix != null) {
+                    kept.add(toFix);
                     kept.add(problem);
-                    found.toFix.put(name, new GeneratorUploads.ToFix(text, problem));
+                    found.toFix.put(name, new GeneratorUploads.ToFix(toFix, problem));
                 } else {
                     errors.add(name + ": " + listed(problem) + "; too large to keep");
                 }
                 return;
             }
-            String text = write(content);
             kept.add(text);
             usable.put(name, text);
         });
@@ -844,6 +850,7 @@ public class GeneratorService {
                 zip.putNextEntry(new ZipEntry(table.getName() + ".json"));
                 // Straight to the archive: indented, a table may take many times what it does as stored
                 json.writerWithDefaultPrettyPrinter().without(StreamWriteFeature.AUTO_CLOSE_TARGET)
+                        .without(SerializationFeature.WRAP_EXCEPTIONS) // a refusal for its size comes as it is
                         .writeValue(zip, new TableJson.File(parse(table)));
             }
             zip.closeEntry();
@@ -933,10 +940,24 @@ public class GeneratorService {
         return inTurn(projectId, work);
     }
 
-    /** What {@code work} gives, in a transaction of its own that begins once nobody else's of the same turn runs. */
+    /** How long a change waits for the others of its project; not final, so that a test need not wait as long. */
+    @SuppressWarnings("FieldMayBeFinal")
+    private Duration longestWait = Duration.ofSeconds(10);
+
+    /**
+     * What {@code work} gives, in a transaction of its own that begins once nobody else's of the same turn runs; 429
+     * when that takes too long. A request that waited is checked again to count as it was let in ({@link LetIn}).
+     */
     private <T extends @Nullable Object> T inTurn(UUID turn, Supplier<T> work) {
-        changing.lock(turn);
+        boolean waited = !changing.tryLock(turn, Duration.ZERO);
+        if (waited && !changing.tryLock(turn, longestWait)) {
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
+                    "Too many changes at once; try again in a moment");
+        }
         try {
+            if (waited) {
+                HeavyWork.requireStillLetIn(letIn);
+            }
             return state.inNewTransaction(work);
         } finally {
             changing.unlock(turn);
