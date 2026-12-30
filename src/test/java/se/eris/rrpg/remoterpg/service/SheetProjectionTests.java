@@ -1,8 +1,10 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
+import se.eris.rrpg.remoterpg.TestTags;
 import se.eris.rrpg.remoterpg.domain.CampaignRules;
 import se.eris.rrpg.remoterpg.domain.CharacterSheet;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
@@ -54,6 +56,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /** What a changed sheet puts on its tokens and shows, worked out from the campaign's derived values. */
+@Tag(TestTags.SLOW)
 class SheetProjectionTests {
 
     private final TokenRepository tokens = mock(TokenRepository.class);

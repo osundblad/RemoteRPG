@@ -7,6 +7,7 @@ import com.github.dockerjava.api.model.ExposedPort;
 import com.github.dockerjava.api.model.Ports;
 import com.github.dockerjava.api.model.Volume;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullSource;
@@ -31,6 +32,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * alone, never on the network, and it does not start beside a container it would not use again. Tried on throwaway
  * containers and volumes with the tests' image, so the development volume is never touched.
  */
+@Tag(TestTags.DOCKER)
+@Tag(TestTags.SLOW)
 class DevDatabaseAddressTests {
 
     @Test

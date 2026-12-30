@@ -1,11 +1,13 @@
 package db.migration;
 
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import se.eris.rrpg.remoterpg.MigrationDatabase;
+import se.eris.rrpg.remoterpg.TestTags;
 import se.eris.rrpg.remoterpg.service.DisplayNames;
 
 import java.sql.SQLException;
@@ -19,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * then on; names that then show the same are numbered, and guests' and members' names follow (see
  * {@link V125__display_name_keys}).
  */
+@Tag(TestTags.DOCKER)
 class DisplayNameKeyMigrationTests {
 
     @RegisterExtension

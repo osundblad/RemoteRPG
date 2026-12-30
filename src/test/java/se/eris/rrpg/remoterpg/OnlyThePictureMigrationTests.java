@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.mockito.MockedStatic;
@@ -17,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mockStatic;
 
 /** V133 leaves out of the pictures stored before what their files say besides the picture. */
+@Tag(TestTags.DOCKER)
 class OnlyThePictureMigrationTests {
 
     @RegisterExtension

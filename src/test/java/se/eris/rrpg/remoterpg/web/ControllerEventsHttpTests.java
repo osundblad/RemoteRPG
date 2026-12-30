@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.web;
 import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.TestInstance;
@@ -17,6 +18,7 @@ import org.springframework.test.web.servlet.request.AbstractMockHttpServletReque
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.BrokerMessageRecorder;
+import se.eris.rrpg.remoterpg.TestTags;
 import se.eris.rrpg.remoterpg.domain.AppUser;
 import se.eris.rrpg.remoterpg.domain.DerivedValue;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
@@ -92,6 +94,7 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
  * admin may do with the sign-in gate on (giving a campaign to a user, entering it), as this context has the gate off,
  * and importing objects or a VTT file onto a map, which want files of their own.
  */
+@Tag(TestTags.SLOW)
 @ApplicationTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ControllerEventsHttpTests {

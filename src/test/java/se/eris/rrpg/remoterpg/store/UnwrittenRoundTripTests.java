@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.store;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -15,6 +16,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.ApplicationTest;
+import se.eris.rrpg.remoterpg.TestTags;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Token;
@@ -44,6 +46,7 @@ import static org.mockito.Mockito.mock;
  * A server that stops while the database is away, and the next one: what the first could not write the second puts back,
  * unless the database has something else of the campaign by then.
  */
+@Tag(TestTags.SLOW)
 @ApplicationTest
 class UnwrittenRoundTripTests {
 

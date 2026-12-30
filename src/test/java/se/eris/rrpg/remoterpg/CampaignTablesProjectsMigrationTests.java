@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -8,6 +9,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The one tables project a campaign's derived values rolled on becomes the only one of its list of them. */
+@Tag(TestTags.DOCKER)
 class CampaignTablesProjectsMigrationTests {
 
     @RegisterExtension

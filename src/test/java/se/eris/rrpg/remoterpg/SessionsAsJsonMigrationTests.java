@@ -1,11 +1,13 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The sessions kept before they were JSON go when they become JSON (V130), their attributes with them. */
+@Tag(TestTags.DOCKER)
 class SessionsAsJsonMigrationTests {
 
     @RegisterExtension

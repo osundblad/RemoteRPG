@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -17,6 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * they hold, and no others; and what it takes out of requests and answers. The Caddyfile is read by the Caddy image docker-compose.yaml pins, as production reads it
  * (see {@link LogRetentionTests}).
  */
+@Tag(TestTags.DOCKER)
 class HashedFilesTests {
 
     private static JsonNode route;

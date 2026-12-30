@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import se.eris.rrpg.remoterpg.domain.MapRules;
@@ -14,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A map's GM options become one JSON value (V107), as the campaign's did (V70): each map keeps its options, a placement
  * area whose four columns were not all set stays the default one, and the option columns are gone.
  */
+@Tag(TestTags.DOCKER)
 class MapRulesMigrationTests {
 
     @RegisterExtension

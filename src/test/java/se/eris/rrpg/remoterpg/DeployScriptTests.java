@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -32,6 +33,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * stage-refresh.sh fetches production's newest backup without forwarding the SSH agent, which may hold the owner's
  * signing key.
  */
+@Tag(TestTags.DOCKER)
+@Tag(TestTags.SLOW)
 class DeployScriptTests {
 
     /**

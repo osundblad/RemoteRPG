@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -8,6 +9,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The users from before Discord and Telegram sign-in keep signing in with Google, as one of their ways. */
+@Tag(TestTags.DOCKER)
 class UserIdentityMigrationTests {
 
     @RegisterExtension

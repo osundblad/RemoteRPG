@@ -1,9 +1,11 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.core.task.TaskRejectedException;
+import se.eris.rrpg.remoterpg.TestTags;
 
 import java.time.Duration;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -26,6 +28,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.when;
 
 /** Several changes of a tables project in a row have its campaigns' sheets worked out again together. */
+@Tag(TestTags.SLOW)
 class TableRefreshesTests {
 
     private final SimpleAsyncTaskExecutor executor = new SimpleAsyncTaskExecutor("test-refresh-");

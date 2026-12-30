@@ -12,6 +12,10 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
 - Backend: JUnit 6 (Jupiter) with AssertJ; `@ParameterizedTest` and `@Nested` where they fit. Behavior through the
   services in the Spring tests (Testcontainers, a fresh database per run), pure logic in plain unit tests (Mockito for
   collaborators where a Spring test would touch shared data). Run `./mvnw test` (needs Docker).
+- Backend tests are tagged (`TestTags`): `spring` (starts the app) and `docker` (needs Docker), which
+  `TestTagsTests` checks and `@ApplicationTest` and the like bring; `slow` (about 5 s or more in every CI run); and
+  `local-only` (left out in the CI), put on with `@LocalOnly`, which asks why: keep those few. One without `spring`
+  and `docker` is pure.
 - Frontend: Vitest specs next to the code (`*.spec.ts`). Run `cd frontend && npx ng test --watch=false`.
 - The tests use copies of the bundled `systems/` data in `src/test/resources/data/` (same folder layout), checked by
   `BundledDataCopiesTests` (each copy is the same as its original, and every file of a system's `tables` and `gear`

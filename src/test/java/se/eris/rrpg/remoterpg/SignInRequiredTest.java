@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import se.eris.rrpg.remoterpg.web.RequestsUnderWay;
@@ -17,6 +18,8 @@ import java.lang.annotation.Target;
  * never to Telegram). The test classes with it share one context and database, apart from those of
  * {@link ApplicationTest}.
  */
+@Tag(TestTags.SPRING)
+@Tag(TestTags.DOCKER)
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @Documented

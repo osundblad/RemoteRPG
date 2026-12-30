@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -8,6 +9,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** V97 drops the fog state's version and its sequence, and leaves the fog states stored before it as they were. */
+@Tag(TestTags.DOCKER)
 class DropFogStateVersionMigrationTests {
 
     @RegisterExtension

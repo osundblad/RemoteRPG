@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -45,6 +46,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * The development-only sign-in (see {@link DevSignInConfiguration}), with the settings of its {@code dev-sign-in}
  * profile: each made-up user signs in with the role they are meant to have, and signing out makes a guest again.
  */
+@Tag(TestTags.SPRING)
+@Tag(TestTags.DOCKER)
 @Import({TestcontainersConfiguration.class, DevSignInConfiguration.class, MockMvcAsServed.class})
 @AutoConfigureMockMvc
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,

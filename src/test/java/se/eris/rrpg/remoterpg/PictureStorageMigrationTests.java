@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -8,6 +9,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** V126 stores pictures as they are: those Postgres had compressed are stored anew, and show what they showed. */
+@Tag(TestTags.DOCKER)
 class PictureStorageMigrationTests {
 
     @RegisterExtension

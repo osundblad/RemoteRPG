@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import se.eris.rrpg.remoterpg.domain.ImageData;
@@ -9,6 +10,7 @@ import java.util.HexFormat;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** V136 gives each library picture the SHA-256 of its bytes, as the app works it out, whoever writes the picture. */
+@Tag(TestTags.DOCKER)
 class LibraryImageHashMigrationTests {
 
     @RegisterExtension

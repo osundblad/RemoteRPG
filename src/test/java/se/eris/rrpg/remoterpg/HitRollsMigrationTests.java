@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import se.eris.rrpg.remoterpg.domain.HitRoll;
@@ -15,6 +16,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * A hit location table may be rolled on in several ways (V111): each table's die becomes its one hit roll, named
  * Melee, each location's range becomes its range of that roll, and the old columns are gone.
  */
+@Tag(TestTags.DOCKER)
 class HitRollsMigrationTests {
 
     @RegisterExtension

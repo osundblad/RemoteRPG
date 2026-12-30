@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -11,6 +12,7 @@ import org.springframework.http.HttpStatus;
 import se.eris.rrpg.remoterpg.ApplicationTest;
 import se.eris.rrpg.remoterpg.BrokerMessageRecorder;
 import se.eris.rrpg.remoterpg.TestCampaign;
+import se.eris.rrpg.remoterpg.TestTags;
 import se.eris.rrpg.remoterpg.domain.PlannedSession;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
@@ -52,6 +54,7 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
  * and is read back in the campaign's past sessions by everybody as they may see it. The GM deletes a past session's
  * log, puts it back with Undo for a while, and writes recaps of past sessions.
  */
+@Tag(TestTags.SLOW)
 @ApplicationTest
 class PastSessionsTests {
 

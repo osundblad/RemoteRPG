@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -10,6 +11,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** Users from before display names get one: their name, numbered when it repeats, and unique ignoring case after. */
+@Tag(TestTags.DOCKER)
 class DisplayNameMigrationTests {
 
     @RegisterExtension

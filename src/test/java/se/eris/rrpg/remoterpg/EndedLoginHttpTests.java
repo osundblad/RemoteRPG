@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -50,6 +51,7 @@ import static se.eris.rrpg.remoterpg.security.TelegramLoginTests.signedByTelegra
  * A campaign login that ends on a browser takes every board connection opened with it there along, also one that opens
  * at that moment, and none of another browser's.
  */
+@Tag(TestTags.SLOW)
 @SignInRequiredTest
 class EndedLoginHttpTests {
 

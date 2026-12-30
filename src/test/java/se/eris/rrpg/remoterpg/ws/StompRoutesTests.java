@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.ws;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -59,6 +60,7 @@ import org.springframework.web.socket.messaging.StompSubProtocolHandler;
 import org.springframework.web.socket.messaging.SubProtocolWebSocketHandler;
 import org.springframework.web.socket.server.support.WebSocketHttpRequestHandler;
 import se.eris.rrpg.remoterpg.ApplicationTest;
+import se.eris.rrpg.remoterpg.TestTags;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.InitiativeRules;
 import se.eris.rrpg.remoterpg.domain.Role;
@@ -124,6 +126,7 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
  * interceptors ({@link InboundGuard}, {@link CampaignOrderInterceptor}), the broker and Spring's handler methods; what
  * the server sends back is read from the tab. No socket is opened, and nothing is waited for longer than its answer.
  */
+@Tag(TestTags.SLOW)
 @ApplicationTest
 class StompRoutesTests {
 

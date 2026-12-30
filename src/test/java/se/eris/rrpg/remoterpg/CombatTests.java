@@ -4,6 +4,7 @@ import org.assertj.core.api.InstanceOfAssertFactories;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -100,6 +101,7 @@ import static se.eris.rrpg.remoterpg.TestCampaign.board;
  * Fights on a map, in a campaign that uses initiative: who acts when, whose turn it is, and what the players get of
  * it. The rules roll each PC/NPC's AGI, which makes the values known.
  */
+@Tag(TestTags.SLOW)
 @ApplicationTest
 class CombatTests {
 

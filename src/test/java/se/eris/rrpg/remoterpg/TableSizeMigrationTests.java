@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -8,6 +9,7 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The tables there already are get what they count as (V143), as those saved later do. */
+@Tag(TestTags.DOCKER)
 class TableSizeMigrationTests {
 
     private static final String SHORT_ROWS = "{\"name\":\"t\",\"entries\":[" + "{},".repeat(999) + "{}]}";

@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -11,6 +12,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * V96 gives the fog states stored before it a version each, all different, and later writes take new ones from the
  * same sequence.
  */
+@Tag(TestTags.DOCKER)
 class FogStateVersionMigrationTests {
 
     @RegisterExtension

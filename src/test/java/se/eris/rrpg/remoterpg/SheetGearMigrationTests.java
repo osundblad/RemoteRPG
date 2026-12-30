@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import se.eris.rrpg.remoterpg.domain.GearEffects;
@@ -16,6 +17,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** A sheet's gear and weapons move from their own table into its JSON data, in order, and the table goes. */
+@Tag(TestTags.DOCKER)
 class SheetGearMigrationTests {
 
     @RegisterExtension

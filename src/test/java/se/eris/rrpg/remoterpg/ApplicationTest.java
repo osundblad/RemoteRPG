@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
@@ -40,6 +41,8 @@ import java.lang.annotation.Target;
  *     <li>the largest library image, small enough for LibraryTests to reach without a large picture.</li>
  * </ul>
  */
+@Tag(TestTags.SPRING)
+@Tag(TestTags.DOCKER)
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @Documented

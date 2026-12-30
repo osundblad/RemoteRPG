@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg;
 
 import jakarta.websocket.ContainerProvider;
 import jakarta.websocket.WebSocketContainer;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -48,6 +49,7 @@ import static se.eris.rrpg.remoterpg.security.TelegramLoginTests.signedByTelegra
  * very moment of the block, and a campaign login on a browser signed in as somebody else since, which letting them back
  * in does not bring back. Signs in with Telegram, as Google and Discord record their sign-ins the same way.
  */
+@Tag(TestTags.SLOW)
 @SignInRequiredTest
 class BlockingHttpTests {
 

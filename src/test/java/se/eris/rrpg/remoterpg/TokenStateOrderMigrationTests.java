@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -8,6 +9,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** V101 numbers each token's states in the order they were read before it, from 0 for each token. */
+@Tag(TestTags.DOCKER)
 class TokenStateOrderMigrationTests {
 
     @RegisterExtension

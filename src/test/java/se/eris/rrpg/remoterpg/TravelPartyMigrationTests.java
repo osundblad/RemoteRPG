@@ -1,11 +1,13 @@
 package se.eris.rrpg.remoterpg;
 
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** The one party a travel map had before V142 is its first one, where it was and as it looked. */
+@Tag(TestTags.DOCKER)
 class TravelPartyMigrationTests {
 
     private static final String CAMPAIGN = "00000000-0000-0000-0000-000000000001";
