@@ -7,7 +7,7 @@ package se.eris.rrpg.remoterpg;
  */
 public final class TestTags {
 
-    /** Starts the application, or a part of it, with Spring Boot. */
+    /** Starts the application ({@code @SpringBootTest}). */
     public static final String SPRING = "spring";
     /** Needs Docker: Testcontainers, or the {@code docker} command. */
     public static final String DOCKER = "docker";

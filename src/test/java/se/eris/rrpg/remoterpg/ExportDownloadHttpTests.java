@@ -86,7 +86,7 @@ class ExportDownloadHttpTests {
             stalledArchive = kept.getFirst();
         }
 
-        await("an archive once the first has ended").atMost(Duration.ofSeconds(30))
+        await("an archive once the first has ended").atMost(Duration.ofSeconds(10))
                 .until(() -> status(gm, path), equalTo(200));
         // The broken-off archive is deleted before its caller may start another, so it is gone by now.
         assertThat(archives()).as("the broken-off archive").doesNotContain(stalledArchive);

@@ -258,7 +258,8 @@ class BlockingHttpTests {
         assertThat(open.isConnected()).as("her GM tab's connection, before she is blocked").isTrue();
         assertThat(setStatus(admin, ulla, UserStatus.BLOCKED)).isEqualTo(200);
 
-        Waits.until("her GM tab's connection to be closed, once she is blocked", () -> !open.isConnected());
+        Waits.until("her GM tab's connection to be closed, once she is blocked", Duration.ofSeconds(5),
+                () -> !open.isConnected());
         laptop.participant(gm);
         assertThat(laptop.get("/api/sessions/" + created.get("sessionId").asString() + "/board").statusCode())
                 .as("her campaign's board while she is blocked").isEqualTo(401);
@@ -687,7 +688,7 @@ class BlockingHttpTests {
         assertThat(HttpTestClient.json(laptop.post("/api/sessions/join", rejoin)).get("participantId").asString())
                 .as("the place, hers now").isEqualTo(place);
 
-        Waits.until("the GM's connection from before to be closed", () -> !before.isConnected());
+        Waits.until("the GM's connection from before to be closed", Duration.ofSeconds(5), () -> !before.isConnected());
         for (HttpTestClient earlier : List.of(incognito, phone)) {
             earlier.participant(place);
             assertThat(earlier.get("/api/me").statusCode()).as("a login from before").isEqualTo(401);

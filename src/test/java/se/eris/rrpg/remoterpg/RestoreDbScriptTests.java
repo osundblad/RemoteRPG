@@ -46,7 +46,7 @@ class RestoreDbScriptTests {
     @BeforeAll
     static void start() throws SQLException {
         // The backup service's image (docker-compose.yaml), with its settings: the live database is PGDATABASE
-        postgres = new PostgreSQLContainer(TestcontainersConfiguration.POSTGRES)
+        postgres = SharedPostgres.onThisMachineOnly()
                 .withDatabaseName("remoterpg")
                 .withEnv("PGDATABASE", "remoterpg")
                 .withEnv("PGUSER", "test")
