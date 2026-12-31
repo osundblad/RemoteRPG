@@ -5,7 +5,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -28,6 +28,7 @@ import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.AccountDeletion;
+import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.SessionService;
@@ -85,6 +86,8 @@ class TurnWithoutAConnectionTests {
     DataSource dataSource;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    ArchiveService archives;
 
     private UUID user;
     private SessionInfo first;
@@ -175,24 +178,18 @@ class TurnWithoutAConnectionTests {
     }
 
     /**
-     * Who opens an invitation or joins while somebody else reads the campaign into memory waits for that one, who needs
-     * a connection for it, without one.
+     * Who opens an invitation, joins, or goes into a campaign of theirs while somebody else reads it into memory waits
+     * for that one, who needs a connection for it, without one.
      */
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void aJoinCodeOfACampaignThatIsBeingRead(boolean joins) throws Exception {
+    @EnumSource
+    void aCampaignThatIsBeingRead(Asked asked) throws Exception {
         StoreProbe.awaitIds(state);
         StoreProbe.forget(state, first.sessionId());
         HikariDataSource pool = dataSource.unwrap(HikariDataSource.class);
         AtomicReference<Throwable> failure = new AtomicReference<>();
         Thread reader = new Thread(() -> state.committed(first.sessionId()));
-        Thread asker = new Thread(() -> {
-            if (joins) {
-                members.join(new JoinSessionRequest(first.joinCode(), "Bob", null), null);
-            } else {
-                assertThat(members.invite(first.joinCode()).sessionName()).isEqualTo("The River");
-            }
-        });
+        Thread asker = new Thread(() -> ask(asked));
         reader.setUncaughtExceptionHandler((_, thrown) -> failure.set(thrown));
         asker.setUncaughtExceptionHandler((_, thrown) -> failure.set(thrown));
 
@@ -212,6 +209,24 @@ class TurnWithoutAConnectionTests {
         asker.join(Duration.ofSeconds(10));
         assertThat(asker.isAlive()).as("done once the campaign was read").isFalse();
         assertThat(failure.get()).isNull();
+    }
+
+    /** What needs a campaign that may not be in memory. */
+    enum Asked {
+        INVITATION, JOIN, OWN_PLACE, LOGIN, OWNER, EXPORT_NAME
+    }
+
+    private void ask(Asked asked) {
+        switch (asked) {
+            case INVITATION -> assertThat(members.invite(first.joinCode()).sessionName()).isEqualTo("The River");
+            case JOIN -> members.join(new JoinSessionRequest(first.joinCode(), "Bob", null), null);
+            case OWN_PLACE -> assertThat(members.ownParticipant(user, first.participantId()).sessionId())
+                    .isEqualTo(first.sessionId());
+            case LOGIN -> assertThat(sessions.me(new ParticipantPrincipal(first.participantId(), first.sessionId(),
+                    Role.GM)).sessionName()).isEqualTo("The River");
+            case OWNER -> assertThat(sessions.ownerOf(first.sessionId())).isEqualTo(user);
+            case EXPORT_NAME -> assertThat(archives.exportName(first.sessionId())).isEqualTo("The River");
+        }
     }
 
     private static boolean isIn(Thread worker, Class<?> code) {
