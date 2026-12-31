@@ -40,6 +40,8 @@ describe('tokenPictureSize', () => {
 
 describe('shrinkPicture', () => {
   let drawn: RecordingContext[];
+  /** How many times a picture's pixels were made of its file. */
+  let pixelsMade: number;
   /** The size of the picture read, and what the browser writes: how large, of which types, how see-through. */
   let picture: { width: number; height: number };
   let writes: { bytes: number; types: string[]; alpha: number };
@@ -49,6 +51,7 @@ describe('shrinkPicture', () => {
 
   beforeEach(() => {
     drawn = [];
+    pixelsMade = 0;
     picture = { width: 2000, height: 1000 };
     writes = { bytes: 100, types: ['image/webp', 'image/jpeg', 'image/png'], alpha: 255 };
     vi.stubGlobal(
@@ -60,7 +63,9 @@ describe('shrinkPicture', () => {
         set src(_url: string) {
           queueMicrotask(() => this.onload?.());
         }
-        decode = () => Promise.resolve();
+        decode = async () => {
+          pixelsMade++;
+        };
       },
     );
     URL.createObjectURL = vi.fn(() => 'blob:x');
@@ -124,13 +129,31 @@ describe('shrinkPicture', () => {
     });
   });
 
-  it('does not read a JPEG that takes more passes than the server allows', async () => {
+  describe('of a JPEG in many passes', () => {
     const jpeg = (passes: number) =>
       file(5000, 'orc.jpg', '\xff\xd8' + '\xff\xda\0\x02..'.repeat(passes));
-    expect(await shrinkPicture(jpeg(100), 256)).toMatchObject({ name: 'orc.webp' });
-    drawn = [];
-    expect(await shrinkPicture(jpeg(101), 256)).toBeNull();
-    expect(drawn).toEqual([]);
+
+    it('reads none of more passes than the server allows', async () => {
+      expect(await shrinkPicture(jpeg(100), 256)).toMatchObject({ name: 'orc.webp' });
+      drawn = [];
+      expect(await shrinkPicture(jpeg(101), 256)).toBeNull();
+      expect(drawn).toEqual([]);
+    });
+
+    it.each([
+      [100, 2500, 2000, true],
+      [100, 2500, 2001, false],
+      [10, 8000, 6000, true],
+      [100, 9992, 9992, false],
+      [1, 9992, 9992, true],
+      [0, 9992, 9992, true],
+      [0, 10_001, 10_000, false],
+    ])('%i passes over %i x %i pixels: read %s', async (passes, width, height, read) => {
+      picture = { width, height };
+      const small = await shrinkPicture(jpeg(passes), 256);
+      expect(small !== null).toBe(read);
+      expect(pixelsMade).toBe(read ? 1 : 0);
+    });
   });
 
   it('leaves alone what moves and what the browser cannot read', async () => {

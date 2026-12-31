@@ -80,8 +80,11 @@ export class TokenPictures {
   }
 }
 
-/** The picture decoded, to draw from; fails when the browser cannot read it, or it is too large to. */
-export async function decode(blob: Blob): Promise<Source> {
+/**
+ * The picture decoded, to draw from; fails when the browser cannot read it, or it is too large to, or has more than
+ * {@code most} pixels.
+ */
+export async function decode(blob: Blob, most = MAX_PIXELS): Promise<Source> {
   const url = URL.createObjectURL(blob);
   try {
     const image = new Image();
@@ -92,7 +95,12 @@ export async function decode(blob: Blob): Promise<Source> {
     });
     // Known once it is loaded, before its pixels are made.
     const { naturalWidth: width, naturalHeight: height } = image;
-    if (!width || !height || Math.max(width, height) > MAX_SIDE || width * height > MAX_PIXELS) {
+    if (
+      !width ||
+      !height ||
+      Math.max(width, height) > MAX_SIDE ||
+      width * height > Math.min(most, MAX_PIXELS)
+    ) {
       throw new Error('A picture without a size, or too large');
     }
     await image.decode();

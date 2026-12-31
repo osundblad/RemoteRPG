@@ -8,8 +8,13 @@ const HEAVY_BYTES = 300 * 1024;
 /** One written anew at the size it had is worth its loss only when it gets at most this share of its file. */
 const WORTH_IT = 0.7;
 const QUALITY = 0.8;
-/** The most passes a JPEG may take to be read here, as many as the server takes: each takes time, on the page. */
+/** The most passes a JPEG may take to be read here, as many as the server takes; programs write some ten. */
 const MAX_PASSES = 100;
+/**
+ * The most pixels a JPEG may have in all its passes together to be read here: each pass goes over the whole picture
+ * while the page waits, a quarter of a second for this many. A photo of 48 million pixels in ten passes is within it.
+ */
+const MAX_PASSED_PIXELS = 500_000_000;
 
 /** The campaign's size for token pictures: one of those there are, or the default. */
 export function tokenPictureSize(size: number | null | undefined): TokenPixels {
@@ -48,13 +53,14 @@ export function isStillPicture(data: Uint8Array): boolean {
 }
 
 /**
- * How many passes over its picture the JPEG's data may take: the marks one starts with, wherever they stand, so never
- * too few. The picture's own data has none, and what else a file holds has one by chance in some 65,000 bytes.
+ * How many passes over its picture the JPEG's data may take, counted no further than one more than {@link MAX_PASSES}:
+ * the marks one starts with, wherever they stand, so never too few. The picture's own data has none, and what else a
+ * file holds has one by chance in some 65,000 bytes.
  */
 function passes(data: Uint8Array): number {
   let count = 0;
-  for (let at = data.indexOf(0xff); at >= 0; at = data.indexOf(0xff, at + 1)) {
-    if (data[at + 1] === 0xda) {
+  for (let at = 1; at < data.length && count <= MAX_PASSES; at++) {
+    if (data[at] === 0xda && data[at - 1] === 0xff) {
       count++;
     }
   }
@@ -64,16 +70,20 @@ function passes(data: Uint8Array): number {
 /**
  * The picture made smaller for a token: its shorter side at most {@code size} pixels, as a token is filled by it, the
  * proportions kept. It is a WebP, or where the browser cannot write that, a JPEG, or a PNG when some of it is
- * see-through. Null when it is to be uploaded as it is: it is small already, is animated, would hardly get smaller, takes
- * too long to read (the server refuses it), or the browser cannot read it.
+ * see-through. Null when it is to be uploaded as it is: it is small already, is animated, would hardly get smaller, would
+ * take too long to read, or the browser cannot read it.
  */
 export async function shrinkPicture(file: File, size: TokenPixels): Promise<File | null> {
   try {
     const data = new Uint8Array(await file.arrayBuffer());
-    if (!isStillPicture(data) || (data[0] === 0xff && passes(data) > MAX_PASSES)) {
+    if (!isStillPicture(data)) {
       return null;
     }
-    const source = await decode(file);
+    const over = data[0] === 0xff ? passes(data) : 1;
+    if (over > MAX_PASSES) {
+      return null;
+    }
+    const source = await decode(file, MAX_PASSED_PIXELS / Math.max(1, over));
     const scale = Math.min(1, size / Math.min(source.width, source.height));
     if (scale === 1 && file.size <= HEAVY_BYTES) {
       return null;
