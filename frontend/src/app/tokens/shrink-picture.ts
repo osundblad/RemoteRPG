@@ -1,4 +1,4 @@
-import { jpegReading } from './jpeg-parts';
+import { firstPicture, JpegPicture } from './jpeg-parts';
 import { decode, MAX_PIXELS } from './token-pictures.service';
 import { drawScaled, encoded, makeCanvas, TOKEN_PIXELS, TokenPixels } from './token-rendering';
 
@@ -53,16 +53,11 @@ export function isStillPicture(data: Uint8Array): boolean {
   return true;
 }
 
-/**
- * Whether the JPEG is quick enough to read on the page, by the size its data has: the one a browser tells of may be a
- * small part of it, as the file's notes can say so.
- */
-function isQuickToRead(data: Uint8Array): boolean {
-  const jpeg = jpegReading(data);
+/** Whether the JPEG is quick enough to read on the page. */
+function isQuickToRead({ width, height, passes }: JpegPicture): boolean {
   return (
-    jpeg !== null &&
-    jpeg.passes <= MAX_PASSES &&
-    jpeg.width * jpeg.height <= Math.min(MAX_PIXELS, MAX_PASSED_PIXELS / Math.max(1, jpeg.passes))
+    passes <= MAX_PASSES &&
+    width * height <= Math.min(MAX_PIXELS, MAX_PASSED_PIXELS / Math.max(1, passes))
   );
 }
 
@@ -78,10 +73,12 @@ export async function shrinkPicture(file: File, size: TokenPixels): Promise<File
     if (!isStillPicture(data)) {
       return null;
     }
-    if (data[0] === 0xff && !isQuickToRead(data)) {
+    const isJpeg = data[0] === 0xff;
+    const jpeg = isJpeg ? firstPicture(data) : null;
+    if (isJpeg && (!jpeg || !isQuickToRead(jpeg))) {
       return null;
     }
-    const source = await decode(file);
+    const source = await decode(jpeg ? new Blob([...jpeg.parts], { type: 'image/jpeg' }) : file);
     const scale = Math.min(1, size / Math.min(source.width, source.height));
     if (scale === 1 && file.size <= HEAVY_BYTES) {
       return null;

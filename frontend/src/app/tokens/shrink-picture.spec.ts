@@ -148,6 +148,14 @@ describe('shrinkPicture', () => {
       expect(pixelsMade).toBe(read ? 1 : 0);
     });
 
+    it('has the browser read the first picture alone', async () => {
+      const first = jpegOf({ width: 400, height: 400, passes: 1 });
+      const second = jpegOf({ width: 16_000, height: 16_000, passes: 100 });
+      await shrinkPicture(new File([first, second], 'orc.jpg'), 256);
+      const [read] = vi.mocked(URL.createObjectURL).mock.calls[0] as [Blob];
+      expect(new Uint8Array(await read.arrayBuffer())).toEqual(first);
+    });
+
     it('reads none without a size', async () => {
       expect(await shrinkPicture(file(5000, 'orc.jpg', '\xff\xd8'), 256)).toBeNull();
       expect(pixelsMade).toBe(0);
