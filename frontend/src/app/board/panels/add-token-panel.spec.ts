@@ -531,7 +531,8 @@ describe('AddTokenPanel', () => {
       };
       TestBed.configureTestingModule({ providers: [provideRouter([])] });
       TestBed.overrideProvider(CreatureLibrary, { useValue: library });
-      TestBed.overrideProvider(BoardStore, { useValue: { board, isGm: signal(true) } });
+      const me = signal({ participantId: 'p1', sessionId: 's1' });
+      TestBed.overrideProvider(BoardStore, { useValue: { board, isGm: signal(true), me } });
       TestBed.overrideProvider(CampaignCommands, { useValue: { addHitLocationTables } });
       const fixture = TestBed.createComponent(AddTokenPanel);
       fixture.componentRef.setInput('isGm', options.isGm ?? true);

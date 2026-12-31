@@ -1,4 +1,6 @@
 import { Directive, ElementRef, inject } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { NavigationEnd, Router } from '@angular/router';
 import { NoticeService } from '../ui/notices';
 
 /**
@@ -19,12 +21,17 @@ export abstract class NamedTabLink {
   /** What is said when that tab shows another site's page and no new tab could be opened in its place either. */
   protected abstract readonly takenText: string;
 
+  /**
+   * Whether a click with Ctrl (Cmd on a Mac) opens the named tab too, for a page that needs what a script's tab gets from
+   * this one: the campaign it is in, which the browser gives no tab it opens by itself.
+   */
+  protected readonly sameTabWithCtrl: boolean = false;
+
   protected open(event: MouseEvent): void {
     if (
       event.defaultPrevented ||
       event.button !== 0 ||
-      event.ctrlKey ||
-      event.metaKey ||
+      ((event.ctrlKey || event.metaKey) && !this.sameTabWithCtrl) ||
       event.shiftKey ||
       event.altKey
     ) {
@@ -52,6 +59,24 @@ export abstract class NamedTabLink {
       }
     }
   }
+}
+
+/**
+ * For the app, called where {@code inject} works: a tab gives up its name as soon as it shows another page than the one
+ * at {@code path} (a board, the home page), so that the next link to that page does not take the other one away.
+ */
+export function keepTabNameFor(named: () => boolean, path: string): void {
+  inject(Router)
+    .events.pipe(takeUntilDestroyed())
+    .subscribe((event) => {
+      if (
+        event instanceof NavigationEnd &&
+        named() &&
+        event.urlAfterRedirects.split(/[?#]/)[0] !== `/${path}`
+      ) {
+        window.name = '';
+      }
+    });
 }
 
 /**

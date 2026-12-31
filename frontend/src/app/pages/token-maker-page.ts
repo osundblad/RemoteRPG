@@ -17,6 +17,7 @@ import { BoardStore } from '../core/board.store';
 import { downloadBlob, safeFileName } from '../core/download';
 import { LibraryApiService } from '../core/library-api.service';
 import { LibraryTabLink, tellLibraryTabs } from '../core/library-tab';
+import { inTokenMakerTab, tellTokensAdded } from '../core/token-maker-tab';
 import { readNumberField } from '../core/number-field';
 import { isRecord } from '../core/plain-values';
 import { readJson, writeJson } from '../core/storage';
@@ -42,6 +43,7 @@ import {
 import { checkedOf, numberOf, valueOf } from '../ui/dom-events';
 import { FileButton } from '../ui/file-button';
 import { fileSize } from '../ui/file-size';
+import { BackToGame } from '../ui/back-to-game';
 import { Icon } from '../ui/icon';
 import { NoticeService } from '../ui/notices';
 import { FeedbackLink } from '../ui/feedback-link';
@@ -95,6 +97,7 @@ interface Drawn {
   selector: 'app-token-maker-page',
   imports: [
     AddToLibraryDialog,
+    BackToGame,
     ColorPicker,
     FileButton,
     Icon,
@@ -117,6 +120,7 @@ interface Drawn {
       <app-page-header
         heading="Token maker"
         subtitle="Round tokens with a border, cut out of your own pictures. All is done locally in your browser."
+        [back]="besideGame ? [] : undefined"
       >
         @if (canAddToLibrary()) {
           <a
@@ -129,6 +133,9 @@ interface Drawn {
         }
         <app-feedback-link newTab />
         <app-tea-link />
+        @if (besideGame) {
+          <app-back-to-game page="the Token maker" />
+        }
       </app-page-header>
       <div class="adding" [class.dropping]="dropping()">
         <button
@@ -688,6 +695,9 @@ export class TokenMakerPage implements HasUnsavedChanges {
   private readonly notices = inject(NoticeService);
   private readonly drafts = inject(UnsavedDrafts, { self: true });
 
+  /** Whether a board opened this tab beside it: then Board closes the tab, and the board lists the tokens added. */
+  protected readonly besideGame = inTokenMakerTab();
+
   protected readonly batch = new TokenBatch();
   protected readonly picture = this.batch.picture;
   /** The picture in the frame, decoded; null while it is being. */
@@ -1082,6 +1092,7 @@ export class TokenMakerPage implements HasUnsavedChanges {
         return;
       }
       const result = await firstValueFrom(this.adminApi.importImages(me.sessionId, made.file));
+      tellTokensAdded(me.sessionId, result.images);
       const added = result.images.length;
       const existing = result.existing
         ? `; ${result.existing} ${result.existing === 1 ? 'was' : 'were'} already there`
@@ -1095,7 +1106,7 @@ export class TokenMakerPage implements HasUnsavedChanges {
         return;
       }
       this.batch.markSavedAs(made.tokens);
-      this.notices.success(`${told}.`);
+      this.notices.success(`${told}. ${this.whereToPick(added)}`);
     });
   }
 
@@ -1195,5 +1206,12 @@ export class TokenMakerPage implements HasUnsavedChanges {
     } finally {
       this.busy.set(null);
     }
+  }
+
+  /** Where in the campaign the tokens added are: a board that opened this tab lists the new ones by themselves. */
+  private whereToPick(added: number): string {
+    return added && this.besideGame
+      ? "Pick them under Just added, where you choose a token's picture."
+      : "Find them by name where you choose a token's picture.";
   }
 }

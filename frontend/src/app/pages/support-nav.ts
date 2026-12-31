@@ -1,5 +1,6 @@
-import { booleanAttribute, Component, input, signal } from '@angular/core';
+import { booleanAttribute, Component, input } from '@angular/core';
 import { inHelpTab } from '../core/help-tab';
+import { BackToGame } from '../ui/back-to-game';
 import { FEEDBACK_TITLE } from '../ui/feedback-link';
 import { Icon } from '../ui/icon';
 import { BACK_LINK_STYLES, defaultBackLink } from '../ui/page-header';
@@ -27,8 +28,7 @@ export const SUPPORT_PAGES: readonly { page: SupportPage; label: string; title: 
 /**
  * The line at the top of the support pages (the help, the step-by-step guides, feedback, About, the terms of use): links among
  * them, and on the right the way back into the app. In the help tab the board opened, that is Board, which closes the
- * tab so that the browser shows the game again (going to the board here would open a second one); should the browser
- * refuse to close it, a line says where the game is instead. Anywhere else it is the way back of the tool pages: the
+ * tab (see BackToGame). Anywhere else it is the way back of the tool pages: the
  * board for a tab in a campaign (a page of the campaign links to the help in its own tab), the home page otherwise.
  * Marked {@code end}, at the bottom of the page, it is only that way back, for whoever has read to the end, with
  * what the page puts before it (a guide asks what was unclear). Plain
@@ -36,7 +36,7 @@ export const SUPPORT_PAGES: readonly { page: SupportPage; label: string; title: 
  */
 @Component({
   selector: 'app-support-nav',
-  imports: [Icon],
+  imports: [BackToGame, Icon],
   host: { '[class.end]': 'end()' },
   template: `
     @if (!end()) {
@@ -56,20 +56,8 @@ export const SUPPORT_PAGES: readonly { page: SupportPage; label: string; title: 
       <a class="back" [href]="'#' + back().route" [attr.aria-label]="back().ariaLabel">
         <app-icon name="back" [size]="16" /> {{ back().label }}
       </a>
-    } @else if (closeRefused()) {
-      <p class="game-open" role="status">
-        Your game is open in the tab you came from. You can close this one.
-      </p>
     } @else {
-      <button
-        type="button"
-        class="back"
-        aria-label="Back to the board (closes this tab)"
-        title="Your game is still open in the tab you came from; this closes the help."
-        (click)="closeTab()"
-      >
-        <app-icon name="back" [size]="16" /> Board
-      </button>
+      <app-back-to-game page="the help" />
     }
   `,
   styles: [
@@ -90,27 +78,6 @@ export const SUPPORT_PAGES: readonly { page: SupportPage; label: string; title: 
         margin: var(--space-xl) 0 0;
         padding-top: var(--space-lg);
         border-top: 1px solid var(--border);
-      }
-      /* The help tab's Board closes the tab, so it is a button, looking as the link back does elsewhere. */
-      button.back {
-        display: flex;
-        align-items: center;
-        gap: var(--space-xs);
-        padding: var(--space-sm) var(--space-md);
-        border: 1px solid var(--border);
-        border-radius: var(--radius);
-        background: var(--field);
-        color: var(--text);
-        font: inherit;
-        white-space: nowrap;
-        cursor: pointer;
-      }
-      button.back:hover {
-        border-color: var(--accent);
-      }
-      .game-open {
-        margin: 0;
-        color: var(--muted);
       }
       nav {
         display: flex;
@@ -150,19 +117,4 @@ export class SupportNav {
   protected readonly back = defaultBackLink();
   /** Whether this is the help tab the board opened. */
   protected readonly helpTab = inHelpTab();
-  /** Whether the browser kept the tab open when Board asked it to close. */
-  protected readonly closeRefused = signal(false);
-
-  /** Closes the help tab; a browser that refuses (a tab no script opened) leaves it open, and then it says so. */
-  protected closeTab(): void {
-    window.close();
-    setTimeout(() => {
-      if (!window.closed) {
-        this.closeRefused.set(true);
-      }
-    }, CLOSE_WAIT_MS);
-  }
 }
-
-/** How long Board waits for the browser to close the tab before taking it as refused. */
-export const CLOSE_WAIT_MS = 500;

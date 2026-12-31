@@ -167,6 +167,7 @@ describe('CampaignCreaturesEditor', () => {
         ...provideBoardStore({
           board,
           isGm: signal(true),
+          me: signal({ participantId: 'p1', sessionId: 's1' }),
           addHitLocationTables,
           imageUrl: (id: string) => `/images/${id}`,
           uploadImage,
