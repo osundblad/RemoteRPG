@@ -99,7 +99,7 @@ jobs:
 
   # The Playwright tests against the development server (Postgres from Testcontainers) and ng serve, as locally: in two
   # parts, each on a machine of its own: board.spec.ts and all the others (the projects of playwright.config.ts).
-  # CiJobsTests holds how they are run.
+  # CiJobsTests holds these two jobs as they are.
   e2e-tests:
     name: e2e tests (${{ matrix.part }})
     strategy:
@@ -125,6 +125,8 @@ jobs:
         working-directory: frontend
       - run: npx playwright install --with-deps chromium
         working-directory: frontend
+      # tail -n: the runner's tail (uutils coreutils, since Ubuntu 26.04) refuses the old -50 form, and the logs went
+      # unseen
       - name: Start the backend and the frontend
         run: |
           ./mvnw -B -q spring-boot:test-run > backend.log 2>&1 &
@@ -133,7 +135,6 @@ jobs:
             curl -sf http://localhost:8080/api/auth/status > /dev/null && curl -sf http://localhost:4200 > /dev/null && exit 0
             sleep 5
           done
-          # -n: the runner's tail (uutils coreutils, since Ubuntu 26.04) refuses the old -50 form, and the logs went unseen
           tail -n 50 backend.log frontend.log
           exit 1
       - run: npm run e2e -- --project=${{ matrix.part }}

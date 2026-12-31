@@ -11,9 +11,9 @@ Unit and Spring tests (`ng test`, `./mvnw test`) use their own throwaway databas
 
 Only delete what you created. The user's own campaigns live in the same database (e.g. "Sasserine", "C1"):
 
-- Delete a campaign only if you created it during this task: an e2e campaign name (`E2E campaign`, `Fog campaign`,
-  `Map campaign`, `Rejoin campaign`, `Size campaign`, `Token campaign`, `Player edit campaign`, or any other name
-  used in `frontend/e2e/*.spec.ts`) or a name you used yourself, **and** `createdAt` after the task started.
+- Delete a campaign only if you created it during this task: a name that starts with `E2E ` (the e2e tests' campaigns,
+  `createGame` in `frontend/e2e/board-helpers.ts`) or a name you used yourself, **and** `createdAt` after the task
+  started.
 - If unsure about a campaign, leave it and mention it to the user.
 
 Any game master may list and delete every campaign, so create a temporary GM session for the cleanup, delete the

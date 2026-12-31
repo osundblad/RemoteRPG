@@ -28,7 +28,7 @@ test('a new campaign starts with Draw alone, and the GM turns on more tools with
   await expect(form.locator('app-new-campaign-tools summary')).toContainText(
     'Tools on the board: Draw',
   );
-  await form.getByLabel('Campaign name').fill('Few tools');
+  await form.getByLabel('Campaign name').fill('E2E Few tools');
   await form.getByLabel('Your name').fill('Gwen');
   await form.getByRole('button', { name: /Create campaign/ }).click();
   await expectConnected(page);
