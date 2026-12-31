@@ -1,13 +1,11 @@
 import { listed } from '../core/words';
-import { zipEntries, ZipTooLarge } from '../core/zip-reader';
+import { filesIn, MOST_FILES, roomFor, zipEntries, ZipTooLarge } from '../core/zip-reader';
 import { PictureFile } from './token-batch';
 
 /** The most pictures worked on at a time. */
 export const MAX_PICTURES = 200;
 /** The most bytes the pictures of the ZIP files added together may unpack to: 500 MB. */
 const MAX_UNPACKED_BYTES = 500 * 1024 * 1024;
-/** The most files of one ZIP file that are looked at, pictures or not; as many as the server takes. */
-const MAX_ZIP_FILES = 2000;
 /** How much of a file's name is shown, in characters. */
 const SHOWN_NAME = 80;
 /** How many of the files that are no pictures a message names. */
@@ -29,15 +27,6 @@ export type OpenPicture = (blob: Blob) => Promise<Omit<PictureFile, 'name' | 'bl
 
 const isZip = (file: File) =>
   /\.zip$/i.test(file.name) || /^application\/(x-)?zip(-compressed)?$/.test(file.type);
-
-/** Files archivers and systems put beside the user's own: passed over without a word. */
-function isHidden(path: string): boolean {
-  const parts = path.split('/');
-  return (
-    parts.some((part) => part.startsWith('.') || part === '__MACOSX') ||
-    /^(thumbs\.db|desktop\.ini)$/i.test(parts.at(-1)!)
-  );
-}
 
 /**
  * The name of a file without its folders, as it is shown: a ZIP file may hold any, so without what cannot be seen or
@@ -83,7 +72,7 @@ export async function readPictures(
     problems: [],
     onlyZip: files.length === 1 && isZip(files[0]) ? baseName(files[0].name) : null,
   };
-  const unpacked = { left: maxUnpacked };
+  const zipRoom = roomFor([], { most: maxUnpacked });
   let leftOut = 0;
   const take = async (path: string, blob: () => Promise<Blob>) => {
     if (stopped()) {
@@ -113,23 +102,20 @@ export async function readPictures(
       continue;
     }
     try {
-      let looked = 0;
-      for (const entry of zipEntries(new Uint8Array(await file.arrayBuffer()))) {
+      const entries = zipEntries(new Uint8Array(await file.arrayBuffer()));
+      const { files: held, more } = filesIn(entries, zipRoom);
+      if (more) {
+        read.problems.push(
+          `At most ${MOST_FILES} files of ZIP files are looked at at a time: the rest of ${baseName(file.name)} was left out.`,
+        );
+      }
+      for (const entry of held) {
         if (stopped()) {
-          break;
-        }
-        if (entry.name.endsWith('/') || isHidden(entry.name)) {
-          continue;
-        }
-        if (++looked > MAX_ZIP_FILES) {
-          read.problems.push(
-            `${baseName(file.name)} holds more than ${MAX_ZIP_FILES} files: the rest of it was left out.`,
-          );
           break;
         }
         await take(
           entry.name,
-          async () => new Blob([await entry.read(unpacked)], { type: typeOf(entry.name) }),
+          async () => new Blob([await entry.read(zipRoom.others)], { type: typeOf(entry.name) }),
         );
       }
     } catch (e) {

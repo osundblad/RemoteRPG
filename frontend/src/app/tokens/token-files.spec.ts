@@ -86,8 +86,23 @@ describe('readPictures', () => {
     const found = await read([zipFile('many.zip', many)]);
     expect(found.unread).toHaveLength(2000);
     expect(readMessage(found)).toContain(
-      'many.zip holds more than 2000 files: the rest of it was left out.',
+      'At most 2000 files of ZIP files are looked at at a time: the rest of many.zip was left out.',
     );
+  });
+
+  it('counts the files of all zips added together, and still takes loose pictures', async () => {
+    const some = (count: number) =>
+      Object.fromEntries(Array.from({ length: count }, (_, i) => [`${i}.txt`, 'x']));
+    const found = await read([
+      zipFile('one.zip', some(1500)),
+      zipFile('two.zip', some(501)),
+      file('elf.png'),
+    ]);
+    expect(found.unread).toHaveLength(2000);
+    expect(found.pictures).toHaveLength(1);
+    expect(found.problems).toEqual([
+      'At most 2000 files of ZIP files are looked at at a time: the rest of two.zip was left out.',
+    ]);
   });
 
   it('shows names short, without what cannot be seen or turns them round', async () => {

@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.ws;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -99,7 +101,8 @@ class ReadingWorkTests {
         double first = done(all);
         double later = done(all);
 
-        assertThat(first).as("with what each may do at once").isLessThan(3.9);
+        double little = 396 * ReadingWork.LITTLE_AT_ONCE / (60.0 * SECOND); // what each has of the reserve at first
+        assertThat(first).as("with what each may do at once").isLessThan(3.9 + little);
         assertThat(later).isBetween(2.0, 2.0 + 0.5 + 396 * 0.002 + 4 / 64.0 + 0.1);
     }
 
@@ -117,6 +120,61 @@ class ReadingWorkTests {
             assertThat(quiet.done(MILLISECOND / 5)).isZero();
         }
         assertThat(work.share(campaign, anna).owed()).isZero();
+    }
+
+    /** What a player who drags a token takes, as measured. */
+    private static final long A_MOVE = 11 * MILLISECOND / 25;
+
+    /**
+     * That a player who drags a token never waits for two minutes, while others of the campaign send without a pause
+     * and more of them send so much each second, a little at a time. Not a moment: the next step of a drag comes
+     * whether or not the last one was read, so short waits would add up.
+     */
+    @ParameterizedTest
+    @CsvSource({"99, 0, 0", "63, 35, 21", "38, 60, 13.9", "0, 99, 25", "0, 99, 13.9"})
+    void whoDragsATokenNeverWaits_whateverTheOthersOfTheCampaignSend(int flood, int careful, double each) {
+        List<ReadingWork.Share> flooding = connections(flood, 8, true);
+        List<ReadingWork.Share> sending = connections(careful, 1, true);
+        ReadingWork.Share player = work.share(campaign, anna);
+        long[] until = new long[flooding.size()];
+        long start = now.get();
+
+        for (long passed = 0; passed < 120 * SECOND; passed += 5 * MILLISECOND) {
+            now.set(start + passed);
+            for (int i = 0; i < until.length; i++) {
+                if (until[i] <= passed) {
+                    until[i] = passed + flooding.get(i).done(5 * MILLISECOND);
+                }
+            }
+            if (passed % (40 * MILLISECOND) == 0) {
+                sending.forEach(share -> share.done((long) (each * MILLISECOND / 25)));
+                assertThat(player.done(A_MOVE)).as("after " + passed / SECOND + " s").isZero();
+            }
+        }
+    }
+
+    @Test
+    void whoFloodedCountsAsAPlayerAgainWhileTheyPlayOn() {
+        ReadingWork.Share share = work.share(campaign, anna);
+        share.done(ALL_OF_IT + 2 * ReadingWork.PAST_AT_ONCE);
+        for (long passed = 0; passed < 120 * SECOND; passed += 40 * MILLISECOND) {
+            now.addAndGet(40 * MILLISECOND);
+            share.done(A_MOVE);
+        }
+
+        assertThat(share.done(ReadingWork.AT_ONCE / 2)).isZero();
+    }
+
+    @Test
+    void whoFloodedCountsAsAPlayerAgainOnlyAfterAPause() {
+        ReadingWork.Share share = work.share(campaign, anna);
+        share.done(ALL_OF_IT + 2 * ReadingWork.PAST_AT_ONCE);
+
+        now.addAndGet(20 * SECOND); // their own is full again, but not what they may go past it
+        assertThat(share.done(ReadingWork.AT_ONCE)).isPositive();
+
+        now.addAndGet(200 * SECOND);
+        assertThat(share.done(ReadingWork.AT_ONCE)).isZero();
     }
 
     @Test
@@ -166,7 +224,10 @@ class ReadingWorkTests {
         ReadingWork.Share share = work.share(UUID.randomUUID(), anna);
 
         assertThat(share.done(ReadingWork.FIRST_AT_ONCE)).isZero();
-        assertThat(share.done(MILLISECOND)).isEqualTo(ReadingWork.MOMENT);
+        assertThat(share.done(MILLISECOND)).as("who has taken little").isZero();
+        share.done(ReadingWork.AT_ONCE);
+        assertThat(share.done(MILLISECOND)).as("who has taken more").isGreaterThan(ReadingWork.MOMENT)
+                .isLessThan(20 * SECOND);
     }
 
     @Test

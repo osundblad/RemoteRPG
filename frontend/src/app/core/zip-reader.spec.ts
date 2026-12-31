@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { deflatedZip } from '../../testing/zip';
 import { zip } from '../objects/zip-writer';
-import { readZipBytes, roomFor, zipEntries, ZipTooLarge } from './zip-reader';
+import { filesIn, readZipBytes, roomFor, zipEntries, ZipTooLarge } from './zip-reader';
 
 const utf8 = new TextEncoder();
 const text = new TextDecoder();
@@ -112,6 +112,20 @@ describe('zipEntries', () => {
   });
 });
 
+describe('filesIn', () => {
+  it("takes the user's own files, not folders and what systems put beside them", () => {
+    const names = ['a/', 'a/orc.png', './elf.png', '../x..png', '.DS_Store', 'a/._orc.png'];
+    const more = ['__MACOSX/a/orc.png', 'a/Thumbs.db', 'desktop.ini', '.git/x.png'];
+    const entries = [...names, ...more].map((name) => ({ name }));
+
+    expect(filesIn(entries, roomFor([])).files.map((f) => f.name)).toEqual([
+      'a/orc.png',
+      './elf.png',
+      '../x..png',
+    ]);
+  });
+});
+
 describe('readZipBytes', () => {
   /** An archive whose directory names its one file this many times, all of them the same bytes. */
   function sameFile(archive: Uint8Array, times: number): Uint8Array {
@@ -176,6 +190,19 @@ describe('readZipBytes', () => {
     const one = zip([{ path: 'x', data: new Uint8Array(1) }]);
     expect((await readZipBytes(sameFile(one, 2000))).size).toBe(1);
     await expect(readZipBytes(sameFile(one, 2001))).rejects.toThrow('more than 2000 files to read');
+  });
+
+  it('counts the files of the archives read together', async () => {
+    const one = zip([{ path: 'x', data: new Uint8Array(1) }]);
+    const [first, second] = [sameFile(one, 1500), sameFile(one, 501)];
+    const room = roomFor([first, second]);
+
+    expect((await readZipBytes(first, all, room)).size).toBe(1);
+    await expect(readZipBytes(second, all, room)).rejects.toThrow(
+      'more than 2000 files to read, all ZIP files together',
+    );
+    // The one refused takes nothing of the room.
+    expect((await readZipBytes(sameFile(one, 500), all, room)).size).toBe(1);
   });
 
   it('neither unpacks nor counts folders, what macOS adds, and files not wanted', async () => {
