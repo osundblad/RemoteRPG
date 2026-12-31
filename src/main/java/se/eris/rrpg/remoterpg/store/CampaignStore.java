@@ -161,7 +161,7 @@ public class CampaignStore {
      * The campaign a thing belongs to: from memory for the campaigns there, else from the database (where a campaign
      * not in memory has everything written); null when there is no such thing. For the fog, {@code id} is its map's.
      * The database is asked only about an id that may be somebody's ({@link KnownIds}): not about one a client made
-     * for a new thing, nor about a thing deleted lately.
+     * for a new thing, nor about a thing deleted lately. A campaign is its own, for which nothing is asked.
      */
     public @Nullable UUID campaignOf(Kind<?> kind, @Nullable UUID id) {
         if (id == null) {
@@ -177,6 +177,9 @@ public class CampaignStore {
         ConcurrentMap<UUID, UUID> inMemory = index.get(owner);
         if (!ids.mayExist(idSets.get(owner), id)) {
             return null;
+        }
+        if (owner == Kinds.GAME_SESSION) {
+            return id; // its own: whether there is such a campaign shows as it is read
         }
         // Once more: a thing made since it was looked for is in memory by now.
         known = inMemory.get(id);

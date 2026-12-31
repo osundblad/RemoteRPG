@@ -424,7 +424,7 @@ public class CampaignMembers {
     /** The user's own participant, to log in as from any device; 404 when it is not theirs. */
     @Transactional(readOnly = true)
     public @NonNull ParticipantPrincipal ownParticipant(@Nullable UUID userId, UUID participantId) {
-        return participants.findById(participantId)
+        return participants.findByIdAside(participantId)
                 .filter(participant -> userId != null && userId.equals(participant.getUserId()))
                 .map(participant -> new ParticipantPrincipal(participant.getId(), participant.getSessionId(),
                         participant.getRole()))

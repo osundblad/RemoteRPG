@@ -77,9 +77,7 @@ public class GameSessionRepository extends PlayRepository<GameSession> {
     public Optional<GameSession> findByJoinCode(String joinCode) {
         List<UUID> ids = state.aside(() -> jdbc.queryForList("select id from game_session where join_code = ?",
                 UUID.class, joinCode));
-        // Not findById, which would ask the database which campaign the id is of, and keep a connection from then on
-        return ids.isEmpty() ? Optional.empty()
-                : findIn(ids.getFirst(), ids.getFirst()).filter(campaign -> campaign.getTrashedAt() == null);
+        return ids.isEmpty() ? Optional.empty() : findById(ids.getFirst());
     }
 
     /** Whether a campaign has the join code, one in the trash too: restored, it has the code it had. */
