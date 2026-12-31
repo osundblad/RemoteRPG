@@ -2,9 +2,15 @@ package se.eris.rrpg.remoterpg.ws;
 
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
+import java.time.Duration;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 /** How long a connection waits that sends faster than {@link ReadingPace} lets it, by a clock of the test's own. */
 class ReadingPaceTests {
@@ -14,7 +20,7 @@ class ReadingPaceTests {
     private static final long PIECES_AT_ONCE = ReadingPace.AT_ONCE / (128 * 1024);
 
     private final AtomicLong now = new AtomicLong(Long.MAX_VALUE - SECOND); // as nanoTime may, it goes past the largest
-    private final ReadingPace pace = new ReadingPace(now::get);
+    private final ReadingPace pace = new ReadingPace(new ReadingWork(now::get, 4).share(UUID.randomUUID(), UUID.randomUUID()), now::get);
 
     private void sendAllAtOnce() {
         for (int i = 0; i < PIECES_AT_ONCE; i++) {
@@ -61,7 +67,29 @@ class ReadingPaceTests {
             pace.begins();
         }
 
-        assertThat((double) worked / (now.get() - start)).isBetween(0.12, 0.14);
+        assertThat((double) worked / (now.get() - start)).isBetween(0.2, 0.28);
+    }
+
+    @Test
+    void theCommandsReadCountAsWork() {
+        int commands = (int) ((ReadingWork.FIRST_AT_ONCE + ReadingWork.AT_ONCE) / ReadingPace.COMMAND_WORK);
+        pace.begins();
+        ReadingPace.commandsRead(commands);
+        assertThat(pace.taken(0)).isZero();
+
+        ReadingPace.commandsRead(commands);
+        assertThat(pace.taken(0)).isGreaterThan(SECOND / 2);
+        pace.ends();
+    }
+
+    @Test
+    void commandsReadOnAnotherThreadCountForNobody() {
+        pace.begins();
+        pace.ends();
+
+        ReadingPace.commandsRead(1_000_000);
+
+        assertThat(pace.taken(0)).isZero();
     }
 
     @Test
@@ -94,7 +122,32 @@ class ReadingPaceTests {
     }
 
     @Test
-    void aThreadInterruptedAsItWaitsGoesOnAndStaysInterrupted() {
+    void theEndOfTheConnectionEndsTheWait_andLittleMoreIsRead() throws Exception {
+        CompletableFuture<Integer> read = new CompletableFuture<>();
+        Thread reader = Thread.ofVirtual().start(() -> {
+            int pieces = 0;
+            try {
+                pace.reads();
+                pace.take(1024 * 1024 * 1024); // some eight minutes' worth
+                for (; pieces < 1000; pieces++) {
+                    pace.take(1024 * 1024);
+                }
+            } catch (IOException _) {
+                read.complete(pieces);
+            } finally {
+                pace.ends();
+            }
+        });
+        await().until(() -> reader.getState() == Thread.State.TIMED_WAITING);
+
+        pace.end();
+
+        assertThat(read.get(10, TimeUnit.SECONDS)).isEqualTo(ReadingPace.AFTER_THE_END - 1);
+        assertThat(reader.join(Duration.ofSeconds(10))).isTrue();
+    }
+
+    @Test
+    void aThreadInterruptedAsItWaitsGoesOnAndStaysInterrupted() throws IOException {
         sendAllAtOnce();
         Thread.currentThread().interrupt();
 

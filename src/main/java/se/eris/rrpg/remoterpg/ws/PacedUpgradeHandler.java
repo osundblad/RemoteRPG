@@ -24,7 +24,12 @@ import java.util.Map;
  */
 public class PacedUpgradeHandler extends WsHttpUpgradeHandler {
 
-    private final ReadingPace pace = new ReadingPace();
+    private ReadingPace pace;
+
+    /** Set before Tomcat prepares the connection. */
+    void readsAt(ReadingPace pace) {
+        this.pace = pace;
+    }
 
     @Override
     public void preInit(ServerEndpointConfig endpoint, WsServerContainer container, WsHandshakeRequest request,
@@ -37,7 +42,10 @@ public class PacedUpgradeHandler extends WsHttpUpgradeHandler {
     /** Something has come from the client, which is read until there is no more, on this thread. */
     @Override
     public SocketState upgradeDispatch(SocketEvent status) {
-        pace.begins();
+        if (status != SocketEvent.OPEN_READ) {
+            return super.upgradeDispatch(status);
+        }
+        pace.reads();
         try {
             return super.upgradeDispatch(status);
         } finally {
@@ -98,6 +106,7 @@ public class PacedUpgradeHandler extends WsHttpUpgradeHandler {
 
         @Override
         public void close() {
+            pace.end();
             next.close();
         }
     }

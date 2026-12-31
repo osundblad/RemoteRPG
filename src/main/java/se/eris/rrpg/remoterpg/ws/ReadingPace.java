@@ -1,12 +1,16 @@
 package se.eris.rrpg.remoterpg.ws;
 
+import org.jspecify.annotations.Nullable;
+
+import java.io.IOException;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.LongSupplier;
 
 /**
  * How fast what one WebSocket connection sends is read. It may send so many bytes at once and so many a second after
- * that, counted as unpacked, and reading them and handing them on may take so much of the time: the thread that reads
- * the socket of a connection that takes more waits now and then. It also lets other threads run every few
- * milliseconds, as it is a virtual thread, which nothing else makes it do.
+ * that, counted as unpacked, and the work they make counts against what its participant may take of the server
+ * ({@link ReadingWork}): the thread that reads the socket of a connection that takes more waits now and then. It also
+ * lets other threads run every few milliseconds, as it is a virtual thread, which nothing else makes it do.
  * <p>
  * Used by one thread at a time, as a connection's frames are read one after the other (see
  * {@link PacedUpgradeHandler}).
@@ -23,43 +27,95 @@ final class ReadingPace {
     private static final long MILLISECOND = 1_000_000L;
     private static final long SECOND = 1000 * MILLISECOND;
 
-    /** How long the reading may take at once. */
-    static final long WORK_AT_ONCE = 200 * MILLISECOND;
-    /** After that, one part in so many of the time: all the connections a participant may have take one processor. */
-    static final long WORK_SHARE = ParticipantSockets.MAX_CONNECTIONS;
+    /**
+     * What each command read counts as taking besides the time its reading takes, as it is handled later, on another
+     * thread: about what the least of them does.
+     */
+    static final long COMMAND_WORK = 30_000;
     /** The most one piece counts as having taken: the machine may have stood still meanwhile. */
     static final long MOST_OF_A_PIECE = 50 * MILLISECOND;
     /** How long the thread reads at most before it lets others run. */
     static final long WITHOUT_A_BREAK = 5 * MILLISECOND;
 
+    /** How many pieces are still read once the connection's end has begun: what the client sent before it knew. */
+    static final int AFTER_THE_END = 32;
+
+    /** The attribute of the WebSocket session that holds its pace. */
+    static final String ATTRIBUTE = ReadingPace.class.getName();
+
+    /** The pace of the connection whose data is being read on this thread. */
+    private static final ThreadLocal<ReadingPace> READING = new ThreadLocal<>();
+
     private final LongSupplier nanos;
+    private final ReadingWork.Share share;
     /** What may be sent now; below zero for what was sent ahead of its time. */
     private long left = AT_ONCE;
-    /** How long the reading may take now, in nanoseconds; below zero for what it took ahead of its time. */
-    private long workLeft = WORK_AT_ONCE;
+    /** The work of the commands read since the last piece was counted. */
+    private long commands;
     /** Up to when the time has been counted into what is left. */
     private long at;
     /** From when what is read now has taken time. */
     private long since;
     /** When the thread last waited or let others run. */
     private long lastBreak;
+    /** Whether anything of the connection has been read. */
+    private boolean begun;
+    /** Set once the connection's end has begun. */
+    private volatile boolean ended;
+    /** How many pieces have been read since. */
+    private int afterTheEnd;
+    /** The thread that waits before it reads on, if any. */
+    private volatile @Nullable Thread waiting;
 
-    ReadingPace() {
-        this(System::nanoTime);
+    /** That of a connection whose participant has the share. */
+    ReadingPace(ReadingWork.Share share) {
+        this(share, System::nanoTime);
     }
 
     /** One that reads the time from {@code nanos}, as {@link System#nanoTime} gives it. */
-    ReadingPace(LongSupplier nanos) {
+    ReadingPace(ReadingWork.Share share, LongSupplier nanos) {
+        this.share = share;
         this.nanos = nanos;
         this.at = nanos.getAsLong();
         this.since = at;
         this.lastBreak = at;
     }
 
+    /**
+     * Something has come, which this thread is to read. The first time it waits as long as the participant's other
+     * connections were to, so that a new one gets nobody round waiting.
+     */
+    void reads() {
+        begins();
+        if (!begun) {
+            begun = true;
+            pause(share.owed());
+        }
+    }
+
+    /**
+     * The end of the connection has begun, on any thread: what has still come of it is not waited for, and only
+     * {@link #AFTER_THE_END} pieces of it are read, the client's answer to the close among them. Otherwise its thread
+     * and buffers stayed until the time for all of it had come.
+     */
+    void end() {
+        ended = true;
+        LockSupport.unpark(waiting);
+    }
+
     /** The thread begins to read what has come: the time until now was spent waiting for it. */
     void begins() {
         since = nanos.getAsLong();
         lastBreak = since;
+        READING.set(this);
+    }
+
+    /** So many commands have been read, on the thread that reads their connection's data; nothing on any other. */
+    static void commandsRead(int count) {
+        ReadingPace pace = READING.get();
+        if (pace != null) {
+            pace.commands += count * COMMAND_WORK;
+        }
     }
 
     /**
@@ -68,32 +124,44 @@ final class ReadingPace {
      */
     long taken(long bytes) {
         long now = nanos.getAsLong();
-        // No more than what fills both: a connection idle for hours would overflow the product
+        // No more than what fills it: a connection idle for hours would overflow the product
         long passed = Math.min(now - at, 2 * SECOND);
         at = now;
         left = Math.min(AT_ONCE, left + passed * A_SECOND / SECOND) - bytes;
-        workLeft = Math.min(WORK_AT_ONCE, workLeft + passed / WORK_SHARE) - Math.min(now - since, MOST_OF_A_PIECE);
+        long work = Math.min(now - since, MOST_OF_A_PIECE) + commands;
         since = now;
-        return Math.max(0, Math.max(-left * SECOND / A_SECOND, -workLeft * WORK_SHARE));
+        commands = 0;
+        return Math.max(0, Math.max(-left * SECOND / A_SECOND, share.done(work)));
     }
 
-    /** Counts a piece read, of so many bytes, and waits when the connection has taken more than it may. */
-    void take(int bytes) {
+    /**
+     * Counts a piece read, of so many bytes, and waits when the connection has taken more than it may.
+     *
+     * @throws IOException when too much has come since the connection's end began: Tomcat then drops it
+     */
+    void take(int bytes) throws IOException {
         pause(taken(bytes + PIECE_BYTES));
+        if (ended && ++afterTheEnd > AFTER_THE_END) {
+            throw new IOException("The client sends on after the connection was closed");
+        }
     }
 
     /** The thread has read what had come: what it did after the last piece counts too. */
     void ends() {
         pause(taken(0));
+        READING.remove();
     }
 
     private void pause(long wait) {
-        if (wait > 0) {
-            try {
-                Thread.sleep(wait / MILLISECOND, (int) (wait % MILLISECOND));
-            } catch (InterruptedException _) {
-                Thread.currentThread().interrupt();
+        if (wait > 0 && !ended) {
+            waiting = Thread.currentThread();
+            long until = System.nanoTime() + wait;
+            // Looked at after the thread is known: an end that begins meanwhile sees it, or is seen here
+            for (long left = wait; left > 0 && !ended && !Thread.currentThread().isInterrupted();
+                 left = until - System.nanoTime()) {
+                LockSupport.parkNanos(this, left);
             }
+            waiting = null;
         } else if (since - lastBreak >= WITHOUT_A_BREAK) {
             Thread.yield();
         } else {

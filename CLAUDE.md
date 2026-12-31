@@ -149,7 +149,7 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
 
 The server keeps state in its own memory: the campaigns' play state, the source of truth (`store/`: `CampaignStore`,
 with the changes not yet written in `DelayedWrites`, and the statements of the dice and fight logs not yet sent), the
-STOMP simple broker and its subscriptions, undo, dice logs, presence, the throttles (`WallStopPace` too), who does
+STOMP simple broker and its subscriptions, undo, dice logs, presence, the throttles (`WallStopPace` and `ReadingWork` too), who does
 work that takes long (`HeavyWork`) and who imports a file (`ImportPlaces`), the drags under way (`DragSnapshots`,
 `UnfinishedDrags`), the side each token on a wall line came from (`TokenApproaches`), the party's journeys over travel
 maps (`Journeys`), the ways players suggest (`TravelSuggestions`) and the ids of sites removed lately
