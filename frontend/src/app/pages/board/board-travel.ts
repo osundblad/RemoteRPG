@@ -23,6 +23,7 @@ import { Land } from '../../travel/land';
 import { LandGrid } from '../../travel/land-grid';
 import { PictureSize, pictureOver } from '../../travel/paint-over';
 import { firstParty, partyById, partyOf } from '../../travel/parties';
+import { TokenUploads } from '../../tokens/token-uploads.service';
 import { siteName } from '../../travel/site-kinds';
 import { NoticeService } from '../../ui/notices';
 import { BoardUndo } from './board-undo';
@@ -40,6 +41,7 @@ export class BoardTravel {
   private readonly store = inject(BoardStore);
   private readonly commands = inject(TravelCommands);
   private readonly images = inject(CampaignImages);
+  private readonly tokenUploads = inject(TokenUploads);
   private readonly tools = inject(ToolSwitch);
   private readonly undo = inject(BoardUndo);
   private readonly notices = inject(NoticeService);
@@ -296,12 +298,23 @@ export class BoardTravel {
   async setPartyPicture(id: string, file: File): Promise<void> {
     const mapId = this.store.activeMap()?.id;
     try {
-      const imageId = await this.images.uploadImage(file, 'TOKEN');
-      const travel = this.store.board()?.maps.find((map) => map.id === mapId)?.travel;
-      const party = travel && partyById(travel, id);
-      if (mapId && party) {
-        this.commands.setPartyLook(mapId, { id, name: party.name, imageId });
-      }
+      const party = () => {
+        const travel = this.store.board()?.maps.find((map) => map.id === mapId)?.travel;
+        return travel && partyById(travel, id);
+      };
+      const show = (imageId: string) => {
+        const now = party();
+        if (mapId && now) {
+          this.commands.setPartyLook(mapId, { id, name: now.name, imageId });
+        }
+      };
+      show(
+        await this.tokenUploads.upload(file, (original, small) => {
+          if (party()?.imageId === small) {
+            show(original);
+          }
+        }),
+      );
     } catch (e) {
       this.store.showError(uploadFailure('party picture', e));
     }

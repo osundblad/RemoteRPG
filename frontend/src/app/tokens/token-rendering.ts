@@ -61,11 +61,38 @@ export function makeCanvas(
   return { canvas, ctx };
 }
 
+/** A rectangle of a picture or a canvas. */
+export interface Box {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 /**
- * Draws the part of the picture in the circle over the whole of {@code ctx}, {@code size} pixels across. A part much
- * larger than that is halved until it is not: drawn small at once, a browser may skip most of its pixels, and fine
+ * Draws a part of the picture ({@code from}) into a part of {@code ctx} ({@code to}, in the same proportions). A part
+ * much larger than that is halved until it is not: drawn small at once, a browser may skip most of its pixels, and fine
  * lines turn jagged.
  */
+export function drawScaled(
+  ctx: CanvasRenderingContext2D,
+  picture: CanvasImageSource,
+  from: Box,
+  to: Box,
+): void {
+  let image = picture;
+  let [x, y, w, h] = [from.x, from.y, from.width, from.height];
+  while (w > 2 * to.width && w > 2 && h > 2) {
+    const [halfW, halfH] = [Math.ceil(w / 2), Math.ceil(h / 2)];
+    const half = makeCanvas(halfW, halfH);
+    half.ctx.drawImage(image, x, y, w, h, 0, 0, halfW, halfH);
+    image = half.canvas;
+    [x, y, w, h] = [0, 0, halfW, halfH];
+  }
+  ctx.drawImage(image, x, y, w, h, to.x, to.y, to.width, to.height);
+}
+
+/** Draws the part of the picture in the circle over the whole of {@code ctx}, {@code size} pixels across. */
 function drawPart(ctx: CanvasRenderingContext2D, source: Source, circle: Circle, size: number) {
   // The square round the circle, as far as there is picture in it.
   const left = Math.max(0, circle.x - circle.r);
@@ -76,25 +103,16 @@ function drawPart(ctx: CanvasRenderingContext2D, source: Source, circle: Circle,
     return;
   }
   const scale = size / (2 * circle.r);
-  let image = source.image;
-  let [x, y, w, h] = [left, top, width, height];
-  while (w > 2 * width * scale && w > 2 && h > 2) {
-    const [halfW, halfH] = [Math.ceil(w / 2), Math.ceil(h / 2)];
-    const half = makeCanvas(halfW, halfH);
-    half.ctx.drawImage(image, x, y, w, h, 0, 0, halfW, halfH);
-    image = half.canvas;
-    [x, y, w, h] = [0, 0, halfW, halfH];
-  }
-  ctx.drawImage(
-    image,
-    x,
-    y,
-    w,
-    h,
-    (left - circle.x + circle.r) * scale,
-    (top - circle.y + circle.r) * scale,
-    width * scale,
-    height * scale,
+  drawScaled(
+    ctx,
+    source.image,
+    { x: left, y: top, width, height },
+    {
+      x: (left - circle.x + circle.r) * scale,
+      y: (top - circle.y + circle.r) * scale,
+      width: width * scale,
+      height: height * scale,
+    },
   );
 }
 

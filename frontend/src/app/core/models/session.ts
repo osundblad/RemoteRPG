@@ -342,6 +342,11 @@ export interface SessionSettings {
    * missing from an older server: every one.
    */
   tools?: BoardTool[];
+  /**
+   * How many pixels the shorter side of a picture uploaded for a token is made at most: 128, 256 or 512; missing from
+   * an older server: 256.
+   */
+  tokenPictureSize?: number;
 }
 
 /**

@@ -587,6 +587,24 @@ class ArchiveTests {
     }
 
     @Test
+    void theSizeOfTokenPicturesComesBack_256FromArchivesMadeBeforeIt() throws IOException {
+        boardSettings.updateSettings(gm, sessionId, SettingsChange.ofTokenPictureSize(512));
+        byte[] archive = export(sessionId);
+        byte[] older = rewrite(archive, campaign -> {
+            campaign.remove("tokenPictureSize");
+            return campaign;
+        });
+
+        assertThat(tokenPictureSizeOf(importArchive(new ByteArrayInputStream(archive)))).isEqualTo(512);
+        assertThat(tokenPictureSizeOf(importArchive(new ByteArrayInputStream(older)))).isEqualTo(256);
+    }
+
+    private int tokenPictureSizeOf(SessionInfo imported) {
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        return board(snapshots, newGm, imported.sessionId()).settings().tokenPictureSize();
+    }
+
+    @Test
     void campaignsFromArchivesMadeBeforeTheSafetyCardHaveIt() throws IOException {
         boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, null, null, null, false));
         byte[] archive = rewrite(export(sessionId), campaign -> {

@@ -2206,9 +2206,22 @@ gray.
 
 The **Campaign** page (**Campaign** in the top bar) has what is set up for the whole campaign: its name and picture, its
 Discord channel, its [tools on the board](#tools-on-the-board-gm), how thick walls and doors are drawn (**Walls and
-doors**, while the campaign has Walls), the safety card, its files, its **Game System** (under **Character** the attributes, derived values, skills and stats,
+doors**, while the campaign has Walls), how large [token pictures](#token-pictures) are made, the safety card, its files, its **Game System** (under **Character** the attributes, derived values, skills and stats,
 then distances, gear, hit points, initiative, the sheet layout, PC/NPC states and tests: what the Game System file
 carries), and its creatures and table projects. Each user's own preferences are on the Settings page.
+
+### Token pictures
+
+A picture uploaded for a PC, an NPC, a creature or the party on a travel map is made smaller in your browser before it
+is sent, so that the board loads quickly for everybody. **Size of new token pictures** sets how small: **128 × 128**,
+**256 × 256** (the default) or **512 × 512** pixels, which suits large creatures. A picture that is not square keeps its
+proportions, and its shorter side gets the size. The file becomes a WebP, or a JPEG or PNG where the browser cannot write
+WebP.
+
+A notice says how much smaller it got, such as "Picture made smaller: 1.4 MB to 18 KB.", and **Use the original** in it
+puts the picture on as it was, unless its file is larger than 2 MB. Pictures that are small already are sent as they are,
+and so are animated ones. So are pictures from the image library or a ZIP of token images, and those from the
+[Token maker](#token-maker), which have a size of their own. Pictures already in the campaign stay as they are.
 
 ### Name
 

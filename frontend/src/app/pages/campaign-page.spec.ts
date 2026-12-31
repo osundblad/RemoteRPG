@@ -99,7 +99,7 @@ describe('CampaignPage', () => {
     fixture.detectChanges();
     expect(root.querySelector('section.walls')).toBeNull();
     expect(root.querySelector('section.tools')?.nextElementSibling?.classList).toContain(
-      'at-table',
+      'token-pictures',
     );
   });
 
@@ -303,7 +303,10 @@ describe('CampaignPage', () => {
     expect(walls?.classList).toContain('walls');
     expect(walls?.querySelector('h2')?.textContent).toBe('Walls and doors');
     expect(walls?.querySelector('app-campaign-walls-editor')).not.toBeNull();
-    const atTable = walls?.nextElementSibling;
+    const tokenPictures = walls?.nextElementSibling;
+    expect(tokenPictures?.querySelector('h2')?.textContent).toBe('Token pictures');
+    expect(tokenPictures?.querySelector('app-campaign-token-pictures-editor')).not.toBeNull();
+    const atTable = tokenPictures?.nextElementSibling;
     expect(atTable?.classList).toContain('at-table');
     expect(atTable?.querySelector('h2')?.textContent).toBe('At the table');
     expect(atTable?.querySelector('app-campaign-safety-editor')).not.toBeNull();

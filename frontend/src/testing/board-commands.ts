@@ -1,3 +1,4 @@
+import { TokenUploads } from '../app/tokens/token-uploads.service';
 import { computed, signal } from '@angular/core';
 import type { BoardTool } from '../app/core/board-tools';
 import { TestBed } from '@angular/core/testing';
@@ -136,6 +137,12 @@ export function setupBoardCommands() {
     strokesPlaced: vi.fn(),
     elevationChanged: vi.fn(),
   };
+  /** Uploads through the store, as it is; a test presses Use the original by calling what it was given. */
+  const tokenUploads = {
+    upload: vi.fn((_file: File, _useOriginal: (original: string, small: string) => void) =>
+      store.uploadImage(),
+    ),
+  };
   TestBed.configureTestingModule({
     providers: [
       BoardCommands,
@@ -149,6 +156,7 @@ export function setupBoardCommands() {
       ...provideBoardStore(store),
       { provide: BoardUndo, useValue: undo },
       { provide: BoardView, useValue: view },
+      { provide: TokenUploads, useValue: tokenUploads },
     ],
   });
   const upload = async (imageId: string) => {
@@ -172,6 +180,7 @@ export function setupBoardCommands() {
     shownMap,
     tools,
     upload,
+    tokenUploads,
   };
 }
 
