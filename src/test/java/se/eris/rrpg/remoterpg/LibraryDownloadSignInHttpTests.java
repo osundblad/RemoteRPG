@@ -18,6 +18,7 @@ import se.eris.rrpg.remoterpg.repository.LibraryImageRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
 import se.eris.rrpg.remoterpg.service.LibraryTurns;
 import se.eris.rrpg.remoterpg.service.LibraryTurnsProbe;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import tools.jackson.databind.ObjectMapper;
 
 import java.io.InputStream;
@@ -66,6 +67,8 @@ class LibraryDownloadSignInHttpTests {
     PlatformTransactionManager transactions;
     @Autowired
     LibraryTurns turns;
+    @Autowired
+    CampaignOrder order;
 
     private final ObjectMapper json = new ObjectMapper();
     private final List<UUID> pictures = new ArrayList<>();
@@ -174,6 +177,35 @@ class LibraryDownloadSignInHttpTests {
             assertThat(trashed.get(10, TimeUnit.SECONDS).statusCode()).isEqualTo(401);
         }
         assertThat(library.findById(picture).orElseThrow().getTrashedAt()).isNull();
+    }
+
+    /**
+     * A change to the library waits for no campaign: not for the one its browser is logged in to either, whose turn
+     * somebody else has, as everybody else's changes to the library would wait with it.
+     */
+    @Test
+    void aChange_doesNotWaitForTheCampaignItsBrowserIsLoggedInTo() throws Exception {
+        UUID picture = library.save(new LibraryImage("map", "image/png", new byte[10], 10, 10, null)).getId();
+        pictures.add(picture);
+        long adaId = System.nanoTime();
+        HttpTestClient admin = new HttpTestClient(port);
+        signIn(admin, adaId, "Ada");
+        approve(adaId);
+        setAdmin(adaId, true);
+        UUID campaign = UUID.fromString(HttpTestClient.json(admin.post("/api/sessions",
+                "{\"sessionName\":\"Busy\"}")).get("sessionId").asString());
+        String ids = "{\"ids\":[\"" + picture + "\"]}";
+
+        try (ExecutorService other = Executors.newSingleThreadExecutor()) {
+            order.lock(campaign);
+            try {
+                assertThat(other.submit(() -> admin.post("/api/library/images/trash", ids).statusCode()))
+                        .succeedsWithin(Duration.ofSeconds(5)).isEqualTo(200);
+            } finally {
+                order.unlock(campaign);
+            }
+        }
+        assertThat(library.findById(picture).orElseThrow().getTrashedAt()).isNotNull();
     }
 
     /** Runs beside the transaction under way. */

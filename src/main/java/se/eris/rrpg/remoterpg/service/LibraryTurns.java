@@ -10,6 +10,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.security.LetIn;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.time.Duration;
 import java.util.Map;
@@ -36,10 +37,13 @@ public class LibraryTurns {
     private final ReentrantLock turn = new ReentrantLock(true);
     private final Duration longestWait;
     private final LetIn letIn;
+    private final PlayState state;
 
-    public LibraryTurns(@Value("${rrpg.library.longest-wait:10s}") Duration longestWait, LetIn letIn) {
+    public LibraryTurns(@Value("${rrpg.library.longest-wait:10s}") Duration longestWait, LetIn letIn,
+                        PlayState state) {
         this.longestWait = longestWait;
         this.letIn = letIn;
+        this.state = state;
     }
 
     /** Waits for the turn, which the transaction under way keeps until it ends; refused when it takes too long. */
@@ -50,7 +54,9 @@ public class LibraryTurns {
         }
         keepUntilTheEnd();
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes asked) {
-            letIn.require(asked.getRequest());
+            // Aside, as committed: the transaction under way would take the turn of the campaign the browser is logged
+            // in to, and while that one is busy everybody else's changes to the library would wait too
+            state.aside(() -> letIn.require(asked.getRequest()));
         }
     }
 

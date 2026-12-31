@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * The campaigns (see {@link PlayRepository}). Their rows are written when a change commits, so the questions about all
@@ -68,9 +69,17 @@ public class GameSessionRepository extends PlayRepository<GameSession> {
         return findById(id).orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Session not found"));
     }
 
+    /**
+     * The campaign with this join code, as committed. Its id is asked for aside: reading the campaign may wait for
+     * somebody else who reads it into memory, and who waits keeps no connection to the database, which that one needs.
+     * So the caller's transaction has asked the database nothing yet (see {@link PlayState#aside(Supplier)}).
+     */
     public Optional<GameSession> findByJoinCode(String joinCode) {
-        List<UUID> ids = jdbc.queryForList("select id from game_session where join_code = ?", UUID.class, joinCode);
-        return ids.isEmpty() ? Optional.empty() : findById(ids.getFirst());
+        List<UUID> ids = state.aside(() -> jdbc.queryForList("select id from game_session where join_code = ?",
+                UUID.class, joinCode));
+        // Not findById, which would ask the database which campaign the id is of, and keep a connection from then on
+        return ids.isEmpty() ? Optional.empty()
+                : findIn(ids.getFirst(), ids.getFirst()).filter(campaign -> campaign.getTrashedAt() == null);
     }
 
     /** Whether a campaign has the join code, one in the trash too: restored, it has the code it had. */
