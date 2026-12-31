@@ -16,6 +16,7 @@ import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
@@ -28,8 +29,8 @@ import java.util.function.UnaryOperator;
  * {@link #MOST_ORDINARY}, which are begun again there. Maps as people make them are far from it.
  * <p>
  * A run that changes its campaign needs two things others wait for: a place among those few threads, and the campaign's
- * turn, which the players' commands need too. It never waits long for the turn while it has a place, nor for a place
- * while it has the turn, but where the turn is waited for all the time (see {@link #inTurn}).
+ * turn, which the players' commands need too. It never waits long for a place while it has the turn, and for the turn
+ * while it has a place only where that is waited for all the time (see {@link #inTurn}).
  */
 @Component
 public class FogThreads {
@@ -54,12 +55,19 @@ public class FogThreads {
     private static final int BY_LAMPLIGHT = 2;
     /**
      * How long a run waits for its campaign's turn with a place, or for a place with the turn: many times what a
-     * command takes. Each time neither came that much longer the next.
+     * command takes. Each time neither came longer the next, up to the limits below: ten times as
+     * long for the turn, as whoever tries again is last in the line for a place, and twice as long for a place.
      */
     private static final Duration MOMENT = Duration.ofMillis(100);
-    /** At which try a run that has the turn waits for a place without a limit, so that it gets there. */
-    private static final int LAST_TRY = 3;
-    private static final Duration AS_LONG_AS_IT_TAKES = Duration.ofDays(1);
+    private static final int LONGER_FOR_THE_TURN = 10;
+    private static final int LONGER_WITH_THE_TURN = 2;
+    /**
+     * The longest a run waits for the turn with a place, which it is counted as having meanwhile. Turns are given in
+     * the order they were asked for, so it comes unless the line is longer than this.
+     */
+    static final Duration MOST_FOR_THE_TURN = Duration.ofSeconds(3);
+    /** The longest anything waits for a place with the turn, as the whole campaign waits with it. */
+    static final Duration MOST_WITH_THE_TURN = Duration.ofSeconds(1);
 
     /** Who the campaigns without an owner count for, together. */
     private static final UUID NOBODY = new UUID(0, 0);
@@ -153,9 +161,10 @@ public class FogThreads {
      * Has {@code run} done on this thread, in the campaign's turn and with a place among the threads that calculate. It
      * waits for a place without the turn, so the campaign's players play on meanwhile. When somebody else has the turn
      * for longer than a moment it gives the place to others, waits for the turn, and then for a place for a moment.
-     * When neither has come twice, the campaign's turn has a long line already: then it keeps the turn without a limit
-     * until a place comes, which it does once the others have had their share. So the players' fog never stays as it
-     * was for good.
+     * When neither has come it waits longer each time, for the turn more than for a place: up to
+     * {@link #MOST_FOR_THE_TURN}, in which the longest line there is for a turn goes by, and {@link #MOST_WITH_THE_TURN}.
+     * So the table does not stand still for its fog, which comes however busy it is, unless the line for the turn stays
+     * longer than that and others want every place all the time.
      *
      * @throws CancellationException when the thread is interrupted, as the server stops: the run is not done
      */
@@ -172,21 +181,28 @@ public class FogThreads {
         Share withTurn = share(campaignId, true);
         places.running.lock(campaignId);
         try {
-            for (int tries = 1; !Thread.currentThread().isInterrupted(); tries++) {
-                Duration moment = MOMENT.multipliedBy(Math.min(tries, LAST_TRY));
-                Outcome outcome = placeFirst(places, campaignId, waiting, moment, run, isHeavy);
+            Duration turnWait = MOMENT;
+            Duration placeWait = MOMENT;
+            while (!Thread.currentThread().isInterrupted()) {
+                Outcome outcome = placeFirst(places, campaignId, waiting, turnWait, run, isHeavy);
                 if (outcome == Outcome.NOT_YET) {
-                    outcome = turnFirst(places, campaignId, withTurn,
-                            tries < LAST_TRY ? moment : AS_LONG_AS_IT_TAKES, run, isHeavy);
+                    outcome = turnFirst(places, campaignId, withTurn, placeWait, run, isHeavy);
                 }
                 if (outcome != Outcome.NOT_YET) {
                     return outcome == Outcome.DONE;
                 }
+                turnWait = longer(turnWait, LONGER_FOR_THE_TURN, MOST_FOR_THE_TURN);
+                placeWait = longer(placeWait, LONGER_WITH_THE_TURN, MOST_WITH_THE_TURN);
             }
         } finally {
             places.running.unlock(campaignId);
         }
         throw new CancellationException("The server stops");
+    }
+
+    private static Duration longer(Duration wait, int times, Duration most) {
+        Duration next = wait.multipliedBy(times);
+        return next.compareTo(most) < 0 ? next : most;
     }
 
     private Outcome placeFirst(Places places, UUID campaignId, Share share, Duration moment, Run run,
@@ -238,12 +254,12 @@ public class FogThreads {
 
     /** As {@link #calculate}, for a run in the background without the campaign's turn: it waits for a place here. */
     <T> T inBackground(UUID campaignId, boolean isHeavy, Supplier<T> work) {
-        return inPlace(isHeavy ? heavy : background, campaignId, false, work, () -> null);
+        return inPlace(isHeavy ? heavy : background, campaignId, work, () -> null);
     }
 
     /** As {@link #inBackground}, for a request. */
     <T> T onRequest(UUID campaignId, boolean isHeavy, Supplier<T> work) {
-        return inPlace(isHeavy ? heavy : requests, campaignId, false, work, () -> null);
+        return inPlace(isHeavy ? heavy : requests, campaignId, work, () -> null);
     }
 
     /** What came of a calculation with a limit to its time: all there is, or only what it came to when not whole. */
@@ -258,53 +274,73 @@ public class FogThreads {
      */
     <T> T inBackground(UUID campaignId, boolean looksHeavy, Duration most, Function<Duration, Result<T>> work,
                        Supplier<@Nullable T> made) {
-        return within(background, campaignId, false, looksHeavy, most, work, made);
+        return within(background, campaignId, looksHeavy, most, work, made);
     }
 
     /** As {@link #inBackground(UUID, boolean, Duration, Function, Supplier)}, for a request. */
     <T> T onRequest(UUID campaignId, boolean looksHeavy, Duration most, Function<Duration, Result<T>> work,
                     Supplier<@Nullable T> made) {
-        return within(requests, campaignId, false, looksHeavy, most, work, made);
+        return within(requests, campaignId, looksHeavy, most, work, made);
     }
 
     /** As {@link #onRequest(UUID, boolean, Duration, Function, Supplier)}, for what nobody else asks for. */
     <T> T onRequest(UUID campaignId, boolean looksHeavy, Duration most, Function<Duration, Result<T>> work) {
-        return within(requests, campaignId, false, looksHeavy, most, work, () -> null);
+        return within(requests, campaignId, looksHeavy, most, work, () -> null);
     }
 
     /**
      * As {@link #onRequest(UUID, boolean, Duration, Function)}, for a request that has its campaign's turn, for which
-     * the campaign's commands wait: so it is not behind what else of the campaign waits for a place.
+     * the campaign's commands wait: so it is not behind what else of the campaign waits for a place, and gives up after
+     * waiting for {@link #MOST_WITH_THE_TURN} in all. Null then: it is to be done later.
      */
-    <T> T onRequestInTurn(UUID campaignId, boolean looksHeavy, Duration most, Function<Duration, Result<T>> work) {
-        return within(requests, campaignId, true, looksHeavy, most, work, () -> null);
+    <T> @Nullable Result<T> onRequestInTurn(UUID campaignId, boolean looksHeavy, Duration most,
+                                            Function<Duration, Result<T>> work) {
+        Share share = share(campaignId, true);
+        AtomicLong left = new AtomicLong(MOST_WITH_THE_TURN.toNanos());
+        if (!looksHeavy) {
+            Result<T> result = inPlaceSoon(requests, share, left, () -> work.apply(mostOrdinary));
+            if (result == null || result.whole()) {
+                return result;
+            }
+        }
+        return inPlaceSoon(heavy, share, left, () -> work.apply(most));
     }
 
-    /** {@code hasTurn}: whether it has the campaign's turn, and so is not behind the campaign's other calculations. */
-    private <T> T within(Places ordinary, UUID campaignId, boolean hasTurn, boolean looksHeavy, Duration most,
+    /** What {@code work} gives, or null when no place came within so many nanoseconds, less those it waited. */
+    private static <T> @Nullable T inPlaceSoon(Places places, Share share, AtomicLong left, Supplier<T> work) {
+        long asked = System.nanoTime();
+        SharedPlaces.Place place = places.free.takeWithin(share, Duration.ofNanos(Math.max(0, left.get())));
+        left.addAndGet(asked - System.nanoTime());
+        if (place == null) {
+            return null;
+        }
+        try {
+            return places.calculate(work);
+        } finally {
+            places.free.giveBack(place);
+        }
+    }
+
+    private <T> T within(Places ordinary, UUID campaignId, boolean looksHeavy, Duration most,
                          Function<Duration, Result<T>> work, Supplier<@Nullable T> made) {
         Supplier<@Nullable Result<T>> madeWhole = () -> {
             T there = made.get();
             return there == null ? null : new Result<>(there, true);
         };
         if (!looksHeavy) {
-            Result<T> result = inPlace(ordinary, campaignId, hasTurn, () -> work.apply(mostOrdinary), madeWhole);
+            Result<T> result = inPlace(ordinary, campaignId, () -> work.apply(mostOrdinary), madeWhole);
             if (result.whole()) {
                 return result.value();
             }
         }
-        return inPlace(heavy, campaignId, hasTurn, () -> work.apply(most), madeWhole).value();
+        return inPlace(heavy, campaignId, () -> work.apply(most), madeWhole).value();
     }
 
     /**
-     * What {@code work} gives, with a place, behind the rest of the campaign unless it {@code hasTurn}; or what
-     * {@code made} has once the rest is done.
+     * What {@code work} gives, with a place, behind the rest of the campaign; or what {@code made} has once the rest is
+     * done.
      */
-    private <T> T inPlace(Places places, UUID campaignId, boolean hasTurn, Supplier<T> work,
-                          Supplier<@Nullable T> made) {
-        if (hasTurn) {
-            return inPlace(places, share(campaignId, true), work);
-        }
+    private <T> T inPlace(Places places, UUID campaignId, Supplier<T> work, Supplier<@Nullable T> made) {
         // Before the wait: a campaign deleted for good meanwhile still counts for its owner
         Share share = share(campaignId, false);
         places.rest.lock(campaignId);

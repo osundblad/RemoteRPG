@@ -193,6 +193,11 @@ class HeavyWorkWithoutAConnectionTests {
      * but for a moment now and then, as something else the server does may need one.
      */
     private void holdsNoConnectionIn(Class<?> heavy, Runnable work) throws Exception {
+        assertThat(timesSeenIn(heavy, work)).as("times seen in %s", heavy.getSimpleName()).isPositive();
+    }
+
+    /** As {@link #holdsNoConnectionIn}, for work that may be done before it is looked at: how many times it was seen. */
+    private int timesSeenIn(Class<?> heavy, Runnable work) throws Exception {
         HikariDataSource pool = dataSource.unwrap(HikariDataSource.class);
         AtomicReference<Throwable> failure = new AtomicReference<>();
         Thread worker = Thread.ofPlatform().uncaughtExceptionHandler((_, thrown) -> failure.set(thrown)).start(work);
@@ -209,9 +214,9 @@ class HeavyWorkWithoutAConnectionTests {
         }
         worker.join();
         assertThat(failure.get()).isNull();
-        assertThat(seen).as("times seen in %s", heavy.getSimpleName()).isPositive();
         assertThat(without).as("times without a connection in %s, of %d", heavy.getSimpleName(), seen)
                 .isGreaterThanOrEqualTo(seen - seen / 10);
+        return seen;
     }
 
     private static boolean isIn(Thread worker, Class<?> heavy) {
@@ -376,14 +381,18 @@ class HeavyWorkWithoutAConnectionTests {
         link("$[one]");
         UUID mapId = board(snapshots, gm, gm.sessionId()).maps().getFirst().id();
         UUID picture = images.store(gm, gm.sessionId(), TestImages.png("Orc.png"), ImageType.TOKEN);
-        pictures.deleted(gm.sessionId());
-        upload();
         SheetInput sheet = Dtos.sheetInput(Map.of(), null, null, null, null, null,
                 List.of(new SheetInput.Gear("Club {Bonus}", true, null, null, null, null, "D6", null, null,
                         null)), null);
 
-        holdsNoConnectionIn(TableJson.class, () -> tokens.addToken(gm, gm.sessionId(), mapId,
-                new AddTokenCommand(TokenType.NPC, "Orc", null, 35, 35, "#ff0000", null, picture, sheet, null)));
+        int seen = 0;
+        for (int i = 0; i < 20 && seen == 0; i++) { // it may be quicker than the first look at it
+            pictures.deleted(gm.sessionId());
+            upload();
+            seen = timesSeenIn(TableJson.class, () -> tokens.addToken(gm, gm.sessionId(), mapId,
+                    new AddTokenCommand(TokenType.NPC, "Orc", null, 35, 35, "#ff0000", null, picture, sheet, null)));
+        }
+        assertThat(seen).as("times seen in TableJson").isPositive();
     }
 
     @Test

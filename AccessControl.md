@@ -442,9 +442,13 @@ the answer does not tell which.
   times as much as long as their campaign has not used up its part of it, and what they take past that comes out of half
   of the server's processors, which all participants share, a quarter of one processor each at most. A client that sends
   more is slowed down, and one that goes far past its own has none of the campaign's part until it has sent little for
-  a while, which leaves it to those who play. Who takes little, as somebody who drags a token does, does not wait
-  for the others, as long as no more than about a full campaign does so. Once a connection is closed, little more of
+  a few seconds, which leaves it to those who play. Who takes little, as somebody who drags a token does, does not wait
+  for the others, as long as no more than about a full campaign does so (on fewer than four processors, less); what is
+  kept for that is shared by all campaigns. Once a connection is closed, little more of
   what it sent is read.
+- A participant has two boards loaded at a time, a GM's looks from a spot among them (`BoardLoads`); the others they ask
+  for wait, so that the rest of the campaign do not wait behind all of them. What works out the fog keeps the
+  campaign's turn, which its commands wait for, a second at most while it waits for a thread (`FogThreads`).
 - A WebSocket command may come in 32 messages at most and be 128 KB (`ClientFrames`), and the connection that sends more
   of one is closed. What has come of it is read only when it may be whole. The app sends each command in one message.
 
