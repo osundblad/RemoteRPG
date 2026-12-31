@@ -78,7 +78,8 @@ class CampaignLoginFilterTests {
         if (login != null) {
             Participant participant = new Participant(login.sessionId(), "Someone", dbRole);
             participant.setId(login.participantId());
-            when(participants.findById(login.participantId())).thenReturn(Optional.of(participant));
+            when(participants.findOutOfTrash(login.participantId(), login.sessionId()))
+                    .thenReturn(Optional.of(participant));
         }
         SecurityContextHolder.setContext(new SecurityContextImpl(google()));
         Authentication[] seen = new Authentication[1];
@@ -147,7 +148,7 @@ class CampaignLoginFilterTests {
         Participant guest = new Participant(login.sessionId(), "Guest", Role.PLAYER);
         guest.setId(login.participantId());
         when(logins.selected(any())).thenReturn(Optional.of(kept(login)));
-        when(participants.findById(login.participantId())).thenReturn(Optional.of(guest));
+        when(participants.findOutOfTrash(login.participantId(), login.sessionId())).thenReturn(Optional.of(guest));
         SecurityContextHolder.clearContext();
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/sessions/x/notes");
         String sessionId = request.getSession(true).getId();
@@ -171,7 +172,7 @@ class CampaignLoginFilterTests {
     void aRequestWhoseOnlyLoginsAreInTheTrashIsUnderWay_andASignOutMeanwhileReachesIt() throws Exception {
         ParticipantPrincipal login = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.GM);
         when(logins.selected(any())).thenReturn(Optional.of(kept(login)));
-        when(participants.findById(login.participantId())).thenReturn(Optional.empty());
+        when(participants.findOutOfTrash(login.participantId(), login.sessionId())).thenReturn(Optional.empty());
         SecurityContextHolder.clearContext();
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/me/logins/x/campaign/restore");
         request.getSession(true).setAttribute(SessionLogin.PREFIX + login.participantId(), kept(login));
@@ -194,7 +195,7 @@ class CampaignLoginFilterTests {
         when(logins.selected(any())).thenReturn(Optional.of(new SessionLogin.Kept(visit, keptAt, 0, null)));
         Participant place = new Participant(visit.sessionId(), "Guest GM", Role.GM);
         place.setId(visit.participantId());
-        when(participants.findById(visit.participantId())).thenReturn(Optional.of(place));
+        when(participants.findOutOfTrash(visit.participantId(), visit.sessionId())).thenReturn(Optional.of(place));
         SecurityContextHolder.setContext(new SecurityContextImpl(google()));
         MockHttpServletRequest request = new MockHttpServletRequest("POST", "/api/sessions/x/notes");
         request.getSession(true);
@@ -343,7 +344,8 @@ class CampaignLoginFilterTests {
         participant.setUserId(userId);
         when(users.signInOf(any())).thenReturn(new Users.SignIn(null, Users.ServerRole.USER));
         when(logins.selected(any())).thenReturn(Optional.of(kept(login)));
-        when(participants.findById(login.participantId())).thenReturn(Optional.of(participant));
+        when(participants.findOutOfTrash(login.participantId(), login.sessionId()))
+                .thenReturn(Optional.of(participant));
         when(users.loginsOf(Set.of(userId))).thenReturn(Map.of(userId,
                 new Users.LoginsOf(Users.NEVER_COUNTS, Set.of())));
         SecurityContextHolder.clearContext();
@@ -368,7 +370,8 @@ class CampaignLoginFilterTests {
         participant.setUserId(userId);
         when(users.signInOf(any())).thenReturn(new Users.SignIn(null, Users.ServerRole.USER));
         when(logins.selected(any())).thenReturn(Optional.of(new SessionLogin.Kept(login, 1, 1, userId)));
-        when(participants.findById(login.participantId())).thenReturn(Optional.of(participant));
+        when(participants.findOutOfTrash(login.participantId(), login.sessionId()))
+                .thenReturn(Optional.of(participant));
         when(users.loginsOf(Set.of(userId))).thenReturn(Map.of(userId, new Users.LoginsOf(timesBlockedNow, Set.of())));
         SecurityContextHolder.clearContext();
         Authentication[] seen = new Authentication[1];
@@ -434,7 +437,7 @@ class CampaignLoginFilterTests {
         ParticipantPrincipal gone = new ParticipantPrincipal(UUID.randomUUID(), UUID.randomUUID(), Role.PLAYER);
         when(users.signInOf(any())).thenReturn(new Users.SignIn(null, Users.ServerRole.USER));
         when(logins.selected(any())).thenReturn(Optional.of(kept(gone)));
-        when(participants.findById(gone.participantId())).thenReturn(Optional.empty());
+        when(participants.findOutOfTrash(gone.participantId(), gone.sessionId())).thenReturn(Optional.empty());
         SecurityContextHolder.clearContext();
         Authentication[] seen = new Authentication[1];
         filter.doFilter(new MockHttpServletRequest("GET", "/api/me"), new MockHttpServletResponse(),

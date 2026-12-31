@@ -161,32 +161,39 @@ class UserAccessTests {
         AParticipantsLogin() {
             member.setUserId(userId);
             when(participants.findById(guest.getId())).thenReturn(Optional.of(guest));
+            when(participants.findOutOfTrash(guest.getId(), guest.getSessionId())).thenReturn(Optional.of(guest));
             when(participants.findById(member.getId())).thenReturn(Optional.of(member));
+            when(participants.findOutOfTrash(member.getId(), member.getSessionId())).thenReturn(Optional.of(member));
+        }
+
+        private static ParticipantPrincipal login(Participant participant) {
+            return new ParticipantPrincipal(participant.getId(), participant.getSessionId(), participant.getRole());
         }
 
         @Test
         void worksWhileTheParticipantIsThere_aGuestOrAUserNotBlockedSinceItWasMade() {
             when(users.loginsOf(Set.of(userId))).thenReturn(Map.of(userId, new Users.LoginsOf(2, Set.of())));
 
-            assertThat(access.activeParticipant(guest.getId(), UserAccess.KeptWith.GUEST)).contains(guest);
-            assertThat(access.activeParticipant(member.getId(), new UserAccess.KeptWith(userId, 2))).contains(member);
+            assertThat(access.activeParticipant(login(guest), UserAccess.KeptWith.GUEST)).contains(guest);
+            assertThat(access.activeParticipant(login(member), new UserAccess.KeptWith(userId, 2))).contains(member);
             assertThat(access.participantNow(member.getId())).contains(new UserAccess.ParticipantNow(member, 2));
             assertThat(access.participantNow(guest.getId())).contains(new UserAccess.ParticipantNow(guest, null));
         }
 
         @Test
         void stopsWorkingOnceTheParticipantIsGone_orTheirUserBlocked_alsoOnceLetBackIn() {
-            assertThat(access.activeParticipant(UUID.randomUUID(), UserAccess.KeptWith.GUEST)).isEmpty();
+            assertThat(access.activeParticipant(new ParticipantPrincipal(UUID.randomUUID(), guest.getSessionId(),
+                    Role.PLAYER), UserAccess.KeptWith.GUEST)).isEmpty();
             when(users.loginsOf(Set.of(userId))).thenReturn(Map.of(userId,
                     new Users.LoginsOf(Users.NEVER_COUNTS, Set.of())));
-            assertThat(access.activeParticipant(member.getId(), new UserAccess.KeptWith(userId, 1))).isEmpty();
+            assertThat(access.activeParticipant(login(member), new UserAccess.KeptWith(userId, 1))).isEmpty();
             assertThat(access.participantNow(member.getId())).hasValueSatisfying(now -> {
                 assertThat(now.blocked()).isTrue();
                 assertThat(now.counts(new UserAccess.KeptWith(userId, Users.NEVER_COUNTS))).isFalse();
             });
 
             when(users.loginsOf(Set.of(userId))).thenReturn(Map.of(userId, new Users.LoginsOf(2, Set.of())));
-            assertThat(access.activeParticipant(member.getId(), new UserAccess.KeptWith(userId, 1)))
+            assertThat(access.activeParticipant(login(member), new UserAccess.KeptWith(userId, 1)))
                     .as("made before the last block").isEmpty();
         }
 
@@ -200,11 +207,11 @@ class UserAccessTests {
 
             for (UserAccess.KeptWith works : List.of(new UserAccess.KeptWith(userId, 0, left),
                     new UserAccess.KeptWith(userId, 0))) {
-                assertThat(access.activeParticipant(member.getId(), works)).contains(member);
+                assertThat(access.activeParticipant(login(member), works)).contains(member);
                 assertThat(access.working(Map.of(member.getId(), works))).containsExactly(member.getId());
             }
             UserAccess.KeptWith ended = new UserAccess.KeptWith(userId, 0, removed);
-            assertThat(access.activeParticipant(member.getId(), ended)).isEmpty();
+            assertThat(access.activeParticipant(login(member), ended)).isEmpty();
             assertThat(access.working(Map.of(member.getId(), ended))).isEmpty();
         }
 
@@ -220,14 +227,14 @@ class UserAccessTests {
                     new Users.LoginsOf(0, Set.of())));
             guest.setUserId(other); // taken over
 
-            assertThat(access.activeParticipant(guest.getId(), UserAccess.KeptWith.GUEST)).as("made as a guest's")
+            assertThat(access.activeParticipant(login(guest), UserAccess.KeptWith.GUEST)).as("made as a guest's")
                     .isEmpty();
-            assertThat(access.activeParticipant(guest.getId(), new UserAccess.KeptWith(other, 0))).contains(guest);
-            assertThat(access.activeParticipant(member.getId(), new UserAccess.KeptWith(other, 0)))
+            assertThat(access.activeParticipant(login(guest), new UserAccess.KeptWith(other, 0))).contains(guest);
+            assertThat(access.activeParticipant(login(member), new UserAccess.KeptWith(other, 0)))
                     .as("another user's").isEmpty();
             member.setUserId(null); // a guest's again
-            assertThat(access.activeParticipant(member.getId(), new UserAccess.KeptWith(userId, 0))).isEmpty();
-            assertThat(access.activeParticipant(member.getId(), UserAccess.KeptWith.GUEST)).contains(member);
+            assertThat(access.activeParticipant(login(member), new UserAccess.KeptWith(userId, 0))).isEmpty();
+            assertThat(access.activeParticipant(login(member), UserAccess.KeptWith.GUEST)).contains(member);
             when(participants.findCommitted(any())).thenReturn(Map.of(guest.getId(), guest, member.getId(), member));
             assertThat(access.working(Map.of(guest.getId(), UserAccess.KeptWith.GUEST, member.getId(),
                     new UserAccess.KeptWith(userId, 0)))).isEmpty();

@@ -124,7 +124,7 @@ public class CampaignLoginFilter extends OncePerRequestFilter {
                 || visitsEnded.endedSince(sessionIdOf(request), kept.at()))) {
             return Optional.empty();
         }
-        return users.activeParticipant(stored.participantId(), kept.keptWith())
+        return users.activeParticipant(stored, kept.keptWith())
                 .map(participant -> new ParticipantPrincipal(participant.getId(), participant.getSessionId(),
                         stored.asPlayer() ? Role.PLAYER : participant.getRole(),
                         stored.asPlayer() && participant.getRole() == Role.GM, stored.visiting()));

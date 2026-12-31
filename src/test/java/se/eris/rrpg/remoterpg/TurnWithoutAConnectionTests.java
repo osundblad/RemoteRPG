@@ -27,6 +27,7 @@ import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.security.GeneratorOwner;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.service.AccountDeletion;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
@@ -88,6 +89,8 @@ class TurnWithoutAConnectionTests {
     JdbcTemplate jdbc;
     @Autowired
     ArchiveService archives;
+    @Autowired
+    UserAccess access;
 
     private UUID user;
     private SessionInfo first;
@@ -213,7 +216,7 @@ class TurnWithoutAConnectionTests {
 
     /** What needs a campaign that may not be in memory. */
     enum Asked {
-        INVITATION, JOIN, OWN_PLACE, LOGIN, OWNER, EXPORT_NAME
+        INVITATION, JOIN, OWN_PLACE, LOGIN, LOGIN_CHECK_IN_A_TRANSACTION, OWNER, EXPORT_NAME
     }
 
     private void ask(Asked asked) {
@@ -224,6 +227,9 @@ class TurnWithoutAConnectionTests {
                     .isEqualTo(first.sessionId());
             case LOGIN -> assertThat(sessions.me(new ParticipantPrincipal(first.participantId(), first.sessionId(),
                     Role.GM)).sessionName()).isEqualTo("The River");
+            // As a change to the image library checks it once it has its turn
+            case LOGIN_CHECK_IN_A_TRANSACTION -> assertThat(state.aside(() -> access.activeParticipant(
+                    login(first), new UserAccess.KeptWith(user, 0)))).isPresent();
             case OWNER -> assertThat(sessions.ownerOf(first.sessionId())).isEqualTo(user);
             case EXPORT_NAME -> assertThat(archives.exportName(first.sessionId())).isEqualTo("The River");
         }
@@ -298,5 +304,9 @@ class TurnWithoutAConnectionTests {
             });
             assertThat(campaigns.existsByJoinCode(second.joinCode())).isTrue();
         }));
+    }
+
+    private static ParticipantPrincipal login(SessionInfo place) {
+        return new ParticipantPrincipal(place.participantId(), place.sessionId(), place.role());
     }
 }

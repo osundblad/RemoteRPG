@@ -67,6 +67,15 @@ public class ParticipantRepository extends PlayRepository<Participant> {
                 .filter(participant -> !inTrash(participant.getSessionId()));
     }
 
+    /**
+     * The participant with this id in the campaign, as {@link #findById} gives them (none when it is in the trash):
+     * the database is not asked which campaign they are in, so who waits for the campaign to be read keeps no
+     * connection.
+     */
+    public Optional<Participant> findOutOfTrash(UUID id, UUID sessionId) {
+        return findIn(sessionId, id).filter(_ -> !inTrash(sessionId));
+    }
+
     public Optional<Participant> findByIdAndSessionId(UUID id, UUID sessionId) {
         return findIn(sessionId, id);
     }
