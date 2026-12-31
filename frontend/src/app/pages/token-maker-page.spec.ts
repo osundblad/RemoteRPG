@@ -11,6 +11,8 @@ import { AdminApiService } from '../core/admin-api.service';
 import { AuthService } from '../core/auth.service';
 import { LibraryApiService } from '../core/library-api.service';
 import { LIBRARY_TAB, onLibraryAdded } from '../core/library-tab';
+import { TOKEN_MAKER_TAB } from '../core/token-maker-tab';
+import { CLOSE_WAIT_MS } from '../ui/back-to-game';
 import { setTabParticipant } from '../core/tab-login';
 import { TokenPicture } from '../tokens/token-batch';
 import { TokenEditor } from '../tokens/token-editor';
@@ -631,8 +633,55 @@ describe('TokenMakerPage', () => {
       const [id, sent] = page.adminApi.importImages.mock.calls[0];
       expect(id).toBe('s1');
       expect([...unzip(new Uint8Array(await sent.arrayBuffer())).keys()]).toEqual(['orc.webp']);
-      expect(page.notices()).toEqual(['Added 2 token pictures to Lost Mine; 1 was already there.']);
+      expect(page.notices()).toEqual([
+        "Added 2 token pictures to Lost Mine; 1 was already there. Find them by name where you choose a token's picture.",
+      ]);
       expect(page.fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+    });
+
+    it('opened from the campaign, tells its board of the tokens and says where they are', async () => {
+      const images = [{ id: 'i1' }, { id: 'i2' }];
+      const board = new BroadcastChannel('rrpg.tokens');
+      const told = new Promise((resolve) => (board.onmessage = ({ data }) => resolve(data)));
+      window.name = `${TOKEN_MAKER_TAB}p1`;
+      try {
+        const page = await render({ role: 'GM' });
+        // Its Board closes the tab: a second board would not list the tokens.
+        expect(page.el.querySelector('app-page-header a.back')).toBeNull();
+        expect(page.button('Board')!.title).toContain('this closes the Token maker.');
+        page.adminApi.importImages.mockReturnValue(of({ images, skipped: 0, existing: 0 }));
+        await page.add(file('orc.png'));
+        await page.click('Done');
+        await page.click('Add to campaign');
+        expect(await told).toEqual({ campaign: 's1', images });
+        expect(page.notices()).toEqual([
+          "Added 2 token pictures to Lost Mine. Pick them under Just added, where you choose a token's picture.",
+        ]);
+      } finally {
+        window.name = '';
+        board.close();
+      }
+    });
+
+    it('keeps Board when the browser asked about tokens not saved and its user stayed', async () => {
+      const close = vi.spyOn(window, 'close').mockImplementation(() => undefined);
+      window.name = `${TOKEN_MAKER_TAB}p1`;
+      try {
+        const page = await render({ role: 'GM' });
+        await page.add(file('orc.png'));
+        await page.click('Done');
+        vi.useFakeTimers();
+        page.button('Board')!.click();
+        vi.advanceTimersByTime(CLOSE_WAIT_MS);
+        vi.useRealTimers();
+        await page.settle();
+        expect(close).toHaveBeenCalledOnce();
+        expect(page.button('Board')).toBeDefined();
+        expect(page.el.textContent).not.toContain('You can close this one');
+      } finally {
+        vi.useRealTimers();
+        window.name = '';
+      }
     });
 
     it('says why the campaign did not take them, and still asks before leaving', async () => {

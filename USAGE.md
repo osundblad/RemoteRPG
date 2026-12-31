@@ -3331,9 +3331,10 @@ several workers at once, where the browser has them), and remembers what was mad
 
 ## Token maker
 
-The **Token maker** page (linked at the bottom of the front page, from the image library and from a campaign's
-Pictures page, on its **Tokens** tab) cuts round tokens with a border out of your own pictures. Anyone can use it, in a
-campaign or not; it draws in the browser, and nothing reaches the server until you add tokens somewhere.
+The **Token maker** page (linked at the bottom of the front page, from the image library, from a campaign's Pictures
+page, on its **Tokens** tab, and wherever you choose a token's picture) cuts round tokens with a border out of your own
+pictures. Anyone can use it, in a campaign or not; it draws in the browser, and nothing reaches the server until you add
+tokens somewhere.
 
 - The page starts with an example, a wizard, to try the tools on. The first pictures you add take its place, and that of
   any tokens you made of it.
@@ -3377,6 +3378,9 @@ campaign or not; it draws in the browser, and nothing reaches the server until y
   it.
 - **Add to campaign** (GM, when the tab is in a campaign) adds those you are done with to the campaign's token pictures,
   as **Import token images (zip)** does with the zip: find them by name where you pick a token's picture.
+  When you opened the page with **Token maker** there, the board stays open in its own tab, and the five newest wait for
+  you under **Just added**, below the search field, until the board is loaded again. **Board** closes the tab. A
+  player's token gets there by way of a file: **Download** it, then choose **Upload...** by the token's picture.
 - **Add to Library...** (admins; without the sign-in gate, any game master) adds them to the
   [image library](#image-library), with the labels you choose for all of them. **Image library** at the top of the page,
   for the same people, opens the library in another tab, the same one each time, so your pictures here stay; a library
@@ -3423,14 +3427,14 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
 - **Showing the pictures:** the three icons above the pictures show them, the samples too, as **Large icons**,
   **Small icons** (more at once, with only their names) or a **List** (one line each: a small picture, then its name,
   labels, size, type and the day it was added). The library remembers the choice in this browser.
-- **Using a picture:** wherever you choose a picture in a campaign (an object in the Objects panel, a token's picture,
-  a map's background), **Upload...** takes a file from your computer, the search field under it finds the pictures the
-  campaign already has (type words of their name or folder), and **Library...** opens the library; click a picture to use
-  it. The campaign gets its own copy the
-  first time (in the folder "Library"), so it stays when the library changes and travels with campaign downloads;
-  using it again reuses that copy. A file the campaign already has is not stored again: uploaded under the same name,
-  it is that picture; under another, a new picture showing the same file. Players can use library pictures for their
-  own tokens.
+- **Using a picture:** wherever you choose a picture in a campaign (an object in the Objects panel, a token's picture, a
+  map's background), **Upload...** takes a file from your computer, the search field under it finds the pictures the
+  campaign already has (type words of their name or folder), and **Library...** opens the library; click a picture to
+  use it. For a token's picture, **Token maker** opens the [page that makes tokens](#token-maker) in another tab. The
+  campaign gets its own copy the first time (in the folder "Library"), so it stays when the library changes and travels
+  with campaign downloads; using it again reuses that copy. A file the campaign already has is not stored again:
+  uploaded under the same name, it is that picture; under another, a new picture showing the same file. Players can use
+  library pictures for their own tokens.
 - **Admins** (without the sign-in gate, any game master) also change the library:
   - **Upload pictures** (PNG, JPEG, GIF or WebP, up to 20 MB each): they are named after their files and get the
     labels chosen in the filter. The **+** after the filter's **Find a label** creates a label and adds it to the

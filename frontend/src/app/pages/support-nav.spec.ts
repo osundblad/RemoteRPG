@@ -5,7 +5,8 @@ import { provideBoardStore } from '../../testing/board-store';
 import { HELP_TAB } from '../core/help-tab';
 import { SessionInfo } from '../core/models';
 import { setTabParticipant } from '../core/tab-login';
-import { CLOSE_WAIT_MS, SupportNav, SupportPage } from './support-nav';
+import { CLOSE_WAIT_MS } from '../ui/back-to-game';
+import { SupportNav, SupportPage } from './support-nav';
 
 @Component({
   imports: [SupportNav],
