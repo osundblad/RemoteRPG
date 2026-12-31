@@ -80,6 +80,7 @@ public class MapService {
     /** What is kept of the fight on a map, forgotten with it. */
     private final CombatTracker combats;
     private final TravelSuggestions suggestions;
+    private final SitesHiddenByMoves hiddenByMoves;
     /** What is on the travel maps. */
     private final TravelMaps travelMaps;
     /** Whose the PCs in the parties of the travel maps are. */
@@ -91,10 +92,11 @@ public class MapService {
                       LightChanges lights, LightService light, PlayState state, UndoStash undo,
                       StoredImageRepository images, ImageDimensions dimensions, TokenApproaches approaches,
                       TimeKeeper time, CombatTracker combats, TravelMaps travelMaps, TravelSuggestions suggestions,
-                      PartyPlayers partyPlayers, Limits limits) {
+                      SitesHiddenByMoves hiddenByMoves, PartyPlayers partyPlayers, Limits limits) {
         this.partyPlayers = partyPlayers;
         this.limits = limits;
         this.suggestions = suggestions;
+        this.hiddenByMoves = hiddenByMoves;
         this.travelMaps = travelMaps;
         this.combats = combats;
         this.time = time;
@@ -620,6 +622,7 @@ public class MapService {
             approaches.forgetMaps(List.of(mapId));
             combats.forgetMaps(List.of(mapId));
             suggestions.forgetMaps(List.of(mapId));
+            hiddenByMoves.forgetMaps(List.of(mapId));
         });
         return BoardEvent.mapRemoved(mapId, revealed);
     }

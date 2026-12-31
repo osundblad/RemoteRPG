@@ -153,8 +153,8 @@ STOMP simple broker and its subscriptions, undo, dice logs, presence, the thrott
 work that takes long (`HeavyWork`) and who imports a file (`ImportPlaces`), the drags under way (`DragSnapshots`,
 `UnfinishedDrags`), the side each token on a wall line came from (`TokenApproaches`), the party's journeys over travel
 maps (`Journeys`), the ways players suggest (`TravelSuggestions`) and the ids of sites removed lately
-(`RemovedSites`), the campaigns' Discord channels (`DiscordChannels`), whose turn it is to change the image library
-(`LibraryTurns`), the open sockets and the per-campaign ordering (`CampaignOrder`). So
+(`RemovedSites`), the sites a move hid (`SitesHiddenByMoves`), the campaigns' Discord channels (`DiscordChannels`),
+whose turn it is to change the image library (`LibraryTurns`), the open sockets and the per-campaign ordering (`CampaignOrder`). So
 only one instance may run against a database, and nothing else may write the play state's tables; all of that but the
 play state starts empty after a restart (clients reconnect and reload).
 Running more would need a STOMP broker relay, a shared store and lock, and a cluster-wide signal for closing sockets.
