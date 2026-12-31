@@ -189,8 +189,8 @@ describe('TravelCommands', () => {
     expect(travel().sites).toEqual([site]);
     expect(remove).toEqual({ does: 'site', id: site.id, site: null });
 
-    const back = commands.do('m1', { does: 'site', id: site.id, site: { ...site, hex: 7 } });
-    expect(travel().sites[0].hex).toBe(7);
+    const back = commands.do('m1', { does: 'site', id: site.id, site: { ...site, name: 'Weiss' } });
+    expect(travel().sites[0].name).toBe('Weiss');
     expect(back).toEqual({ does: 'site', id: site.id, site });
 
     commands.do('m1', remove!);
@@ -203,11 +203,13 @@ describe('TravelCommands', () => {
   });
 
   it('moves a site and back, the rest of it as it is by then', () => {
-    const { commands, travel } = setup();
+    const { commands, store, travel } = setup();
     const site = travelSite({ hex: 9, place: 1 });
     commands.saveSite('m1', site);
     const back = commands.do('m1', { does: 'move', id: site.id, hex: 12, place: 0 });
     expect(back).toEqual({ does: 'move', id: site.id, hex: 9, place: 1 });
+    const sent = { siteId: site.id, hex: 12, place: 0, unhide: false };
+    expect(store.sendToMap).toHaveBeenLastCalledWith('travel/site/move', sent, 'm1');
     commands.saveSite('m1', { ...travel().sites[0], hidden: true, playerText: 'Written since' });
     commands.do('m1', back!);
     expect(travel().sites).toEqual([{ ...site, hidden: true, playerText: 'Written since' }]);
@@ -218,7 +220,7 @@ describe('TravelCommands', () => {
   });
 
   it('never shows the players a site by moving it, back either', () => {
-    const { commands, travel } = setup();
+    const { commands, store, travel } = setup();
     const explore = (hex: number) =>
       commands.do('m1', { does: 'explore', hexes: [hex], explored: true });
     const { id } = travelSite();
@@ -228,6 +230,8 @@ describe('TravelCommands', () => {
     expect(travel().sites[0].hidden).toBe(true);
     const again = commands.do('m1', back)!;
     expect(travel().sites[0]).toMatchObject({ hex: 9, hidden: false });
+    const sent = { siteId: id, hex: 9, place: 0, unhide: true };
+    expect(store.sendToMap).toHaveBeenLastCalledWith('travel/site/move', sent, 'm1');
 
     commands.do('m1', again);
     explore(9); // where it was is explored by the time the move is taken back
@@ -238,6 +242,21 @@ describe('TravelCommands', () => {
     const home = commands.do('m1', { does: 'move', id, hex: 20, place: 0 })!;
     commands.do('m1', home);
     expect(travel().sites[0]).toMatchObject({ hex: 9, hidden: true });
+  });
+
+  it('hides a site and shows it, after what was typed in it', () => {
+    const { commands, store, travel } = setup();
+    const site = travelSite();
+    commands.saveSite('m1', site);
+    commands.setSiteHidden('m1', site, true);
+    expect(travel().sites).toEqual([{ ...site, hidden: true }]);
+    expect(store.sendToMap).toHaveBeenCalledExactlyOnceWith(
+      'travel/site/hidden',
+      { siteId: site.id, hidden: true },
+      'm1',
+    );
+    const [flushed] = store.flushThrottled.mock.invocationCallOrder;
+    expect(flushed).toBeLessThan(store.sendToMap.mock.invocationCallOrder[0]);
   });
 
   it('sends a site being typed in now and then, shown at once', () => {

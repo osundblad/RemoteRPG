@@ -67,7 +67,7 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
             <input
               type="checkbox"
               [checked]="site().hidden"
-              (change)="changed.emit({ hidden: checkedOf($event) })"
+              (change)="hiddenChanged.emit(checkedOf($event))"
             />
             <span>Hidden from players, even when the hex is explored</span>
           </label>
@@ -225,6 +225,8 @@ export class SiteWindow {
   readonly focusName = input(false);
 
   readonly changed = output<SiteEdit>();
+  /** Whether the players are not to know of it. */
+  readonly hiddenChanged = output<boolean>();
   readonly mapRequested = output<string>();
   /** Everyone is to go to the site's own map. */
   readonly everyoneRequested = output<string>();

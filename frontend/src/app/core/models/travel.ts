@@ -109,6 +109,7 @@ export type SiteType =
   | 'TOWER'
   | 'CAMP'
   | 'PORT'
+  | 'SHIPWRECK'
   | 'LANDMARK';
 
 /** A place on a travel map; a hex has one at most. */

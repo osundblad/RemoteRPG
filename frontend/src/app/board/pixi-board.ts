@@ -426,11 +426,6 @@ export class PixiBoard {
     this.requestRender();
   }
 
-  /** The site being moved to where the GM clicks next, by its id; null for a new one. */
-  setMovedSite(id: string | null): void {
-    this.hexTool.setMovedSite(id);
-  }
-
   /** How strong the land painted shows over the picture it is painted over, up to 1; null hides the picture. */
   setLandShare(share: number | null): void {
     this.landShare = share;

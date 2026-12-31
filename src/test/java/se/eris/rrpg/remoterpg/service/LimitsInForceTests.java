@@ -622,7 +622,7 @@ class LimitsInForceTests {
             tooLong(() -> save(old, 1, LONGER, TEXT, TEXT));
             refused(() -> save(old, 1, LONG, TEXT + "y", TEXT), HttpStatus.BAD_REQUEST, "at most 100");
             refused(() -> save(old, 1, LONG, TEXT, TEXT + "y"), HttpStatus.BAD_REQUEST, "at most 100");
-            assertThatCode(() -> save(old, 3, LONG, TEXT, TEXT)).doesNotThrowAnyException();
+            assertThatCode(() -> save(old, 1, LONG, TEXT, TEXT)).doesNotThrowAnyException();
         }
 
         @Test

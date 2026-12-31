@@ -16,25 +16,10 @@ export function isHexTool(tool: Tool): tool is 'explore' | 'unexplore' | 'site' 
   return tool === 'explore' || tool === 'unexplore' || tool === 'site';
 }
 
-/** Where a site put down at a point of the board goes, with the one {@code moved} in the way of none; null off the map. */
-export function siteSpot(
-  board: BoardContext,
-  layer: LandLayer,
-  at: Point,
-  moved: string | null,
-): SiteSpot | null {
-  const land = layer.land;
-  const sites = board.state()?.travel?.sites ?? [];
-  return (
-    land &&
-    spotAt(
-      land.grid,
-      land.at,
-      sites.filter((site) => site.id !== moved),
-      at,
-      board.view.scale,
-    )
-  );
+/** Where a site put down at a point of the board goes; null off the map. */
+export function siteSpot(board: BoardContext, layer: LandLayer, at: Point): SiteSpot | null {
+  const { land } = layer;
+  return land && spotAt(land.grid, at, board.view.scale);
 }
 
 /** Outlines a hex of the land, as wide on the screen however the board is zoomed. */
@@ -70,18 +55,12 @@ export class HexTool {
   private stroke: Map<number, boolean> | null = null;
   private last: Point | null = null;
   private pointer: Point | null = null;
-  /** The site being moved, which is in the way of none; null for a new one. */
-  private movedSite: string | null = null;
 
   constructor(
     private readonly board: BoardContext,
     private readonly layer: LandLayer,
   ) {
     this.outline.eventMode = 'none';
-  }
-
-  setMovedSite(id: string | null): void {
-    this.movedSite = id;
   }
 
   /** A press on the board. Whether a stroke began. */
@@ -156,7 +135,7 @@ export class HexTool {
   }
 
   private spotUnder(at: Point): SiteSpot | null {
-    return siteSpot(this.board, this.layer, at, this.movedSite);
+    return siteSpot(this.board, this.layer, at);
   }
 
   private dab(at: Point): void {

@@ -19,7 +19,7 @@ import java.util.concurrent.ConcurrentMap;
  * The ids of the sites taken off the travel maps lately, by map. A GM puts a site back by saving it again with its id,
  * so until it is too late for that no other map may take the id: the players know it, and one of them may be the GM of
  * another campaign. How long its texts were is kept too, as it may come back with them when less is taken by then
- * ({@link Limits}). Kept in this server's memory only (see "One instance" in CLAUDE.md).
+ * ({@link Limits}), and whether it was hidden from the players. Kept in this server's memory only (see "One instance" in CLAUDE.md).
  */
 @Component
 class RemovedSites {
@@ -29,8 +29,8 @@ class RemovedSites {
     /** How many ids a map keeps, the latest. */
     static final int KEPT = TravelMaps.MAX_SITES;
 
-    /** When a site was taken off, and how long its texts were. */
-    private record Removed(Instant at, SiteLengths lengths) {
+    /** When a site was taken off, how long its texts were, and whether it was hidden. */
+    private record Removed(Instant at, SiteLengths lengths, boolean hidden) {
     }
 
     private final Clock clock;
@@ -45,11 +45,11 @@ class RemovedSites {
         this.clock = clock;
     }
 
-    /** Keeps the id and lengths of a site about to be taken off the map; the campaign's turn is held. */
+    /** Keeps what is needed of a site about to be taken off the map; the campaign's turn is held. */
     void keep(UUID mapId, TravelSite site) {
         byMap.compute(mapId, (_, kept) -> {
             Map<UUID, Removed> ids = kept == null ? new ConcurrentHashMap<>() : kept;
-            ids.put(site.getId(), new Removed(clock.instant(), SiteLengths.of(site)));
+            ids.put(site.getId(), new Removed(clock.instant(), SiteLengths.of(site), site.isHidden()));
             if (ids.size() > KEPT) {
                 ids.entrySet().stream().min(Map.Entry.comparingByValue(Comparator.comparing(Removed::at))).ifPresent(old -> ids.remove(old.getKey()));
             }
@@ -61,6 +61,12 @@ class RemovedSites {
     @NonNull SiteLengths lengthsOf(UUID mapId, UUID siteId) {
         Removed site = byMap.getOrDefault(mapId, Map.of()).get(siteId);
         return site == null ? SiteLengths.NONE : site.lengths();
+    }
+
+    /** Whether the site was hidden from the players when it was taken off this map. */
+    boolean wasHidden(UUID mapId, UUID siteId) {
+        Removed site = byMap.getOrDefault(mapId, Map.of()).get(siteId);
+        return site != null && site.hidden();
     }
 
     /** Whether the site was taken off this map, and can be put back. */

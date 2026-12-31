@@ -368,7 +368,6 @@ interface SheetSource {
         (sitePlaced)="travel.placeSite($event.hex, $event.place)"
         (siteMoved)="travel.moveSite($event.id, $event.hex, $event.place)"
         (siteRemoved)="travel.deleteSite($event)"
-        [movedSite]="travel.placing()?.siteId ?? null"
         [landShare]="landShare()"
         [pickedHex]="travel.pickedHex()"
         [selectedPartyId]="travel.severalParties() ? (travel.party()?.id ?? null) : null"

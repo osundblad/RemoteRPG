@@ -20,6 +20,8 @@ import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.ExploreHexesCommand;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.HideSiteCommand;
+import se.eris.rrpg.remoterpg.dto.MoveSiteCommand;
 import se.eris.rrpg.remoterpg.dto.NewTravelMap;
 import se.eris.rrpg.remoterpg.dto.PartyLookCommand;
 import se.eris.rrpg.remoterpg.dto.PictureUse;
@@ -324,9 +326,9 @@ class TravelExploringTests {
             assertThat(land(player).sites()).isEmpty();
 
             TravelSiteDto shown = with(cave, MIDDLE, false);
-            assertThat(heard(save(shown)).sites()).containsExactly(shown.forPlayers());
+            assertThat(heard(hide(cave, false)).sites()).containsExactly(shown.forPlayers());
 
-            assertThat(heard(save(cave)).sitesGone()).as("hidden again").containsExactly(cave.id());
+            assertThat(heard(hide(cave, true)).sitesGone()).as("hidden again").containsExactly(cave.id());
             assertThat(filter.forPlayers(travelMaps.removeSite(gm, sessionId, travelId,
                     new RemoveSiteCommand(cave.id())))).as("one they never saw").isNull();
         }
@@ -348,11 +350,11 @@ class TravelExploringTests {
             explore(true, MIDDLE);
             TravelSiteDto cave = site(MIDDLE, false, null);
             save(cave);
-            assertThat(heard(save(with(cave, CORNER, false))).sitesGone()).containsExactly(cave.id());
-            BoardEvent back = save(cave);
+            assertThat(heard(move(cave, CORNER)).sitesGone()).containsExactly(cave.id());
+            BoardEvent back = move(cave, MIDDLE);
             assertThat(back.travelChange().sites()).containsExactly(with(cave, MIDDLE, true));
             assertThat(filter.forPlayers(back)).as("a move shows them nothing").isNull();
-            assertThat(heard(save(cave)).sites()).as("shown by the GM").hasSize(1);
+            assertThat(heard(hide(cave, false)).sites()).as("shown by the GM").hasSize(1);
 
             BoardEvent removed = travelMaps.removeSite(gm, sessionId, travelId, new RemoveSiteCommand(cave.id()));
             assertThat(removed.travelChange().sitesGone()).containsExactly(cave.id());
@@ -370,13 +372,68 @@ class TravelExploringTests {
             TravelSiteDto cave = site(MIDDLE, true, null);
             save(cave);
 
-            BoardEvent moved = save(with(cave, CORNER, false));
+            BoardEvent moved = moveBack(cave, CORNER);
 
             assertThat(moved.travelChange().sites()).containsExactly(with(cave, CORNER, true));
             assertThat(filter.forPlayers(moved)).as("a move shows them nothing").isNull();
-            assertThat(heard(save(with(cave, CORNER, false))).sites()).as("shown by the GM").hasSize(1);
-            assertThat(heard(save(with(cave, MIDDLE, false))).sites()).as("known, so moved before their eyes")
+            assertThat(heard(hide(cave, false)).sites()).as("shown by the GM").hasSize(1);
+            assertThat(heard(move(cave, MIDDLE)).sites()).as("known, so moved before their eyes")
                     .extracting(TravelSiteDto::hex).containsExactly(MIDDLE);
+        }
+
+        /** As when the hex is explored, or another GM moves or hides the site, while one types in it. */
+        @Test
+        void savingWhatIsTypedInOne_neitherMovesNorShowsIt() {
+            show();
+            TravelSiteDto cave = site(CORNER, false, null);
+            save(cave);
+            explore(true, MIDDLE);
+            move(cave, MIDDLE);
+
+            BoardEvent typed = save(new TravelSiteDto(cave.id(), CORNER, cave.type(), "Dragon's cave", "", "", false,
+                    null, 3));
+
+            assertThat(typed.travelChange().sites()).containsExactly(new TravelSiteDto(cave.id(), MIDDLE, cave.type(),
+                    "Dragon's cave", "", "", true, null, 0));
+            assertThat(filter.forPlayers(typed)).isNull();
+
+            hide(cave, false);
+            assertThat(heard(save(with(cave, MIDDLE, true))).sitesGone()).as("but it can hide it")
+                    .containsExactly(cave.id());
+        }
+
+        @Test
+        void aMoveThatHidOneIsTakenBack_andOneTheGmHidStaysHidden() {
+            show();
+            explore(true, MIDDLE);
+            TravelSiteDto cave = site(CORNER, false, null);
+            save(cave);
+            move(cave, MIDDLE);
+
+            assertThat(moveBack(cave, CORNER).travelChange().sites()).containsExactly(cave);
+
+            hide(cave, true);
+            assertThat(move(cave, 3).travelChange().sites()).containsExactly(with(cave, 3, true));
+        }
+
+        @Test
+        void oneTakenOffMeanwhile_isNotBroughtBackByAMove_norShownByBeingPutBack() {
+            show();
+            explore(true, MIDDLE);
+            TravelSiteDto cave = site(MIDDLE, true, null);
+            save(cave);
+            travelMaps.removeSite(gm, sessionId, travelId, new RemoveSiteCommand(cave.id()));
+
+            refused(() -> move(cave, CORNER), HttpStatus.NOT_FOUND, "Site not found");
+            refused(() -> hide(cave, false), HttpStatus.NOT_FOUND, "Site not found");
+            assertThat(land(gm).sites()).isEmpty();
+
+            assertThat(filter.forPlayers(save(with(cave, MIDDLE, false)))).isNull();
+            assertThat(land(gm).sites()).containsExactly(cave);
+
+            travelMaps.removeSite(gm, sessionId, travelId, new RemoveSiteCommand(cave.id()));
+            save(with(cave, CORNER, false));
+            assertThat(heard(explore(true, CORNER)).sites()).as("nor as its hex is explored").isNull();
         }
 
         @Test
@@ -419,6 +476,14 @@ class TravelExploringTests {
             refused(() -> travelMaps.removeSite(gm, sessionId, travelId, new RemoveSiteCommand(UUID.randomUUID())),
                     HttpStatus.NOT_FOUND, "Site not found");
             refused(() -> travelMaps.saveSite(player, sessionId, travelId, site(1, false, null)),
+                    HttpStatus.FORBIDDEN, "Only the game master");
+            TravelSiteDto den = site(CORNER, false, null);
+            save(den);
+            refused(() -> move(den, MIDDLE), HttpStatus.BAD_REQUEST, "a site in that hex already");
+            refused(() -> move(den, GRID.size()), HttpStatus.BAD_REQUEST, "not on the map");
+            refused(() -> travelMaps.moveSite(player, sessionId, travelId, new MoveSiteCommand(den.id(), 1, 0, true)),
+                    HttpStatus.FORBIDDEN, "Only the game master");
+            refused(() -> travelMaps.hideSite(player, sessionId, travelId, new HideSiteCommand(den.id(), false)),
                     HttpStatus.FORBIDDEN, "Only the game master");
             refused(() -> travelMaps.removeSite(player, sessionId, travelId, new RemoveSiteCommand(cave.id())),
                     HttpStatus.FORBIDDEN, "Only the game master");
@@ -518,6 +583,19 @@ class TravelExploringTests {
 
     private BoardEvent save(TravelSiteDto site) {
         return travelMaps.saveSite(gm, sessionId, travelId, site);
+    }
+
+    private BoardEvent move(TravelSiteDto site, int hex) {
+        return travelMaps.moveSite(gm, sessionId, travelId, new MoveSiteCommand(site.id(), hex, 0, false));
+    }
+
+    /** Takes back a move that hid the site. */
+    private BoardEvent moveBack(TravelSiteDto site, int hex) {
+        return travelMaps.moveSite(gm, sessionId, travelId, new MoveSiteCommand(site.id(), hex, 0, true));
+    }
+
+    private BoardEvent hide(TravelSiteDto site, boolean hidden) {
+        return travelMaps.hideSite(gm, sessionId, travelId, new HideSiteCommand(site.id(), hidden));
     }
 
     private BoardEvent explore(boolean explored, Integer... hexes) {

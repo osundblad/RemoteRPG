@@ -88,6 +88,7 @@ function setup(
     flush: vi.fn(),
     bringToFront: vi.fn(),
     editSite: vi.fn(),
+    setSiteHidden: vi.fn(),
     deleteSite: vi.fn(),
     setExploredAround: vi.fn(),
     setTimes: vi.fn(),
@@ -261,9 +262,9 @@ describe('SiteList', () => {
     rows[0].dispatchEvent(new MouseEvent('dblclick'));
     expect(travel.open).toHaveBeenCalledExactlyOnceWith('cave');
     button('Stop hiding Bear cave')!.click();
-    expect(travel.editSite).toHaveBeenCalledWith('cave', { hidden: false });
+    expect(travel.setSiteHidden).toHaveBeenCalledWith('cave', false);
     button('Hide Weis')!.click();
-    expect(travel.editSite).toHaveBeenCalledWith('weis', { hidden: true });
+    expect(travel.setSiteHidden).toHaveBeenCalledWith('weis', true);
     button('Delete Weis')!.click();
     expect(travel.deleteSite).toHaveBeenCalledWith('weis');
   });
@@ -311,11 +312,13 @@ describe('SiteWindow', () => {
     const shown = show(SiteWindow, { site, editable, maps });
     const changed = vi.fn();
     shown.fixture.componentInstance.changed.subscribe(changed);
-    return { ...shown, changed };
+    const hiddenChanged = vi.fn();
+    shown.fixture.componentInstance.hiddenChanged.subscribe(hiddenChanged);
+    return { ...shown, changed, hiddenChanged };
   }
 
   it('lets the GM change everything about the site', () => {
-    const { host, button, changed } = open(true);
+    const { host, button, changed, hiddenChanged } = open(true);
     const type = (field: HTMLInputElement | HTMLTextAreaElement, text: string) => {
       field.value = text;
       field.dispatchEvent(new Event('input'));
@@ -330,7 +333,7 @@ describe('SiteWindow', () => {
     button('Ruin')!.click();
     expect(changed).toHaveBeenLastCalledWith({ type: 'RUIN' });
     host.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
-    expect(changed).toHaveBeenLastCalledWith({ hidden: false });
+    expect(hiddenChanged).toHaveBeenCalledExactlyOnceWith(false);
     const select = host.querySelector('select')!;
     select.value = 'm2';
     select.dispatchEvent(new Event('change'));

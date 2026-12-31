@@ -205,18 +205,31 @@ export class TravelCommands {
         }
         const hides = moveHides(travel, site, hex);
         const shows = step.shows && !land.isExplored(hex);
-        this.saveSite(mapId, { ...site, hex, place, hidden: (site.hidden && !shows) || hides });
-        this.flushSite(id);
+        const hidden = (site.hidden && !shows) || hides;
+        this.flushSite(id); // so that the answer has what was typed last
+        this.change(mapId, { sites: [{ ...site, hex, place, hidden }] });
+        const sent = { siteId: id, hex, place, unhide: !!step.shows };
+        this.store.sendToMap('travel/site/move', sent, mapId);
         const back = { does: 'move', id, hex: site.hex, place: site.place } as const;
         return hides ? { ...back, shows: true } : back;
       }
     }
   }
 
-  /** Adds a site, or changes the one with its id: shown here at once, sent now and then while the GM types. */
+  /**
+   * Adds a site, or changes what the one with its id is, says and leads to (where it is and whether it is hidden have
+   * commands of their own): shown here at once, sent now and then while the GM types.
+   */
   saveSite(mapId: string, site: TravelSite): void {
     this.change(mapId, { sites: [site] });
     this.store.sendThrottled('travel/site', site, mapId, { item: site.id, ms: SITE_THROTTLE_MS });
+  }
+
+  /** Whether the players do not know of a site, even where they have explored. */
+  setSiteHidden(mapId: string, site: TravelSite, hidden: boolean): void {
+    this.flushSite(site.id); // so that the answer has what was typed last
+    this.change(mapId, { sites: [{ ...site, hidden }] });
+    this.store.sendToMap('travel/site/hidden', { siteId: site.id, hidden }, mapId);
   }
 
   /** Sends the last change of a site at once, if it is still waiting. */

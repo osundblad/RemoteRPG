@@ -38,6 +38,7 @@ function setup(
   const commands = {
     saveSite: vi.fn(),
     flushSite: vi.fn(),
+    setSiteHidden: vi.fn(),
     setRules: vi.fn(),
     setPartyLook: vi.fn(),
     setPartyHidden: vi.fn(),
@@ -199,8 +200,10 @@ describe('BoardTravel', () => {
   it('changes a site as it is now, and deletes it with Undo', () => {
     const { travel, commands, undo, change } = setup({ sites: [travelSite()] });
     change({ sites: [travelSite({ hex: 11 })] });
-    travel.editSite('weis', { hidden: true });
-    expect(commands.saveSite).toHaveBeenCalledWith('m1', travelSite({ hex: 11, hidden: true }));
+    travel.editSite('weis', { name: 'Weiss' });
+    expect(commands.saveSite).toHaveBeenCalledWith('m1', travelSite({ hex: 11, name: 'Weiss' }));
+    travel.setSiteHidden('weis', true);
+    expect(commands.setSiteHidden).toHaveBeenCalledWith('m1', travelSite({ hex: 11 }), true);
     travel.deleteSite('weis');
     const step = { does: 'site', id: 'weis', site: null };
     expect(undo.travel).toHaveBeenCalledWith('m1', step, 'Weis deleted');

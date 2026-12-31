@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fakeBoard, renderState } from '../../../testing/pixi-board';
 import { travelMap, travelSite } from '../../../testing/travel-map';
-import { hexCenter } from '../../core/hexes';
+import { hexCenter, hexCorners } from '../../core/hexes';
+import type { TravelSite } from '../../core/models';
+import type { Point } from '../../core/point';
 import { Brush, FIRST_BRUSH } from '../../travel/brush';
 import { LandGrid } from '../../travel/land-grid';
 import type { Viewer } from './board-context';
@@ -12,10 +14,14 @@ import { TravelLayer } from './travel-layer';
 const grid = new LandGrid('HEX_FLAT', 8, 6);
 const at = (index: number) => hexCenter('HEX_FLAT', grid.hex(index));
 
-function setup(brush: Partial<Brush> = {}, viewer: Partial<Viewer> = {}) {
+function setup(
+  brush: Partial<Brush> = {},
+  viewer: Partial<Viewer> = {},
+  cave: Partial<TravelSite> = { hex: 20 },
+) {
   const travel = {
     ...travelMap(),
-    sites: [travelSite({ id: 'town', hex: 11 }), travelSite({ id: 'cave', hex: 20 })],
+    sites: [travelSite({ id: 'town', hex: 11 }), travelSite({ id: 'cave', ...cave })],
   };
   const state = renderState({ travel, gridShape: 'HEX_FLAT' });
   const { board, callbacks } = fakeBoard({ tool: 'land', ...viewer }, state);
@@ -64,6 +70,25 @@ describe('SiteTool', () => {
     tool.end();
     expect(tool.cancel()).toBe(false);
     expect(callbacks.moveSite).not.toHaveBeenCalled();
+  });
+
+  it('drags a site to any corner of its hex, also one that a site beside it stands at', () => {
+    const corners = (index: number) => hexCorners('HEX_FLAT', grid.hex(index));
+    const same = (a: Point, b: Point) => Math.hypot(a.x - b.x, a.y - b.y) < 1;
+    corners(11).forEach((corner, i) => {
+      const beside = grid
+        .around(11, 1)
+        .find((hex) => hex !== 11 && corners(hex).some((c) => same(c, corner)))!;
+      const place = 1 + corners(beside).findIndex((c) => same(c, corner));
+      const { tool, callbacks } = setup({}, {}, { hex: beside, place });
+      tool.press(at(11));
+      tool.follow({
+        x: at(11).x + (corner.x - at(11).x) * 0.9,
+        y: at(11).y + (corner.y - at(11).y) * 0.9,
+      });
+      tool.end();
+      expect(callbacks.moveSite).toHaveBeenCalledExactlyOnceWith('town', 11, i + 1);
+    });
   });
 
   it('opens a site double-clicked, moving nothing when the hand shakes', () => {

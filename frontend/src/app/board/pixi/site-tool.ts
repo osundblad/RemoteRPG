@@ -122,7 +122,7 @@ export class SiteTool {
   }
 
   private drop(site: TravelSite): void {
-    const spot = this.pointer && this.spotUnder(this.pointer, site.id);
+    const spot = this.pointer && this.spotUnder(this.pointer);
     const grid = this.layer.land?.grid;
     const stays = !spot || (spot.hex === site.hex && spot.place === site.place);
     // The sign waits in its new place until the map comes with it there, so that nothing blinks.
@@ -153,8 +153,8 @@ export class SiteTool {
     return (hex !== null && this.sites().find((site) => site.hex === hex)) || null;
   }
 
-  private spotUnder(at: Point, moved: string | null = null): SiteSpot | null {
-    return siteSpot(this.board, this.layer, at, moved);
+  private spotUnder(at: Point): SiteSpot | null {
+    return siteSpot(this.board, this.layer, at);
   }
 
   /** Whether another site than the one {@code moved} is in the hex already: it has one at most. */
@@ -177,7 +177,7 @@ export class SiteTool {
         });
       } else if (this.brush?.how !== 'erase') {
         const moved = drag?.site.id ?? null;
-        const spot = this.spotUnder(pointer, moved);
+        const spot = this.spotUnder(pointer);
         const taken = !!spot && this.isTaken(spot, moved);
         if (spot) {
           outlineOne(g, grid, spot.hex, this.board.view.scale, taken ? REFUSED : undefined);
