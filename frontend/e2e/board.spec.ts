@@ -1,5 +1,5 @@
 import { deflateSync } from 'node:zlib';
-import { expect, Page, test } from '@playwright/test';
+import { Browser, expect, Page, test } from '@playwright/test';
 
 /** A plain PNG of the given size, made on the spot so the tests need no fixture files. */
 function pngOf(width: number, height: number) {
@@ -392,33 +392,47 @@ test('a GM alone tries the board on their own from the Getting started card, the
   await expect(card.getByRole('button', { name: 'Ready for players' })).toBeFocused();
 });
 
-test('GM and player share a board and the player moves their own token', async ({ browser }) => {
+/**
+ * A campaign with its GM and a player, Alice, who joined through the invite link, each in a browser of their own. New
+ * campaigns let players move all PCs, add PCs and draw; the GM has taken that away, for a test to show each rule.
+ */
+async function gmAndAlice(browser: Browser, campaign: string) {
   const gmContext = await browser.newContext();
   const playerContext = await browser.newContext();
   const gm = await gmContext.newPage();
   const player = await playerContext.newPage();
 
-  // GM creates the game.
   await gm.goto('/');
-  await createGame(gm, 'E2E campaign');
+  await createGame(gm, campaign);
   await expectConnected(gm);
   const joinCode = await joinCodeOf(gm);
 
-  // Player joins through the invite link.
   await player.goto(`/#/join/${joinCode}`);
   await joinAs(player, 'Alice');
   await expectConnected(player);
   await show(gm, 'People');
   await expect(personListed(gm, 'Alice')).toBeVisible();
 
-  // New campaigns let players move all PCs, add PCs and draw; the GM takes that away to show each rule, in the top bar.
   await pcMoves(gm, 'Own PCs');
   const rules = await playerRules(gm);
   await rules.getByLabel('Players can add PCs').uncheck();
   await rules.getByLabel('Players can draw').uncheck();
+  await gm.keyboard.press('Escape');
   await expect
     .poll(async () => (await boardOf(player)).settings)
     .toMatchObject({ playersMoveAnyPc: false, playersAddTokens: false, playersDraw: false });
+
+  const close = async () => {
+    await gmContext.close();
+    await playerContext.close();
+  };
+  return { gm, player, close };
+}
+
+test('players get no GM controls, and the sections beside the board open, hide and change places', async ({
+  browser,
+}) => {
+  const { gm, player, close } = await gmAndAlice(browser, 'Sections');
 
   // Players get no GM controls.
   await expect(player.getByRole('button', { name: 'Draw', exact: true })).toHaveCount(0); // a rule
@@ -428,6 +442,7 @@ test('GM and player share a board and the player moves their own token', async (
 
   // The right-hand panel shows one section at a time, picked with the icons on its edge.
   await show(gm, 'Map');
+  const rules = await playerRules(gm);
   const tokensIcon = gm.getByRole('button', { name: 'PCs/NPCs section' });
   await tokensIcon.click();
   await expect(tokensIcon).toHaveAttribute('aria-pressed', 'true');
@@ -477,7 +492,14 @@ test('GM and player share a board and the player moves their own token', async (
   await move.click();
   await expect(move).toHaveClass(/\bactive\b/);
 
-  // GM adds Alice's PC token and an NPC (the reload above closed the add form).
+  await close();
+});
+
+test('a player moves their own PC, and one the GM hands them, but no NPC', async ({ browser }) => {
+  const { gm, player, close } = await gmAndAlice(browser, 'Own PCs');
+
+  // GM adds Alice's PC token and an NPC.
+  await show(gm, 'PCs/NPCs');
   await gm.getByRole('button', { name: 'New PC' }).click();
   await gm.getByLabel('Name', { exact: true }).fill('Alice');
   // "Controlled by" defaults to the first player, so Alice owns the token without further clicks.
@@ -497,13 +519,6 @@ test('GM and player share a board and the player moves their own token', async (
 
   // The player can only grab their own PC token: dragging the goblin leaves it where it is.
   await dismissGettingStarted(gm);
-  const box = await visibleBoard(player);
-  const cx = box.x + box.width / 2;
-  const cy = box.y + box.height / 2;
-  // The GM has a tab bar above the board that the player may not have, so the centers differ.
-  const gmBox = await visibleBoard(gm);
-  const gx = gmBox.x + gmBox.width / 2;
-  const gy = gmBox.y + gmBox.height / 2;
   const before = (await boardOf(player)).tokens.find((t: { label: string }) => t.label === 'Alice');
   const goblinBefore = (await boardOf(player)).tokens.find(
     (t: { label: string }) => t.label === 'Goblin',
@@ -560,14 +575,23 @@ test('GM and player share a board and the player moves their own token', async (
     )
     .toBeGreaterThan(spare.x + 50);
 
+  await close();
+});
+
+test('the GM lets players move all PCs, pauses their moves, and lets them add PCs', async ({
+  browser,
+}) => {
+  const { gm, player, close } = await gmAndAlice(browser, 'All PCs');
+
   // With All PCs on, a player can also move a PC token nobody gave them.
-  // Selecting the spare token closed the add form; New PC opens it again.
+  await dismissGettingStarted(gm);
+  await show(gm, 'PCs/NPCs');
   await gm.getByRole('button', { name: 'New PC' }).click();
   await expect(gm.getByRole('group', { name: 'New PC' })).toBeVisible();
   await gm.getByLabel('Name', { exact: true }).fill('Free');
   await gm.getByLabel('Controlled by').selectOption({ label: 'Nobody (GM only)' });
   await gm.getByRole('button', { name: 'Add to board' }).click();
-  await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(4);
+  await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(1);
   const free = (await boardOf(player)).tokens.find((t: { label: string }) => t.label === 'Free');
   await pcMoves(gm, 'All PCs');
   await gm.keyboard.press('Escape');
@@ -619,6 +643,22 @@ test('GM and player share a board and the player moves their own token', async (
     .toBe(alice.participantId);
   const pip = (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Pip');
   expect(pip.type).toBe('PC');
+
+  await close();
+});
+
+test('GM and player draw on a shared board, and each erases and clears what they may', async ({
+  browser,
+}) => {
+  const { gm, player, close } = await gmAndAlice(browser, 'Drawings');
+  await dismissGettingStarted(gm);
+  const box = await visibleBoard(player);
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  // The GM has a tab bar above the board that the player may not have, so the centers differ.
+  const gmBox = await visibleBoard(gm);
+  const gx = gmBox.x + gmBox.width / 2;
+  const gy = gmBox.y + gmBox.height / 2;
 
   // GM draws a line; the player receives it.
   await show(gm, 'Draw');
@@ -690,8 +730,7 @@ test('GM and player share a board and the player moves their own token', async (
   await gm.screenshot({ path: 'test-results/gm-board.png' });
   await player.screenshot({ path: 'test-results/player-board.png' });
 
-  await gmContext.close();
-  await playerContext.close();
+  await close();
 });
 
 test('players cannot uncover the map by walking around; the GM decides when fog is recalculated', async ({

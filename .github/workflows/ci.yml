@@ -16,7 +16,7 @@ permissions:
 jobs:
   # The backend tests in two parts, each on a machine of its own: those that start the app (the tag spring, see
   # TestTags) and all the others, so that every test is in one of them, whatever its tags. Two jobs rather than a
-  # matrix, so that the check below asks for the result of each. BackendCiJobsTests holds these three jobs as they are.
+  # matrix, so that the check below asks for the result of each. CiJobsTests holds these three jobs as they are.
   backend-app:
     name: backend tests (app)
     runs-on: ubuntu-latest
@@ -97,8 +97,17 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  # The Playwright test against the development server (Postgres from Testcontainers) and ng serve, as locally.
-  e2e:
+  # The Playwright tests against the development server (Postgres from Testcontainers) and ng serve, as locally: in two
+  # parts, each on a machine of its own. Playwright shares the tests out by number, in the order of the files, and the
+  # weights have the first part take fewer, as it gets most of the long ones (board.spec.ts). They are a setting
+  # Playwright does not document; without them it gives each part half the tests. CiJobsTests holds how they are run.
+  e2e-tests:
+    name: e2e tests (${{ matrix.part }})
+    strategy:
+      # Both parts run to their end, so that one run shows all that fails
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -128,14 +137,26 @@ jobs:
           # -n: the runner's tail (uutils coreutils, since Ubuntu 26.04) refuses the old -50 form, and the logs went unseen
           tail -n 50 backend.log frontend.log
           exit 1
-      - run: npm run e2e
+      - run: npm run e2e -- --shard=${{ matrix.part }}/2
         working-directory: frontend
+        env:
+          PWTEST_SHARD_WEIGHTS: "42:58"
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: e2e-results
+          name: e2e-results-${{ matrix.part }}
           path: |
             frontend/test-results
             backend.log
             frontend.log
           retention-days: 7
+
+  # The check the ruleset of main requires, as backend above. A matrix's result is success only when every part's is.
+  e2e:
+    needs: e2e-tests
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "$TESTS" = success
+        env:
+          TESTS: ${{ needs.e2e-tests.result }}

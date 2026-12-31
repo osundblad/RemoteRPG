@@ -11,7 +11,8 @@ export default defineConfig({
   fullyParallel: true,
   // Each test with its time, in the CI too, where it would print a dot for each.
   reporter: 'list',
-  timeout: 60_000,
+  // Twice what the longest test took on the CI's slowest machines (60 s), so that a slow one does not fail it.
+  timeout: 120_000,
   expect: { timeout: 10_000 },
   use: {
     screenshot: 'only-on-failure',
