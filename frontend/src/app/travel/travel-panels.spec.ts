@@ -88,6 +88,7 @@ function setup(
     flush: vi.fn(),
     bringToFront: vi.fn(),
     editSite: vi.fn(),
+    typeSite: vi.fn(),
     setSiteHidden: vi.fn(),
     deleteSite: vi.fn(),
     setExploredAround: vi.fn(),
@@ -314,22 +315,24 @@ describe('SiteWindow', () => {
     shown.fixture.componentInstance.changed.subscribe(changed);
     const hiddenChanged = vi.fn();
     shown.fixture.componentInstance.hiddenChanged.subscribe(hiddenChanged);
-    return { ...shown, changed, hiddenChanged };
+    const typed = vi.fn();
+    shown.fixture.componentInstance.typed.subscribe(typed);
+    return { ...shown, changed, typed, hiddenChanged };
   }
 
   it('lets the GM change everything about the site', () => {
-    const { host, button, changed, hiddenChanged } = open(true);
+    const { host, button, changed, typed, hiddenChanged } = open(true);
     const type = (field: HTMLInputElement | HTMLTextAreaElement, text: string) => {
       field.value = text;
       field.dispatchEvent(new Event('input'));
     };
     type(host.querySelector<HTMLInputElement>('input[type=text]')!, 'Wolf cave');
-    expect(changed).toHaveBeenLastCalledWith({ name: 'Wolf cave' });
+    expect(typed).toHaveBeenLastCalledWith({ name: 'Wolf cave' });
     const [players, gm] = host.querySelectorAll('textarea');
     type(players, 'A hole');
-    expect(changed).toHaveBeenLastCalledWith({ playerText: 'A hole' });
+    expect(typed).toHaveBeenLastCalledWith({ playerText: 'A hole' });
     type(gm, 'Wolves');
-    expect(changed).toHaveBeenLastCalledWith({ gmText: 'Wolves' });
+    expect(typed).toHaveBeenLastCalledWith({ gmText: 'Wolves' });
     button('Ruin')!.click();
     expect(changed).toHaveBeenLastCalledWith({ type: 'RUIN' });
     host.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();

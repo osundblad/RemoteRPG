@@ -25,8 +25,11 @@ import {
   TravelSite,
 } from '../models';
 
-/** A site being typed in is sent at most this often, but always with the last text. */
+/** A site is sent at most this often, but always with the last change. */
 const SITE_THROTTLE_MS = 400;
+
+/** What of a site is typed. */
+export type SiteTexts = Partial<Pick<TravelSite, 'name' | 'playerText' | 'gmText'>>;
 
 /** One thing the GM does on a travel map that can be undone; undoing it is one too. */
 export type TravelStep =
@@ -95,6 +98,9 @@ export class TravelCommands {
 
   /** Does the step, shown here at once. The step that takes it back; null when there was nothing to do. */
   do(mapId: string, step: TravelStep): TravelStep | null {
+    if (step.does === 'site' || step.does === 'move') {
+      this.flushSite(step.id); // so that the site, and the step back, have what was typed last
+    }
     const map = this.store.board()?.maps.find((m) => m.id === mapId);
     const travel = map?.travel;
     if (!travel || !isHexes(map.gridShape)) {
@@ -206,7 +212,6 @@ export class TravelCommands {
         const hides = moveHides(travel, site, hex);
         const shows = step.shows && !land.isExplored(hex);
         const hidden = (site.hidden && !shows) || hides;
-        this.flushSite(id); // so that the answer has what was typed last
         this.change(mapId, { sites: [{ ...site, hex, place, hidden }] });
         const sent = { siteId: id, hex, place, unhide: !!step.shows };
         this.store.sendToMap('travel/site/move', sent, mapId);
@@ -218,21 +223,42 @@ export class TravelCommands {
 
   /**
    * Adds a site, or changes what the one with its id is, says and leads to (where it is and whether it is hidden have
-   * commands of their own): shown here at once, sent now and then while the GM types.
+   * commands of their own): shown here at once.
    */
   saveSite(mapId: string, site: TravelSite): void {
     this.change(mapId, { sites: [site] });
     this.store.sendThrottled('travel/site', site, mapId, { item: site.id, ms: SITE_THROTTLE_MS });
   }
 
+  /** The GM types in a site: saved after a pause, or by {@link flushSite}. See {@link BoardStore.holdTyped}. */
+  typeSite(mapId: string, id: string, texts: SiteTexts): void {
+    this.store.holdTyped(`map/${mapId}/travel/site/${id}`, texts, (typed) => {
+      const site = this.siteNow(mapId, id);
+      if (site) {
+        this.saveSite(mapId, { ...site, ...typed });
+      }
+    });
+  }
+
+  private siteNow(mapId: string, id: string): TravelSite | undefined {
+    const map = this.store.board()?.maps.find((m) => m.id === mapId);
+    return map?.travel?.sites.find((site) => site.id === id);
+  }
+
   /** Whether the players do not know of a site, even where they have explored. */
   setSiteHidden(mapId: string, site: TravelSite, hidden: boolean): void {
     this.flushSite(site.id); // so that the answer has what was typed last
-    this.change(mapId, { sites: [{ ...site, hidden }] });
+    const now = this.siteNow(mapId, site.id) ?? site;
+    this.change(mapId, { sites: [{ ...now, hidden }] });
     this.store.sendToMap('travel/site/hidden', { siteId: site.id, hidden }, mapId);
   }
 
-  /** Sends the last change of a site at once, if it is still waiting. */
+  /** As {@link flushSite}, of every site. */
+  flushSites(): void {
+    this.store.flushThrottled((key) => key.includes('/travel/site/'));
+  }
+
+  /** Saves what was typed in a site, and sends its last change, at once if they still wait. */
   flushSite(id: string): void {
     this.store.flushThrottled((key) => key.endsWith(`/travel/site/${id}`));
   }

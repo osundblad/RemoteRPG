@@ -2,11 +2,14 @@ import { inject, Injectable } from '@angular/core';
 import { BoardStore } from '../board.store';
 import { AddHandoutCommand, Handout, UpdateHandoutCommand } from '../models';
 
-/** A handout being typed in is sent at most this often, but always with the last text, as a note is. */
+/** A handout is sent at most this often, but always with the last change, as a note is. */
 const HANDOUT_THROTTLE_MS = 400;
 
+/** What of a handout is typed. */
+export type HandoutTexts = Partial<Pick<UpdateHandoutCommand, 'title' | 'playerText' | 'gmText'>>;
+
 /**
- * GM: the campaign's handouts, shown here at once and sent as the GM types. Only the GM sends these; the server
+ * GM: the campaign's handouts. What is typed in them is saved once the GM pauses or leaves the field. Only the GM sends these; the server
  * refuses them from players.
  */
 @Injectable({ providedIn: 'root' })
@@ -31,11 +34,35 @@ export class HandoutCommands {
     this.store.send('handout/add', command);
   }
 
+  /** The GM types in a handout: saved after a pause, or by {@link flush}. See {@link BoardStore.holdTyped}. */
+  type(handoutId: string, texts: HandoutTexts): void {
+    this.store.holdTyped(`handout/update/${handoutId}`, texts, (typed) =>
+      this.update({ handoutId, ...typed }),
+    );
+  }
+
   /**
-   * Changes a handout's title, picture, texts, whether it is revealed and whom it is for. Shown here at once; sent at
-   * most every {@link HANDOUT_THROTTLE_MS} while the GM types, always ending with the last change.
+   * Changes a handout's title, picture, texts, whether it is revealed or whom it is for, the rest of it as it is, with
+   * what was typed in it. Shown here at once; sent at most every {@link HANDOUT_THROTTLE_MS}, always ending with the
+   * last change.
    */
-  update(command: UpdateHandoutCommand): void {
+  update(change: Pick<UpdateHandoutCommand, 'handoutId'> & Partial<UpdateHandoutCommand>): void {
+    this.store.saveTyped(`handout/update/${change.handoutId}`);
+    const handout = this.store.board()?.handouts?.find((h) => h.id === change.handoutId);
+    if (!handout) {
+      return;
+    }
+    const command: UpdateHandoutCommand = {
+      title: handout.title,
+      playerText: handout.playerText,
+      gmText: handout.gmText ?? '',
+      imageId: handout.imageId,
+      revealed: handout.revealed,
+      toAll: handout.toAll,
+      players: handout.players ?? [],
+      ...(handout.recapOf ? { discordPost: !!handout.discordPost } : {}),
+      ...change,
+    };
     this.updateHandouts((all) =>
       all.map((h) =>
         h.id === command.handoutId
@@ -59,7 +86,7 @@ export class HandoutCommands {
     });
   }
 
-  /** Sends the last change of a handout at once if it is still waiting, e.g. when its window closes. */
+  /** Saves what was typed in a handout, and sends its last change, at once if they still wait, e.g. when its window closes. */
   flush(handoutId: string): void {
     this.store.flushThrottled((key) => key === `handout/update/${handoutId}`);
   }

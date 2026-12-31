@@ -190,16 +190,7 @@ describe('BoardHandouts', () => {
 
       manager.setRevealed('a', true);
 
-      expect(commands.update).toHaveBeenCalledExactlyOnceWith({
-        handoutId: 'a',
-        title: 'Altar',
-        playerText: 'for players',
-        gmText: 'for the GM',
-        imageId: null,
-        revealed: true,
-        toAll: true,
-        players: ['p-ann'],
-      });
+      expect(commands.update).toHaveBeenCalledExactlyOnceWith({ handoutId: 'a', revealed: true });
     });
 
     it('opens a handout for the players and tells how many of those it is for are here', () => {
@@ -252,9 +243,7 @@ describe('BoardHandouts', () => {
       await settle();
 
       expect(images.uploadImage).toHaveBeenCalledWith(file, 'HANDOUT');
-      expect(commands.update).toHaveBeenCalledWith(
-        expect.objectContaining({ handoutId: 'a', imageId: 'img9' }),
-      );
+      expect(commands.update).toHaveBeenCalledWith({ handoutId: 'a', imageId: 'img9' });
     });
 
     it('tells when the picture could not be uploaded', async () => {

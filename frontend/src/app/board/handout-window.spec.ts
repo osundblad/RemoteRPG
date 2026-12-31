@@ -39,10 +39,12 @@ describe('HandoutWindow', () => {
     fixture.componentRef.setInput('players', players);
     fixture.componentRef.setInput('imageUrl', (id: string) => `/img/${id}`);
     set(handout);
-    const edits: HandoutEdit[] = [];
+    const edits: Partial<HandoutEdit>[] = [];
+    const typed: object[] = [];
     const said: string[] = [];
     const w = fixture.componentInstance;
     w.changed.subscribe((e) => edits.push(e));
+    w.typed.subscribe((texts) => typed.push(texts));
     w.openForPlayers.subscribe(() => said.push('open for players'));
     w.deleteRequested.subscribe(() => said.push('delete'));
     const el = fixture.nativeElement as HTMLElement;
@@ -60,7 +62,7 @@ describe('HandoutWindow', () => {
       box.dispatchEvent(new Event('change'));
       fixture.detectChanges();
     };
-    return { fixture, el, edits, said, set, check, type, tick };
+    return { fixture, el, edits, typed, said, set, check, type, tick };
   }
 
   describe('a recap', () => {
@@ -74,7 +76,7 @@ describe('HandoutWindow', () => {
     const has = (el: HTMLElement) =>
       [...el.querySelectorAll('label.check')].some((l) => l.textContent?.trim() === tickLabel);
 
-    it('can be posted in Discord when first revealed, the tick sent with every change', () => {
+    it('can be posted in Discord when first revealed, unless the GM unticks it', () => {
       const { check, tick, edits } = setup(
         { recapOf: '2026-12-20T18:00:00Z', discordPost: true },
         true,
@@ -84,7 +86,7 @@ describe('HandoutWindow', () => {
       expect(check(tickLabel).checked).toBe(true);
       tick(check(tickLabel));
 
-      expect(edits.at(-1)).toMatchObject({ discordPost: false, revealed: false });
+      expect(edits.at(-1)).toEqual({ discordPost: false });
     });
 
     it('cannot be posted again once the players have seen it', () => {
@@ -111,22 +113,21 @@ describe('HandoutWindow', () => {
     });
   });
 
-  it('sends the whole handout as the GM types, with the title the players see', () => {
-    const { el, edits, type } = setup({ gmText: 'Forged by the duke' });
+  it('tells each text the GM types on its own, with the title the players see', () => {
+    const { el, edits, typed, type } = setup({});
 
     expect(el.querySelector('label.field span')?.textContent).toBe('Title (players see it)');
     type(el.querySelector('input[type=text]')!, 'Letter from the duke');
     type(el.querySelectorAll('textarea')[0], 'Meet me at **midnight**');
 
-    expect(edits.at(-1)).toEqual({
-      title: 'Letter from the duke',
-      playerText: 'Meet me at **midnight**',
-      gmText: 'Forged by the duke',
-      imageId: null,
-      revealed: false,
-      toAll: true,
-      players: [],
-    });
+    type(el.querySelectorAll('textarea')[1], 'Forged by the duke');
+
+    expect(typed).toEqual([
+      { title: 'Letter from the duke' },
+      { playerText: 'Meet me at **midnight**' },
+      { gmText: 'Forged by the duke' },
+    ]);
+    expect(edits).toEqual([]);
     expect(el.querySelector('.preview .md strong')?.textContent).toBe('midnight');
   });
 
@@ -140,15 +141,15 @@ describe('HandoutWindow', () => {
     expect(title.value).toBe('Letter from the duke');
   });
 
-  it('reveals it, and tells the GM that the players then see the changes as they are typed', () => {
+  it('reveals it, and tells the GM that the players see the changes when a field is left', () => {
     const { el, edits, check, tick, set } = setup({});
-    expect(el.textContent).not.toContain('Players see changes as you type');
+    expect(el.textContent).not.toContain('Players see changes when you leave the field');
 
     tick(check('Revealed to players'));
     expect(edits.at(-1)?.revealed).toBe(true);
 
     set({ revealed: true });
-    expect(el.textContent).toContain('Players see changes as you type');
+    expect(el.textContent).toContain('Players see changes when you leave the field');
   });
 
   it('is for every player until the GM chooses some, then for those ticked', () => {
@@ -164,7 +165,7 @@ describe('HandoutWindow', () => {
     )!;
     expect(open.disabled).toBe(true);
     tick(check('Dan'));
-    expect(edits.at(-1)).toMatchObject({ toAll: false, players: ['p-dan'] });
+    expect(edits.at(-1)).toEqual({ players: ['p-dan'] });
 
     set({ toAll: false, players: ['p-dan'] });
     expect(open.disabled).toBe(false);

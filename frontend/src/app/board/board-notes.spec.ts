@@ -20,16 +20,18 @@ describe('BoardNotes', () => {
   let updateNote: ReturnType<typeof vi.fn>;
   let removeNote: ReturnType<typeof vi.fn>;
   let flushNoteUpdate: ReturnType<typeof vi.fn>;
+  let typeNote: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     updateNote = vi.fn();
     removeNote = vi.fn();
     flushNoteUpdate = vi.fn();
+    typeNote = vi.fn();
   });
 
   function create(notes: Note[] = [note('a', 'Altar'), note('b', 'Bridge', true)]) {
     TestBed.configureTestingModule({
-      providers: [...provideBoardStore({ updateNote, removeNote, flushNoteUpdate })],
+      providers: [...provideBoardStore({ updateNote, removeNote, flushNoteUpdate, typeNote })],
     });
     const fixture = TestBed.createComponent(BoardNotes);
     fixture.componentRef.setInput('notes', notes);
@@ -92,14 +94,10 @@ describe('BoardNotes', () => {
     notesOf.open('a');
     const [a] = windows();
 
-    a.changed.emit({ title: 'Altar of bones', playerText: 'p', gmText: 'g', revealed: true });
-    expect(updateNote).toHaveBeenCalledWith({
-      noteId: 'a',
-      title: 'Altar of bones',
-      playerText: 'p',
-      gmText: 'g',
-      revealed: true,
-    });
+    a.typed.emit({ title: 'Altar of bones' });
+    expect(typeNote).toHaveBeenCalledWith('a', { title: 'Altar of bones' });
+    a.changed.emit({ revealed: true });
+    expect(updateNote).toHaveBeenCalledWith({ noteId: 'a', revealed: true });
 
     a.deleteRequested.emit();
     expect(removeNote).toHaveBeenCalledWith('a', expect.any(String));
@@ -161,15 +159,7 @@ describe('BoardNotes', () => {
   it('reveals and hides a note keeping what it says', () => {
     const { notesOf } = create();
     notesOf.setRevealed('a', true);
-    notesOf.setRevealed('missing', true);
 
-    expect(updateNote).toHaveBeenCalledTimes(1);
-    expect(updateNote).toHaveBeenCalledWith({
-      noteId: 'a',
-      title: 'Altar',
-      playerText: 'for players',
-      gmText: 'for the GM',
-      revealed: true,
-    });
+    expect(updateNote).toHaveBeenCalledExactlyOnceWith({ noteId: 'a', revealed: true });
   });
 });

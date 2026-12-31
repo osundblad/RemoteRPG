@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   TRAVEL_TIMES,
   PLAIN_LAND,
@@ -13,6 +13,7 @@ import { LandGrid } from '../../travel/land-grid';
 import { BoardState } from '../board-state';
 import { BoardStore } from '../board.store';
 import { NewTravelMap, TravelMap } from '../models';
+import { boardSession } from '../../../testing/board-session';
 import { TravelCommands } from './travel-commands';
 
 describe('TravelCommands', () => {
@@ -259,7 +260,7 @@ describe('TravelCommands', () => {
     expect(flushed).toBeLessThan(store.sendToMap.mock.invocationCallOrder[0]);
   });
 
-  it('sends a site being typed in now and then, shown at once', () => {
+  it('shows a changed site at once, and sends it now and then', () => {
     const { commands, store, travel } = setup();
     const site = travelSite({ name: 'Weiss' });
     commands.saveSite('m1', site);
@@ -267,6 +268,67 @@ describe('TravelCommands', () => {
     expect(store.sendThrottled).toHaveBeenCalledWith('travel/site', site, 'm1', {
       item: 'weis',
       ms: 400,
+    });
+  });
+
+  describe('typing in a site', () => {
+    async function typing() {
+      vi.useFakeTimers();
+      const { store, sent } = await boardSession();
+      const site = travelSite({ hex: 9 });
+      store.updateBoard((board) => ({
+        ...board,
+        maps: board.maps.map((map) => ({
+          ...map,
+          gridShape: 'HEX_FLAT',
+          travel: { ...travelMap(), sites: [site] },
+        })),
+      }));
+      sent.length = 0;
+      const now = () => store.board()!.maps[0].travel!.sites[0];
+      return { commands: TestBed.inject(TravelCommands), store, sent, site, now };
+    }
+    afterEach(() => {
+      vi.useRealTimers();
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+
+    it('saves it after a pause, or at once when asked', async () => {
+      const { commands, store, sent, site, now } = await typing();
+      const before = store.board();
+      commands.typeSite('m1', site.id, { gmText: 'Wol' });
+      commands.typeSite('m1', site.id, { gmText: 'Wolves' });
+      expect(store.board()).toBe(before);
+      expect(sent).toEqual([]);
+
+      vi.advanceTimersByTime(30_000);
+      expect(now().gmText).toBe('Wolves');
+      const saved = { destination: 'map/m1/travel/site', body: { ...site, gmText: 'Wolves' } };
+      expect(sent.filter((c) => c.destination.includes('travel'))).toEqual([saved]);
+
+      commands.typeSite('m1', site.id, { name: 'Weiss' });
+      commands.flushSites();
+      expect(now()).toMatchObject({ name: 'Weiss', gmText: 'Wolves' });
+    });
+
+    it('keeps the text as the site is moved, hidden, or deleted and put back', async () => {
+      const { commands, site, now } = await typing();
+      commands.typeSite('m1', site.id, { gmText: 'Wolves' });
+      commands.do('m1', { does: 'move', id: site.id, hex: 12, place: 0 });
+      expect(now()).toMatchObject({ hex: 12, gmText: 'Wolves' });
+
+      commands.typeSite('m1', site.id, { playerText: 'A hole' });
+      commands.setSiteHidden('m1', site, true);
+      expect(now()).toMatchObject({ hex: 12, hidden: true, playerText: 'A hole' });
+
+      commands.typeSite('m1', site.id, { name: 'Wolf cave' });
+      const back = commands.do('m1', { does: 'site', id: site.id, site: null })!;
+      commands.typeSite('m1', site.id, { name: 'Nobody hears' });
+      commands.flushSite(site.id);
+      expect(now()).toBeUndefined();
+      commands.do('m1', back);
+      expect(now()).toMatchObject({ name: 'Wolf cave', playerText: 'A hole' });
     });
   });
 

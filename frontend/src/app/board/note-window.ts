@@ -9,6 +9,7 @@ import {
   viewChild,
   inject,
 } from '@angular/core';
+import type { NoteTexts } from '../core/commands/note-commands';
 import { MarkdownPipe } from '../core/markdown.pipe';
 import { Note } from '../core/models';
 import { Icon } from '../ui/icon';
@@ -16,11 +17,8 @@ import { FloatingWindow } from '../ui/floating-window';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { LimitsService } from '../core/limits';
 
-/** What the GM editor sends when any field changes. Matches the server's update command minus the id. */
+/** What the GM changes in the editor other than by typing. */
 export interface NoteEdit {
-  title: string;
-  playerText: string;
-  gmText: string;
   revealed: boolean;
 }
 
@@ -34,7 +32,7 @@ export interface NoteEdit {
   imports: [FloatingWindow, MarkdownPipe, Icon],
   template: `
     <app-floating-window
-      [name]="note().title || 'Note'"
+      [name]="(isGm() ? title() : note().title) || 'Note'"
       closeLabel="Close note"
       [startX]="startX()"
       [startY]="startY()"
@@ -165,6 +163,8 @@ export class NoteWindow {
   /** Stacking order among the open note windows; the most recently used one is in front. */
   readonly zIndex = input(50);
 
+  /** The GM types: what the field typed in says now. */
+  readonly typed = output<NoteTexts>();
   readonly changed = output<NoteEdit>();
   /** GM: the trashcan was pressed; the note goes at once, and the page's Undo (or Ctrl+Z) brings it back. */
   readonly deleteRequested = output<void>();
@@ -213,30 +213,21 @@ export class NoteWindow {
 
   protected onTitle(event: Event): void {
     this.title.set(valueOf(event));
-    this.emit();
+    this.typed.emit({ title: this.title() });
   }
 
   protected onPlayer(event: Event): void {
     this.playerText.set(valueOf(event));
-    this.emit();
+    this.typed.emit({ playerText: this.playerText() });
   }
 
   protected onGm(event: Event): void {
     this.gmText.set(valueOf(event));
-    this.emit();
+    this.typed.emit({ gmText: this.gmText() });
   }
 
   protected onRevealed(event: Event): void {
     this.revealed.set(checkedOf(event));
-    this.emit();
-  }
-
-  private emit(): void {
-    this.changed.emit({
-      title: this.title(),
-      playerText: this.playerText(),
-      gmText: this.gmText(),
-      revealed: this.revealed(),
-    });
+    this.changed.emit({ revealed: this.revealed() });
   }
 }

@@ -61,6 +61,8 @@ const STOPPED_DISTANCE = 0.5;
 export const OTHERS_DRAG_MS = 15_000;
 /** Slider-like controls send at most this often, but always the last value. */
 const THROTTLE_MS = 100;
+/** How long after the last key a text typed in a window is saved, when its field is not left before that. */
+export const TYPING_PAUSE_MS = 30_000;
 /** The pause before trying a failed board load again, doubling with each failure up to the longest. */
 const SYNC_RETRY_MS = 1000;
 /** How long after a change on a hidden map the GM sees as the players the board is loaded again. */
@@ -234,6 +236,8 @@ export class BoardStore {
    * pause is over. See {@link sendThrottled}.
    */
   private readonly throttles = new Map<string, Throttle>();
+  /** Texts typed and not yet saved, by the key their change is throttled under. See {@link holdTyped}. */
+  private readonly typed = new Map<string, Typed>();
 
   /** The real role: decides the join code, admin and the answers to players' requests. */
   readonly isGm = computed(() => this.me()?.role === 'GM');
@@ -327,9 +331,11 @@ export class BoardStore {
   constructor() {
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.visibilityChanged);
-      inject(DestroyRef).onDestroy(() =>
-        document.removeEventListener('visibilitychange', this.visibilityChanged),
-      );
+      window.addEventListener('pagehide', this.pageLeft);
+      inject(DestroyRef).onDestroy(() => {
+        document.removeEventListener('visibilitychange', this.visibilityChanged);
+        window.removeEventListener('pagehide', this.pageLeft);
+      });
     }
   }
 
@@ -491,6 +497,7 @@ export class BoardStore {
     if (me?.role !== 'GM' || this.viewAsPlayers() === on) {
       return;
     }
+    this.flushThrottled(); // what was typed is saved into the GM's board, before the players' takes its place
     const shown = this.activeMapId();
     if (on && shown) {
       this.showMap(shown); // stays shown, also when it was only the first of the GM's maps
@@ -638,6 +645,9 @@ export class BoardStore {
    * asks whether its login still is there.
    */
   private readonly visibilityChanged = (): void => {
+    if (document.hidden) {
+      this.pageLeft();
+    }
     if (this.stopPinging) {
       this.heartbeat();
       if (!document.hidden && this.loginUnusedFor(BoardStore.LOGIN_FRESH_MS)) {
@@ -1277,9 +1287,10 @@ export class BoardStore {
 
   /**
    * Sends at once what is waiting for the pause between sends to end, for the throttle keys that match (every one
-   * when none is given). The next value for them goes out at once again.
+   * when none is given), texts typed and not yet saved among it. The next value for them goes out at once again.
    */
   flushThrottled(matches: (key: string) => boolean = () => true): void {
+    [...this.typed.keys()].filter(matches).forEach((key) => this.saveTyped(key));
     for (const [key, entry] of this.throttles) {
       if (matches(key)) {
         clearTimeout(entry.timer);
@@ -1290,6 +1301,35 @@ export class BoardStore {
       }
     }
   }
+
+  /**
+   * Keeps what is typed in a window until nothing was typed for {@link TYPING_PAUSE_MS}, or until
+   * {@link flushThrottled} asks for its key (its field is left, its window closed, the page left), and then saves it.
+   * Until then the {@link board} does not have it: each change of the board draws much of the page again, which made
+   * typing slow. {@code save} is given all fields typed in since the last save, to put into the thing as it is then.
+   */
+  holdTyped<T extends object>(key: string, edit: T, save: (edit: T) => void): void {
+    const before = this.typed.get(key);
+    clearTimeout(before?.timer);
+    this.typed.set(key, {
+      edit: { ...before?.edit, ...edit },
+      save: save as (edit: object) => void,
+      timer: setTimeout(() => this.saveTyped(key), TYPING_PAUSE_MS),
+    });
+  }
+
+  /** Saves what was typed under the key, if it is not saved yet; what it sends keeps to the pause between sends. */
+  saveTyped(key: string): void {
+    const typed = this.typed.get(key);
+    if (typed) {
+      clearTimeout(typed.timer);
+      this.typed.delete(key);
+      typed.save(typed.edit);
+    }
+  }
+
+  /** The page is hidden, closed or loaded anew: what waits is sent while it can be. */
+  private readonly pageLeft = (): void => this.flushThrottled();
 
   /** Whether a change of the handout made here is waiting to be sent (see {@code HandoutCommands.update}). */
   private handoutEditWaiting(handoutId: string): boolean {
@@ -1388,6 +1428,13 @@ interface Throttle {
   hasPending: boolean;
   /** Ends the pause after the latest send. */
   timer: ReturnType<typeof setTimeout>;
+}
+
+/** What was typed and not yet saved; see {@code BoardStore.holdTyped}. */
+interface Typed {
+  readonly edit: object;
+  readonly save: (edit: object) => void;
+  readonly timer: ReturnType<typeof setTimeout>;
 }
 
 /** The token, note or object the event moves, if it does. */

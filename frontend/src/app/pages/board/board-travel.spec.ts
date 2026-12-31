@@ -40,6 +40,8 @@ function setup(
   const commands = {
     saveSite: vi.fn(),
     flushSite: vi.fn(),
+    flushSites: vi.fn(),
+    typeSite: vi.fn(),
     setSiteHidden: vi.fn(),
     setRules: vi.fn(),
     setPartyLook: vi.fn(),
@@ -199,6 +201,17 @@ describe('BoardTravel', () => {
     travel.bringToFront('weis');
     expect(travel.depthOf('weis')).toBeGreaterThan(travel.depthOf('cave'));
     expect(travel.openSites().map((s) => s.id)).toEqual(['weis', 'cave']); // the windows stay put
+  });
+
+  it('hands on what is typed in a site, and has it saved when another map is shown', () => {
+    const { travel, commands, activeMapId } = setup({ sites: [travelSite()] });
+    travel.typeSite('weis', { gmText: 'Wolves' });
+    expect(commands.typeSite).toHaveBeenCalledWith('m1', 'weis', { gmText: 'Wolves' });
+    TestBed.tick();
+    commands.flushSites.mockClear();
+    activeMapId.set('m2');
+    TestBed.tick();
+    expect(commands.flushSites).toHaveBeenCalledOnce();
   });
 
   it('changes a site as it is now, and deletes it with Undo', () => {

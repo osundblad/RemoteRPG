@@ -107,4 +107,36 @@ describe('HandoutCommands', () => {
 
     expect(store.board()!.handouts![0].revealed).toBe(true);
   });
+
+  it('saves what is typed when its field is left, keeping what else changed meanwhile', async () => {
+    const { store, sent } = await boardSession();
+    const handouts = TestBed.inject(HandoutCommands);
+    handouts.add({ id: 'h1', title: 'Letter' });
+    sent.length = 0;
+
+    handouts.type('h1', { playerText: 'Dear Sir' });
+    expect(sent).toEqual([]);
+    handouts.update({ handoutId: 'h1', imageId: 'img1' }); // a picture uploaded meanwhile
+    handouts.type('h1', { gmText: 'Forged' });
+    handouts.flush('h1');
+
+    const all = { title: 'Letter', playerText: 'Dear Sir', gmText: 'Forged', imageId: 'img1' };
+    expect(store.board()!.handouts![0]).toMatchObject(all);
+    expect(sent.at(-1)).toMatchObject({ destination: 'handout/update', body: all });
+  });
+
+  it('keeps whether a recap is posted in Discord, and lets go of a handout that is gone', async () => {
+    const { last, sent } = await boardSession();
+    const handouts = TestBed.inject(HandoutCommands);
+    handouts.add({
+      ...{ id: 'h1', title: 'Recap', recapOf: '2026-12-20T18:00:00Z', discordPost: true },
+    });
+
+    handouts.update({ handoutId: 'h1', revealed: true });
+    expect(last()!.body).toMatchObject({ discordPost: true, revealed: true });
+
+    sent.length = 0;
+    handouts.update({ handoutId: 'gone', revealed: true });
+    expect(sent).toEqual([]);
+  });
 });

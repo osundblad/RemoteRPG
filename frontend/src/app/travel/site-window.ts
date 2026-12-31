@@ -12,6 +12,7 @@ import {
 import { LimitsService } from '../core/limits';
 import { MarkdownPipe } from '../core/markdown.pipe';
 import { SiteType, TravelSite } from '../core/models';
+import type { SiteTexts } from '../core/commands/travel-commands';
 import type { SiteEdit } from '../pages/board/board-travel';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { FloatingWindow } from '../ui/floating-window';
@@ -27,7 +28,7 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
   imports: [FloatingWindow, Icon, MarkdownPipe],
   template: `
     <app-floating-window
-      [name]="nameOf(site())"
+      [name]="nameOf(editable() ? { type: site().type, name: name() } : site())"
       closeLabel="Close site"
       [startX]="startX()"
       [startY]="startY()"
@@ -45,7 +46,7 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
               [attr.maxlength]="limits().titleLength"
               [placeholder]="kindOf(site().type).name"
               [value]="name()"
-              (input)="name.set(valueOf($event)); changed.emit({ name: name() })"
+              (input)="name.set(valueOf($event)); typed.emit({ name: name() })"
             />
           </label>
           <div class="kinds" role="group" aria-label="What kind of place it is">
@@ -78,7 +79,7 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
               [attr.maxlength]="limits().noteTextLength"
               [title]="formatting"
               [value]="playerText()"
-              (input)="playerText.set(valueOf($event)); changed.emit({ playerText: playerText() })"
+              (input)="playerText.set(valueOf($event)); typed.emit({ playerText: playerText() })"
             ></textarea>
           </label>
           <label class="field">
@@ -88,7 +89,7 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
               [attr.maxlength]="limits().noteTextLength"
               [title]="formatting"
               [value]="gmText()"
-              (input)="gmText.set(valueOf($event)); changed.emit({ gmText: gmText() })"
+              (input)="gmText.set(valueOf($event)); typed.emit({ gmText: gmText() })"
             ></textarea>
           </label>
           <label class="field">
@@ -224,6 +225,8 @@ export class SiteWindow {
   /** Put the cursor in the name when the window opens, for a site just made. */
   readonly focusName = input(false);
 
+  /** The GM types: what the fields typed in say now. */
+  readonly typed = output<SiteTexts>();
   readonly changed = output<SiteEdit>();
   /** Whether the players are not to know of it. */
   readonly hiddenChanged = output<boolean>();
@@ -254,7 +257,8 @@ export class SiteWindow {
    * its name goes with the old kind.
    */
   protected setKind(type: SiteType): void {
-    const { name, type: before } = this.site();
+    const { type: before } = this.site();
+    const name = this.name();
     if (name.trim() && name !== siteKind(before).name) {
       this.changed.emit({ type });
       return;

@@ -3,11 +3,14 @@ import { withMap, withNotePosition } from '../board-state';
 import { AddNoteCommand, Note, UpdateNoteCommand } from '../models';
 import { BoardStore } from '../board.store';
 
-/** A note being typed in is sent at most this often, but always with the last text. */
+/** A note is sent at most this often, but always with the last change. */
 const NOTE_THROTTLE_MS = 400;
 
+/** What of a note is typed. */
+export type NoteTexts = Partial<Pick<UpdateNoteCommand, 'title' | 'playerText' | 'gmText'>>;
+
 /**
- * GM: the notes (booklets) on the shown map, shown here at once and sent as the GM types.
+ * GM: the notes (booklets) on the shown map. What is typed in them is saved once the GM pauses or leaves the field.
  */
 @Injectable({ providedIn: 'root' })
 export class NoteCommands {
@@ -55,14 +58,41 @@ export class NoteCommands {
   }
 
   /**
-   * Changes a note's title, texts or reveal. Shown here at once; sent at most every {@link NOTE_THROTTLE_MS} while the
-   * GM types, always ending with the last text, to the map the note is on even when another map is shown meanwhile.
+   * The GM types in a note: saved after a pause, or by {@link flushNoteUpdate}, on the map the note is on even when
+   * another is shown by then. See {@link BoardStore.holdTyped}.
    */
-  updateNote(command: UpdateNoteCommand): void {
+  typeNote(noteId: string, texts: NoteTexts): void {
     const mapId = this.store.activeMap()?.id;
-    if (!mapId) {
+    if (mapId) {
+      this.store.holdTyped(`map/${mapId}/note/update/${noteId}`, texts, (typed) =>
+        this.updateNote({ noteId, ...typed }, mapId),
+      );
+    }
+  }
+
+  /**
+   * Changes a note's title, texts or reveal, the rest of it as it is, with what was typed in it. Shown here at once;
+   * sent at most every {@link NOTE_THROTTLE_MS}, always ending with the last change.
+   */
+  updateNote(
+    change: Pick<UpdateNoteCommand, 'noteId'> & Partial<UpdateNoteCommand>,
+    mapId = this.store.activeMap()?.id,
+  ): void {
+    this.store.saveTyped(`map/${mapId}/note/update/${change.noteId}`);
+    const note = this.store
+      .board()
+      ?.maps.find((m) => m.id === mapId)
+      ?.notes.find((n) => n.id === change.noteId);
+    if (!mapId || !note) {
       return;
     }
+    const command: UpdateNoteCommand = {
+      title: note.title,
+      playerText: note.playerText,
+      gmText: note.gmText ?? '',
+      revealed: note.revealed,
+      ...change,
+    };
     this.updateNotes(mapId, (notes) =>
       notes.map((n) =>
         n.id === command.noteId
@@ -83,8 +113,8 @@ export class NoteCommands {
   }
 
   /**
-   * Sends the last change of a note at once if it is still waiting for the pause between sends to end, e.g. when the
-   * GM leaves or closes its window. The next change goes out at once again.
+   * Saves what was typed in a note, and sends its last change, at once if they still wait, e.g. when the GM leaves a
+   * field or closes the window. The next change goes out at once again.
    */
   flushNoteUpdate(noteId: string): void {
     this.store.flushThrottled((key) => key.endsWith(`/note/update/${noteId}`));

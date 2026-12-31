@@ -108,6 +108,7 @@ export function readerPlace(
         [zIndex]="zIndex(handout.id)"
         [flash]="flashes()[handout.id] ?? 0"
         (focused)="bringToFront(handout.id)"
+        (typed)="commands.type(handout.id, $event)"
         (changed)="save(handout.id, $event)"
         (focusout)="commands.flush(handout.id)"
         (fileChosen)="upload(handout.id, $event)"
@@ -251,10 +252,7 @@ export class BoardHandouts {
 
   /** GM: reveals a handout to its players (in their Handouts, not opened on their screens) or hides it again. */
   setRevealed(id: string, revealed: boolean): void {
-    const handout = this.handouts().find((h) => h.id === id);
-    if (handout) {
-      this.save(id, { ...editOf(handout), revealed });
-    }
+    this.save(id, { revealed });
   }
 
   /** GM: opens a handout on its players' screens, revealing it first if hidden, and tells how many were here. */
@@ -294,18 +292,14 @@ export class BoardHandouts {
     });
   }
 
-  protected save(id: string, edit: HandoutEdit): void {
+  protected save(id: string, edit: Partial<HandoutEdit>): void {
     this.commands.update({ handoutId: id, ...edit });
   }
 
   protected async upload(id: string, file: File): Promise<void> {
     try {
       const imageId = await this.images.uploadImage(file, 'HANDOUT');
-      // Read the handout again after the upload: the GM may have typed meanwhile.
-      const handout = this.handouts().find((h) => h.id === id);
-      if (handout) {
-        this.save(id, { ...editOf(handout), imageId });
-      }
+      this.save(id, { imageId });
     } catch (e) {
       this.store.showError(uploadFailure('handout picture', e));
     }
@@ -422,17 +416,4 @@ export class BoardHandouts {
     }
     return title;
   }
-}
-
-/** The handout as the GM's editor sends it. */
-function editOf(handout: Handout): HandoutEdit {
-  return {
-    title: handout.title,
-    playerText: handout.playerText,
-    gmText: handout.gmText ?? '',
-    imageId: handout.imageId,
-    revealed: handout.revealed,
-    toAll: handout.toAll,
-    players: handout.players ?? [],
-  };
 }

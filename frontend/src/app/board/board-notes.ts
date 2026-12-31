@@ -17,8 +17,8 @@ import { NoteEdit, NoteWindow } from './note-window';
  * Opening a note, placing one, revealing or hiding one and deleting one come from the board and the note list through
  * the public methods; a change of map closes every window. A note is deleted at once, as tokens and objects are: the
  * page is told, to offer Undo (and Ctrl+Z), which has the server put the whole note back.
- * NoteCommands sends a note being typed in every so often; what is still waiting goes at once when the GM leaves the
- * window, closes it or another map is shown.
+ * NoteCommands saves a note being typed in after a pause; what is still waiting goes at once when the GM leaves the
+ * field, closes it or another map is shown.
  */
 @Component({
   selector: 'app-board-notes',
@@ -33,6 +33,7 @@ import { NoteEdit, NoteWindow } from './note-window';
         [focusTitle]="note.id === placedNoteId()"
         [zIndex]="zIndex(note.id)"
         (focused)="bringToFront(note.id)"
+        (typed)="noteCommands.typeNote(note.id, $event)"
         (changed)="save(note.id, $event)"
         (focusout)="flush(note.id)"
         (deleteRequested)="delete(note.id)"
@@ -42,7 +43,7 @@ import { NoteEdit, NoteWindow } from './note-window';
   `,
 })
 export class BoardNotes {
-  private readonly noteCommands = inject(NoteCommands);
+  protected readonly noteCommands = inject(NoteCommands);
 
   /** The notes of the map shown. */
   readonly notes = input.required<readonly Note[]>();
@@ -92,16 +93,7 @@ export class BoardNotes {
 
   /** GM: publishes a note to the players, or hides it again, keeping what it says. */
   setRevealed(id: string, revealed: boolean): void {
-    const note = this.notes().find((n) => n.id === id);
-    if (note) {
-      this.noteCommands.updateNote({
-        noteId: id,
-        title: note.title,
-        playerText: note.playerText,
-        gmText: note.gmText ?? '',
-        revealed,
-      });
-    }
+    this.noteCommands.updateNote({ noteId: id, revealed });
   }
 
   protected close(id: string): void {
@@ -131,7 +123,7 @@ export class BoardNotes {
     this.noteCommands.updateNote({ noteId: id, ...edit });
   }
 
-  /** Sends the note's last change at once, rather than when the pause between sends is over. */
+  /** Saves what was typed last in the note at once, rather than after a pause. */
   protected flush(id: string): void {
     this.noteCommands.flushNoteUpdate(id);
   }

@@ -42,8 +42,8 @@ describe('NoteWindow', () => {
 
   it('follows a reveal or hide made elsewhere, so an edit here does not undo it', () => {
     const { fixture, el } = setup({ title: 'Altar' });
-    const changes: { revealed: boolean }[] = [];
-    fixture.componentInstance.changed.subscribe((edit) => changes.push(edit));
+    const changes: object[] = [];
+    fixture.componentInstance.typed.subscribe((texts) => changes.push(texts));
     const checkbox = el.querySelector('input[type=checkbox]') as HTMLInputElement;
     expect(checkbox.checked).toBe(false);
 
@@ -62,7 +62,7 @@ describe('NoteWindow', () => {
     const title = el.querySelector('input[type=text]') as HTMLInputElement;
     title.value = 'Altar of bones';
     title.dispatchEvent(new Event('input'));
-    expect(changes.at(-1)).toMatchObject({ title: 'Altar of bones', revealed: true });
+    expect(changes).toEqual([{ title: 'Altar of bones' }]);
   });
 
   it('puts the cursor in the title when asked to, and only then', async () => {
@@ -136,5 +136,29 @@ describe('NoteWindow', () => {
       expect(deletes()).toBe(1);
       expect(el.querySelector('[role=dialog]')).toBeNull();
     }
+  });
+
+  it('tells each text typed on its own, and shows the title typed before it is saved', () => {
+    const { fixture, el } = setup({ title: 'Altar' });
+    const typed: object[] = [];
+    const changed: object[] = [];
+    fixture.componentInstance.typed.subscribe((texts) => typed.push(texts));
+    fixture.componentInstance.changed.subscribe((edit) => changed.push(edit));
+    const fields = [
+      el.querySelector<HTMLInputElement>('input[type=text]')!,
+      ...el.querySelectorAll('textarea'),
+    ];
+    ['Tomb', 'Dark', 'A ghoul'].forEach((text, i) => {
+      fields[i].value = text;
+      fields[i].dispatchEvent(new Event('input'));
+    });
+    fixture.detectChanges();
+
+    expect(typed).toEqual([{ title: 'Tomb' }, { playerText: 'Dark' }, { gmText: 'A ghoul' }]);
+    expect(changed).toEqual([]);
+    expect(el.querySelector('app-floating-window')?.textContent).toContain('Tomb');
+
+    el.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    expect(changed).toEqual([{ revealed: true }]);
   });
 });

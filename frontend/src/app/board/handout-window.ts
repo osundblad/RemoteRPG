@@ -10,6 +10,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import type { HandoutTexts } from '../core/commands/handout-commands';
 import { DiscordChannel } from '../core/discord-channel.service';
 import { MarkdownPipe } from '../core/markdown.pipe';
 import { Handout, ImageInfo, ImageUrlBuilder, Participant } from '../core/models';
@@ -19,7 +20,7 @@ import { checkedOf, valueOf } from '../ui/dom-events';
 import { ImageSelector } from './image-selector';
 import { LimitsService } from '../core/limits';
 
-/** What the GM's editor sends when anything changes: the handout's update command without its id. */
+/** What the GM's editor changes of a handout: the handout's update command without its id. */
 export interface HandoutEdit {
   title: string;
   playerText: string;
@@ -67,7 +68,7 @@ const FLASH_MS = 900;
               type="text"
               [attr.maxlength]="limits().titleLength"
               [value]="title()"
-              (input)="title.set(value($event)); emit()"
+              (input)="title.set(value($event)); typed.emit({ title: title() })"
             />
           </label>
           <app-image-selector
@@ -80,7 +81,7 @@ const FLASH_MS = 900;
             [clearable]="!!handout().imageId"
             (fileChosen)="fileChosen.emit($event)"
             (imageChosen)="pictureChosen($event)"
-            (cleared)="emit({ imageId: null })"
+            (cleared)="changed.emit({ imageId: null })"
           />
           <label class="field">
             <span>Text for players</span>
@@ -88,7 +89,7 @@ const FLASH_MS = 900;
               rows="5"
               [title]="formatting"
               [value]="playerText()"
-              (input)="playerText.set(value($event)); emit()"
+              (input)="playerText.set(value($event)); typed.emit({ playerText: playerText() })"
             ></textarea>
           </label>
           <label class="field">
@@ -97,7 +98,7 @@ const FLASH_MS = 900;
               rows="3"
               [title]="formatting"
               [value]="gmText()"
-              (input)="gmText.set(value($event)); emit()"
+              (input)="gmText.set(value($event)); typed.emit({ gmText: gmText() })"
             ></textarea>
           </label>
           @if (playerText().trim() || handout().imageId) {
@@ -117,18 +118,18 @@ const FLASH_MS = 900;
               <input
                 type="checkbox"
                 [checked]="handout().revealed"
-                (change)="emit({ revealed: checked($event) })"
+                (change)="changed.emit({ revealed: checked($event) })"
               />
               <span>Revealed to players</span>
             </label>
             @if (handout().revealed) {
-              <p class="hint">Players see changes as you type.</p>
+              <p class="hint">Players see changes when you leave the field.</p>
             }
             <label class="check">
               <input
                 type="checkbox"
                 [checked]="handout().toAll"
-                (change)="emit({ toAll: checked($event) })"
+                (change)="changed.emit({ toAll: checked($event) })"
               />
               <span>All players (also those who join later)</span>
             </label>
@@ -138,7 +139,7 @@ const FLASH_MS = 900;
                   type="checkbox"
                   [checked]="!!handout().discordPost"
                   [disabled]="!!handout().shownAt"
-                  (change)="emit({ discordPost: checked($event) })"
+                  (change)="changed.emit({ discordPost: checked($event) })"
                 />
                 <span>Post in Discord when revealed</span>
               </label>
@@ -390,7 +391,10 @@ export class HandoutWindow {
   /** Counts the times the handout was opened again while its window was open: each makes it stand out. */
   readonly flash = input(0);
 
-  readonly changed = output<HandoutEdit>();
+  /** The GM types: what the field typed in says now. */
+  readonly typed = output<HandoutTexts>();
+  /** What the GM changed other than by typing. */
+  readonly changed = output<Partial<HandoutEdit>>();
   /** GM: a file was chosen for the picture, to upload. */
   readonly fileChosen = output<File>();
   readonly openForPlayers = output<void>();
@@ -456,7 +460,7 @@ export class HandoutWindow {
   }
 
   protected pictureChosen(image: ImageInfo): void {
-    this.emit({ imageId: image.id });
+    this.changed.emit({ imageId: image.id });
   }
 
   /** A player ticked or unticked in the list of whom the handout is for. */
@@ -467,22 +471,6 @@ export class HandoutWindow {
     } else {
       chosen.delete(participantId);
     }
-    this.emit({ players: [...chosen] });
-  }
-
-  /** Sends the handout as it is now, with the texts typed here and {@code change} made. */
-  protected emit(change: Partial<HandoutEdit> = {}): void {
-    const handout = this.handout();
-    this.changed.emit({
-      title: this.title(),
-      playerText: this.playerText(),
-      gmText: this.gmText(),
-      imageId: handout.imageId,
-      revealed: handout.revealed,
-      toAll: handout.toAll,
-      players: handout.players ?? [],
-      ...(handout.recapOf ? { discordPost: !!handout.discordPost } : {}),
-      ...change,
-    });
+    this.changed.emit({ players: [...chosen] });
   }
 }
