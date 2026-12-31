@@ -1,3 +1,4 @@
+import { PICTURE_SHRINKER } from '../../tokens/token-uploads.service';
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -30,7 +31,8 @@ function setup(
     board: computed(() => ({ maps: [...maps(), { id: 'm3', tokens }] })),
     seesAsGm,
     isGm: seesAsGm,
-    me: signal({ participantId: 'p1' }),
+    me: signal({ participantId: 'p1', sessionId: 's1' }),
+    requireSessionId: () => 's1',
     viewAsPlayers: signal(false),
     showError: vi.fn(),
     imageUrl: (id: string) => id,
@@ -47,6 +49,7 @@ function setup(
   const undo = { travel: vi.fn<(mapId: string, step: TravelStep, told?: string) => void>() };
   const view = { centerOn: vi.fn() };
   const images = { uploadImage: vi.fn(async () => 'up-1') };
+  const shrink = vi.fn(async (): Promise<File | null> => null);
   TestBed.configureTestingModule({
     providers: [
       BoardTravel,
@@ -55,6 +58,7 @@ function setup(
       { provide: BoardUndo, useValue: undo },
       { provide: BoardView, useValue: view },
       { provide: CampaignImages, useValue: images },
+      { provide: PICTURE_SHRINKER, useValue: shrink },
       { provide: ToolSwitch, useValue: { has: () => on } },
     ],
   });
@@ -63,7 +67,7 @@ function setup(
   return {
     travel: TestBed.inject(BoardTravel),
     notices: TestBed.inject(NoticeService),
-    ...{ view, store, commands, undo, images, change, activeMapId },
+    ...{ view, store, commands, undo, images, shrink, change, activeMapId },
   };
 }
 
@@ -245,6 +249,23 @@ describe('BoardTravel', () => {
     images.uploadImage.mockRejectedValueOnce(new Error('too large'));
     await travel.setPartyPicture('m1', new File([], 'few.png'));
     expect(store.showError).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ['still has the smaller one', 'small', 1],
+    ['has another picture since', 'other', 0],
+  ])('gives the party its original picture when asked, if it %s', async (_when, now, times) => {
+    const { travel, commands, images, shrink, notices, change } = setup({
+      parties: [travelParty({ id: 'm1' })],
+    });
+    shrink.mockResolvedValueOnce(new File(['x'], 'few.webp'));
+    images.uploadImage.mockResolvedValueOnce('small').mockResolvedValueOnce('original');
+    await travel.setPartyPicture('m1', new File(['xxx'], 'few.png'));
+    change({ parties: [travelParty({ id: 'm1', imageId: now })] });
+    commands.setPartyLook.mockClear();
+    notices.act(notices.notices()[0].id);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(commands.setPartyLook).toHaveBeenCalledTimes(times);
   });
 
   it('changes how far is explored and how long hexes take, one without the other', () => {

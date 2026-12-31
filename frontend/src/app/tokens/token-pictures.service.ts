@@ -7,7 +7,7 @@ import { Cut, drawToken, encoded, makeCanvas, Source, TokenLook } from './token-
 /** The most pixels a picture may be wide or high, as on the server: a small file can hold a picture of any size. */
 const MAX_SIDE = 16_384;
 /** The most pixels a picture may have in all: decoded, each takes four bytes. */
-const MAX_PIXELS = 100_000_000;
+export const MAX_PIXELS = 100_000_000;
 /** How many pixels across the small pictures of the list are: sharp on a screen with two pixels to the point. */
 const THUMBNAIL_PX = 96;
 /** The picture the page starts with, and the circle on the face in it. */
@@ -80,7 +80,8 @@ export class TokenPictures {
   }
 }
 
-async function decode(blob: Blob): Promise<Source> {
+/** The picture decoded, to draw from; fails when the browser cannot read it, or it is too large to. */
+export async function decode(blob: Blob): Promise<Source> {
   const url = URL.createObjectURL(blob);
   try {
     const image = new Image();

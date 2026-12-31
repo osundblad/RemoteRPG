@@ -1,11 +1,13 @@
+import { PICTURE_SHRINKER } from '../tokens/token-uploads.service';
 import dragonbaneSettings from '../../../../src/test/resources/data/Drakar & Demoner/campaign settings.yaml' with {
   loader: 'text',
 };
 import { HttpErrorResponse } from '@angular/common/http';
-import { computed, signal } from '@angular/core';
+import { computed, signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BoardStore } from '../core/board.store';
 import { provideBoardStore } from '../../testing/board-store';
 import { addingTables, bodyForm, hitPointsWith } from '../../testing/hit-location-bodies';
 import { campaignSettingsFromYaml } from '../core/campaign-settings-yaml';
@@ -161,11 +163,15 @@ describe('CampaignCreaturesEditor', () => {
       }),
     };
     const uploadImage = vi.fn(async (file: File) => `img-${file.name}`);
+    const shrink = vi.fn(async (): Promise<File | null> => null);
     const addHitLocationTables = addingTables(board);
+    const me = signal({ sessionId: 's1' });
     TestBed.configureTestingModule({
       providers: [
         ...provideBoardStore({
           board,
+          me,
+          requireSessionId: () => me().sessionId,
           isGm: signal(true),
           addHitLocationTables,
           imageUrl: (id: string) => `/images/${id}`,
@@ -173,6 +179,7 @@ describe('CampaignCreaturesEditor', () => {
           listTokenImages: vi.fn(async () => []),
         }),
         { provide: CreatureLibrary, useValue: library },
+        { provide: PICTURE_SHRINKER, useValue: shrink },
         provideRouter([]),
       ],
     });
@@ -235,6 +242,7 @@ describe('CampaignCreaturesEditor', () => {
       board,
       addHitLocationTables,
       uploadImage,
+      shrink,
       settle,
       button,
       type,
@@ -565,6 +573,55 @@ describe('CampaignCreaturesEditor', () => {
       ['c1', 'Orc', 1, 'img-Orc.png', 'stats:\n  STR: 15\n'],
       [null, 'Rat', 0.5, null, 'magic: yes\n'],
     ]);
+  });
+
+  it('makes the pictures of an upload smaller, saying how many in the notice of the upload', async () => {
+    const { upload, uploadImage, shrink } = await create();
+    shrink.mockResolvedValueOnce(new File(['x'], 'Bat.webp'));
+    const archive = zip([
+      { path: 'Bat.yaml', data: utf8.encode('name: Bat\npicture: Bat.png\n') },
+      { path: 'Bat.png', data: new Uint8Array([0x89, 0x50, 0x4e, 0x47]) },
+    ]);
+    await upload([new File([archive.slice().buffer as ArrayBuffer], 'bats.zip')]);
+    expect((uploadImage.mock.calls[0][0] as File).name).toBe('Bat.webp');
+    expect(told()).toBe(
+      'info: 1 added and 0 replaced from bats.zip; Save keeps them. 1 picture was made smaller.',
+    );
+  });
+
+  it('uploads no more pictures of an upload once the campaign is left', async () => {
+    const { upload, uploadImage } = await create();
+    const me = TestBed.inject(BoardStore).me as unknown as WritableSignal<{ sessionId: string }>;
+    uploadImage.mockImplementationOnce(async () => {
+      me.set({ sessionId: 's2' });
+      return 'img-late';
+    });
+    const picture = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const archive = zip([
+      { path: 'Bat.yaml', data: utf8.encode('name: Bat\npicture: Bat.png\n') },
+      { path: 'Bat.png', data: picture },
+      { path: 'Rat.yaml', data: utf8.encode('name: Rat\npicture: Rat.png\n') },
+      { path: 'Rat.png', data: picture },
+    ]);
+    await upload([new File([archive.slice().buffer as ArrayBuffer], 'pets.zip')]);
+    expect(uploadImage).toHaveBeenCalledTimes(1);
+    expect(told()).toContain('no longer open');
+  });
+
+  it('gives a creature its original picture when asked', async () => {
+    const { fixture, open, uploadImage, shrink, settle, button, library } = await create();
+    await open('Wolf');
+    shrink.mockResolvedValueOnce(new File(['x'], 'wolf.webp'));
+    const key = fixture.componentInstance['draft']().find((r) => r.creature.name === 'Wolf')!.key;
+    await fixture.componentInstance['uploadPicture'](key, new File(['xxx'], 'wolf.png'));
+    const notices = TestBed.inject(NoticeService);
+    notices.act(notices.notices()[0].id);
+    await settle();
+    expect(uploadImage).toHaveBeenCalledTimes(2);
+    button('Save')!.click();
+    await settle();
+    const { saved } = library.save.mock.calls[0][0];
+    expect(saved.find((c: Creature) => c.name === 'Wolf')?.imageId).toBe('img-wolf.png');
   });
 
   it('keeps what the GM changes while the pictures of an upload go up', async () => {

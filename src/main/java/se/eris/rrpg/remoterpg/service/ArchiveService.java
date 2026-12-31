@@ -329,7 +329,8 @@ public class ArchiveService {
                                 c.isShown(), c.isPinned(), c.isPlayersFill(), c.getCreatedAt()))
                         .toList(),
                 session.getTime().withoutWaiting(),
-                rules.tools().stream().map(Enum::name).toList());
+                rules.tools().stream().map(Enum::name).toList(),
+                rules.tokenPictureSize());
 
         ZipOutputStream zip = new ZipOutputStream(out);
         zip.putNextEntry(new ZipEntry(CAMPAIGN_FILE));
@@ -477,7 +478,8 @@ public class ArchiveService {
                 archive.mediumWallThickness(), archive.thickWallThickness(), null, tests(archive),
                 distances(archive), null, resources(archive), rests(archive), archive.safetyCard(),
                 // Not in the file: a campaign made from it starts with the players free to move.
-                null, BoardTool.setOf(BoardTool.named(archive.tools()), BoardTool.WHEN_UNSAID))
+                null, BoardTool.setOf(BoardTool.named(archive.tools()), BoardTool.WHEN_UNSAID),
+                archive.tokenPictureSize())
                 .withToolsOn(contentTools(archive)));
         session.setTime(archive.time() == null ? GameTime.DEFAULT
                 : TimeKeeper.checked(archive.time().withoutWaiting()));
