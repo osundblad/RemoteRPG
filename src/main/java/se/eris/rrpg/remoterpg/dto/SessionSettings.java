@@ -33,12 +33,14 @@ import java.util.UUID;
  * @param playersFrozen       players can change nothing on the maps for now (see {@link CampaignRules#playersFrozen})
  * @param tools               the sections of the board the campaign has besides those it always has (see
  *                            {@link CampaignRules#tools})
+ * @param tokenPictureSize    how many pixels the shorter side of a picture uploaded for a token is made at most (see
+ *                            {@link CampaignRules#tokenPictureSize})
  */
 public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw,
                               int doorThickness, TokenSnap tokenSnap, InitiativeRules initiative,
                               int mediumWallThickness, int thickWallThickness, UUID campaignImageId,
                               TestRules tests, Distances distances, boolean safetyCard, GameTime time,
-                              boolean playersFrozen, Set<BoardTool> tools) {
+                              boolean playersFrozen, Set<BoardTool> tools, int tokenPictureSize) {
 
     /** The default door thickness in world pixels when none is given. */
     public static final int DEFAULT_DOOR_THICKNESS = 16;
@@ -50,7 +52,7 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
     public SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens, boolean playersDraw,
                            int doorThickness, TokenSnap tokenSnap, InitiativeRules initiative) {
         this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, tokenSnap, initiative, 0, 0, null, null,
-                null, true, null, false, null);
+                null, true, null, false, null, 0);
     }
 
     /**
@@ -80,6 +82,9 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
             time = GameTime.DEFAULT;
         }
         tools = BoardTool.setOf(tools, BoardTool.WHEN_UNSAID);
+        if (tokenPictureSize <= 0) {
+            tokenPictureSize = CampaignRules.DEFAULT_TOKEN_PICTURE_SIZE;
+        }
     }
 
     /** The settings as the players get them: the in-game time without what it is now while they may not see it. */
@@ -87,12 +92,12 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
         GameTime shown = time.forPlayers();
         return shown == time ? this : new SessionSettings(playersMoveAnyPc, playersAddTokens, playersDraw,
                 doorThickness, tokenSnap, initiative, mediumWallThickness, thickWallThickness, campaignImageId, tests,
-                distances, safetyCard, shown, playersFrozen, tools);
+                distances, safetyCard, shown, playersFrozen, tools, tokenPictureSize);
     }
 
     /**
      * Deserialization entry point: a message that leaves out the door thickness, the token snap, the safety card, the
-     * in-game time, the players' freeze or the tools (an older client) is accepted and falls back to the defaults,
+     * in-game time, the players' freeze, the tools or the size of token pictures (an older client) is accepted and falls back to the defaults,
      * instead of being rejected for a missing value; a tool of no known name is left out.
      */
     @JsonCreator
@@ -110,11 +115,13 @@ public record SessionSettings(boolean playersMoveAnyPc, boolean playersAddTokens
                                               @JsonProperty("safetyCard") Boolean safetyCard,
                                               @JsonProperty("time") GameTime time,
                                               @JsonProperty("playersFrozen") Boolean playersFrozen,
-                                              @JsonProperty("tools") List<String> tools) {
+                                              @JsonProperty("tools") List<String> tools,
+                                              @JsonProperty("tokenPictureSize") Integer tokenPictureSize) {
         return new SessionSettings(playersMoveAnyPc, playersAddTokens, playersDraw,
                 doorThickness == null ? DEFAULT_DOOR_THICKNESS : doorThickness, tokenSnap, initiative,
                 mediumWallThickness == null ? 0 : mediumWallThickness,
                 thickWallThickness == null ? 0 : thickWallThickness, campaignImageId, tests, distances,
-                safetyCard == null || safetyCard, time, Boolean.TRUE.equals(playersFrozen), BoardTool.named(tools));
+                safetyCard == null || safetyCard, time, Boolean.TRUE.equals(playersFrozen), BoardTool.named(tools),
+                tokenPictureSize == null ? 0 : tokenPictureSize);
     }
 }

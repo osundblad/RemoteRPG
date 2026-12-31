@@ -68,7 +68,8 @@ import java.util.UUID;
  * {@code clocks} are the campaign's clocks, missing (none) from archives made before clocks. {@code time} is its
  * in-game time, missing (not kept) from archives made before it. {@code tools} names the tools of the board the
  * campaign has (see {@code BoardTool}), missing (every one) from archives made before a campaign could go without them;
- * a name of no known tool is left out.
+ * a name of no known tool is left out. {@code tokenPictureSize} is how large pictures uploaded for tokens are made,
+ * missing (256) from archives made before it.
  */
 public record CampaignArchive(
         int formatVersion,
@@ -107,7 +108,8 @@ public record CampaignArchive(
         Boolean safetyCard,
         List<ClockEntry> clocks,
         GameTime time,
-        List<String> tools) {
+        List<String> tools,
+        Integer tokenPictureSize) {
 
     public static final int FORMAT_VERSION = 1;
 

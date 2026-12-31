@@ -14,7 +14,6 @@ import { freeSpots, Spot } from '../../board/free-spots';
 import { Arrival, arrivals, namesText, Standing, visionPlan } from '../../board/pc-arrival';
 import { normalizeDegrees } from '../../board/pixi-board';
 import { BoardStore } from '../../core/board.store';
-import { CampaignImages } from '../../core/commands/campaign-images';
 import { MapCommands } from '../../core/commands/map-commands';
 import { TokenCommands } from '../../core/commands/token-commands';
 import {
@@ -30,6 +29,7 @@ import { expandRange, isRange } from '../../core/range-names';
 import { mayRemoveToken } from '../../core/token-rules';
 import { playersMayAdd } from '../../core/player-rules';
 import { uploadFailure } from '../../core/upload-failure';
+import { TokenUploads } from '../../tokens/token-uploads.service';
 import { NoticeService } from '../../ui/notices';
 import { mapOfMove } from './board-commands';
 import { BoardPlacing } from './board-placing';
@@ -58,7 +58,7 @@ export const ELEVATION_SEND_MS = 400;
 @Injectable()
 export class BoardTokens {
   private readonly store = inject(BoardStore);
-  private readonly campaignImages = inject(CampaignImages);
+  private readonly uploads = inject(TokenUploads);
   private readonly tokenCommands = inject(TokenCommands);
   private readonly placing = inject(BoardPlacing);
   private readonly selection = inject(BoardSelection);
@@ -245,10 +245,16 @@ export class BoardTokens {
           ...spot,
           beside: false,
         }));
+    // Those there before, which keep their picture when the new ones get the original of theirs.
+    const had = new Set(this.allTokens().map((t) => t.id));
     let imageId: string | null = token.imageId;
     if (token.image) {
       try {
-        imageId = await this.campaignImages.uploadImage(token.image);
+        imageId = await this.uploads.upload(token.image, (original, small) =>
+          this.allTokens()
+            .filter((t) => t.imageId === small && labels.includes(t.label) && !had.has(t.id))
+            .forEach((t) => this.changeToken(t.id, { imageId: original })),
+        );
       } catch (e) {
         this.store.showError(uploadFailure('token image', e));
         return [];
@@ -368,7 +374,11 @@ export class BoardTokens {
       return;
     }
     try {
-      const imageId = await this.campaignImages.uploadImage(file);
+      const imageId = await this.uploads.upload(file, (original, small) => {
+        if (this.allTokens().find((t) => t.id === tokenId)?.imageId === small) {
+          this.changeToken(tokenId, { imageId: original });
+        }
+      });
       // Read the token again after the upload: its label or color may have changed meanwhile.
       this.changeToken(tokenId, { imageId });
     } catch (e) {

@@ -23,7 +23,8 @@ import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 
 /**
  * The campaign's board rules the GM sets: who may move PCs, add tokens and draw, how thick doors are, where tokens
- * may be put down, how distances are counted, and which tools the board has.
+ * may be put down, how distances are counted, which tools the board has, and how large token
+ * pictures are made.
  */
 @Service
 @Transactional
@@ -51,6 +52,10 @@ public class BoardSettings {
         if (change.thickWallThickness() != null) {
             BoardValidation.requireWallThickness(change.thickWallThickness());
         }
+        Integer pictureSize = change.tokenPictureSize();
+        if (pictureSize != null && !CampaignRules.TOKEN_PICTURE_SIZES.contains(pictureSize)) {
+            throw Errors.badRequest("Token pictures can be 128, 256 or 512 pixels");
+        }
         GameSession session = sessions.require(sessionId);
         CampaignRules rules = session.getRules();
         if (change.playersMoveAnyPc() != null) {
@@ -76,6 +81,9 @@ public class BoardSettings {
         }
         if (change.playersFrozen() != null) {
             rules = rules.withPlayersFrozen(change.playersFrozen());
+        }
+        if (pictureSize != null) {
+            rules = rules.withTokenPictureSize(pictureSize);
         }
         if (change.tools() != null && !change.tools().isEmpty()) {
             EnumSet<BoardTool> tools = EnumSet.noneOf(BoardTool.class);
@@ -120,6 +128,7 @@ public class BoardSettings {
         return new SessionSettings(rules.playersMoveAnyPc(), rules.playersAddTokens(), rules.playersDraw(),
                 rules.doorThickness(), rules.tokenSnap(), rules.initiative(), rules.mediumWallThickness(),
                 rules.thickWallThickness(), rules.campaignImageId(), rules.tests(), rules.distances(),
-                rules.safetyCard(), session.getTime().withoutWaiting(), rules.playersFrozen(), rules.tools());
+                rules.safetyCard(), session.getTime().withoutWaiting(), rules.playersFrozen(), rules.tools(),
+                rules.tokenPictureSize());
     }
 }

@@ -61,6 +61,9 @@ import java.util.UUID;
  * @param tools                the sections of the board the campaign has besides those it always has ("Tools on the
  *                             board", see {@link BoardTool}); a new campaign gets its creator's defaults (default
  *                             {@link BoardTool#ALL}: a campaign from before it could go without them has every one)
+ * @param tokenPictureSize     how many pixels the shorter side of a picture uploaded for a token is made at most, one
+ *                             of {@link #TOKEN_PICTURE_SIZES}: the uploader's browser shrinks it, the server does not
+ *                             (default 256, also for any other number)
  */
 @With
 @JsonIgnoreProperties(ignoreUnknown = true)
@@ -73,15 +76,18 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
                             InitiativeRules initiative, Integer mediumWallThickness, Integer thickWallThickness,
                             UUID campaignImageId, TestRules tests, Distances distances, DiscordOptions discord,
                             List<Resource> resources, List<Rest> rests, Boolean safetyCard,
-                            Boolean playersFrozen, Set<BoardTool> tools) {
+                            Boolean playersFrozen, Set<BoardTool> tools, Integer tokenPictureSize) {
 
     public static final int DEFAULT_DOOR_THICKNESS = 16;
     public static final int DEFAULT_MEDIUM_WALL_THICKNESS = 18;
     public static final int DEFAULT_THICK_WALL_THICKNESS = 30;
+    /** The sizes pictures uploaded for tokens can be made, in pixels: those the Token maker makes tokens in. */
+    public static final Set<Integer> TOKEN_PICTURE_SIZES = Set.of(128, 256, 512);
+    public static final int DEFAULT_TOKEN_PICTURE_SIZE = 256;
 
     public static final CampaignRules DEFAULT = new CampaignRules(null, null, null, null, null, null, null, null, null,
             null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-            null);
+            null, null);
 
     public CampaignRules {
         playersMoveAnyPc = playersMoveAnyPc == null || playersMoveAnyPc;
@@ -112,6 +118,8 @@ public record CampaignRules(Boolean playersMoveAnyPc, Boolean playersAddTokens, 
         safetyCard = safetyCard == null || safetyCard;
         playersFrozen = Boolean.TRUE.equals(playersFrozen);
         tools = BoardTool.setOf(tools, BoardTool.WHEN_UNSAID);
+        tokenPictureSize = tokenPictureSize == null || !TOKEN_PICTURE_SIZES.contains(tokenPictureSize)
+                ? DEFAULT_TOKEN_PICTURE_SIZE : tokenPictureSize;
     }
 
     /** How the campaign's fights go on: its initiative rules, or the defaults while it does not use initiative. */

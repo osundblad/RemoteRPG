@@ -65,6 +65,59 @@ describe('tokenUpdate', () => {
 });
 
 describe('BoardTokens', () => {
+  it('puts the original on the tokens just added, on Use the original, and on no other with the picture', async () => {
+    const { tokens, store, maps, upload, tokenUploads } = setup();
+    const token = (id: string, label: string, imageId: string): Token => ({
+      ...base,
+      id,
+      label,
+      imageId,
+    });
+    const put = (...all: Token[]) =>
+      maps.update((list) => list.map((m) => (m.id === 'm1' ? { ...m, tokens: all } : m)));
+    put(token('old', 'Orc 1', 'small'));
+
+    const adding = tokens.addToken({ ...newNpc, label: 'Orc [1-2]' });
+    await upload('small');
+    await adding;
+    put(
+      token('old', 'Orc 1', 'small'),
+      token('new1', 'Orc 1', 'small'),
+      token('new2', 'Orc 2', 'another since'),
+      token('other', 'Wolf', 'small'),
+    );
+    tokenUploads.upload.mock.calls[0][1]('original', 'small');
+
+    expect(store.updateToken).toHaveBeenCalledOnce();
+    expect(store.updateToken.mock.calls[0][0]).toMatchObject({
+      tokenId: 'new1',
+      imageId: 'original',
+    });
+  });
+
+  it.each([
+    ['still has the smaller picture', 'small', 1],
+    ['has got another since', 'another', 0],
+  ])('puts the original on a token that %s', async (_when, imageId, times) => {
+    const { tokens, store, maps, upload, tokenUploads } = setup();
+    const show = (shown: string | null) =>
+      maps.update((list) =>
+        list.map((m) =>
+          m.id === 'm1' ? { ...m, tokens: [{ ...base, id: 't1', imageId: shown }] } : m,
+        ),
+      );
+    show(null);
+    const setting = tokens.setTokenPicture('t1', new File(['x'], 'orc.png'));
+    await upload('small');
+    await setting;
+    expect(store.updateToken).toHaveBeenCalledOnce();
+    store.updateToken.mockClear();
+
+    show(imageId);
+    tokenUploads.upload.mock.calls[0][1]('original', 'small');
+    expect(store.updateToken).toHaveBeenCalledTimes(times);
+  });
+
   it('puts new tokens where the view was when asked, on that map, even when another one is shown by the time the picture is up', async () => {
     const { tokens, store, shownMap, upload } = setup();
 

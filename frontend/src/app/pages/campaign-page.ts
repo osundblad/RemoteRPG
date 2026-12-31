@@ -40,6 +40,7 @@ import { SECTION_HEADING_STYLES } from './page-styles';
 import { CampaignDiscordEditor } from './campaign-discord-editor';
 import { CampaignResourcesEditor } from './campaign-resources-editor';
 import { CampaignSafetyEditor } from './campaign-safety-editor';
+import { CampaignTokenPicturesEditor } from './campaign-token-pictures-editor';
 import { DISCORD_SETUP_QUERY, DiscordChannel } from '../core/discord-channel.service';
 
 /** The sections of the page, folded open and closed. */
@@ -95,7 +96,7 @@ function storeOpen(open: readonly Fold[]): void {
 
 /**
  * GM: what is set up for the whole campaign, apart from the preferences each user keeps in their own browser (the
- * Settings page): its name and picture, its Discord channel, the tools of the board it has, the safety card at the table, its files, its Game System (what the Game System file
+ * Settings page): its name and picture, its Discord channel, the tools of the board it has, how large token pictures are made, the safety card at the table, its files, its Game System (what the Game System file
  * carries: under Character the attributes, derived values, skills and stats, then distances, gear, hit points,
  * initiative, the sheet layout, PC/NPC states and tests), and its creatures and table projects. Each section is saved
  * on its own; leaving the page or closing the tab with one unsaved asks first ({@link UnsavedDrafts}, and
@@ -131,6 +132,7 @@ function storeOpen(open: readonly Fold[]): void {
     CampaignDiscordEditor,
     CampaignResourcesEditor,
     CampaignSafetyEditor,
+    CampaignTokenPicturesEditor,
     CampaignToolsEditor,
     CampaignWallsEditor,
     Icon,
@@ -182,6 +184,10 @@ function storeOpen(open: readonly Fold[]): void {
             <app-campaign-walls-editor />
           </section>
         }
+        <section class="token-pictures" aria-labelledby="token-pictures-heading">
+          <h2 id="token-pictures-heading">Token pictures</h2>
+          <app-campaign-token-pictures-editor />
+        </section>
         <section class="at-table" aria-labelledby="at-table-heading">
           <h2 id="at-table-heading">At the table</h2>
           <app-campaign-safety-editor />
@@ -552,6 +558,7 @@ function storeOpen(open: readonly Fold[]): void {
         margin-bottom: var(--space-xl);
       }
       .tools,
+      .token-pictures,
       .at-table,
       .files {
         margin-bottom: var(--space-xl);

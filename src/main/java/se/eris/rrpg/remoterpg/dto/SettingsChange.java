@@ -12,19 +12,25 @@ import java.util.Map;
  */
 public record SettingsChange(Boolean playersMoveAnyPc, Boolean playersAddTokens, Boolean playersDraw,
                              Integer doorThickness, Integer mediumWallThickness, Integer thickWallThickness,
-                             Boolean safetyCard, Boolean playersFrozen, Map<BoardTool, Boolean> tools) {
+                             Boolean safetyCard, Boolean playersFrozen, Map<BoardTool, Boolean> tools,
+                             Integer tokenPictureSize) {
 
-    /** A change that leaves the tools of the board as they are. */
+    /** A change that leaves the tools of the board and the size of token pictures as they are. */
     public SettingsChange(Boolean playersMoveAnyPc, Boolean playersAddTokens, Boolean playersDraw,
                           Integer doorThickness, Integer mediumWallThickness, Integer thickWallThickness,
                           Boolean safetyCard, Boolean playersFrozen) {
         this(playersMoveAnyPc, playersAddTokens, playersDraw, doorThickness, mediumWallThickness, thickWallThickness,
-                safetyCard, playersFrozen, null);
+                safetyCard, playersFrozen, null, null);
     }
 
     /** A change of the tools of the board alone. */
     public static SettingsChange ofTools(Map<BoardTool, Boolean> tools) {
-        return new SettingsChange(null, null, null, null, null, null, null, null, tools);
+        return new SettingsChange(null, null, null, null, null, null, null, null, tools, null);
+    }
+
+    /** A change of the size of the pictures uploaded for tokens alone. */
+    public static SettingsChange ofTokenPictureSize(Integer size) {
+        return new SettingsChange(null, null, null, null, null, null, null, null, null, size);
     }
 
     /** A change that leaves the wall thicknesses and the safety card as they are. */

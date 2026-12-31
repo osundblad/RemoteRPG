@@ -214,6 +214,22 @@ class BoardAuthorizationTests {
                 HttpStatus.FORBIDDEN, "Only the game master");
     }
 
+    @Test
+    void theGmChoosesHowLargeTokenPicturesAreMade_256ByDefault() {
+        assertThat(board(snapshots, gm, sessionId).settings().tokenPictureSize()).isEqualTo(256);
+
+        BoardEvent event = boardSettings.updateSettings(gm, sessionId, SettingsChange.ofTokenPictureSize(512));
+
+        assertThat(event.settings().tokenPictureSize()).isEqualTo(512);
+        // A change of another setting leaves it as it is.
+        boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 20));
+        assertThat(board(snapshots, player, sessionId).settings().tokenPictureSize()).isEqualTo(512);
+        refused(() -> boardSettings.updateSettings(gm, sessionId, SettingsChange.ofTokenPictureSize(300)),
+                HttpStatus.BAD_REQUEST, "128, 256 or 512");
+        refused(() -> boardSettings.updateSettings(player, sessionId, SettingsChange.ofTokenPictureSize(128)),
+                HttpStatus.FORBIDDEN, "game master");
+    }
+
     /**
      * A change of one rule keeps the others as they are now, so two changes made one after the other by a client that
      * has not yet heard back about the first both stay.
@@ -227,7 +243,7 @@ class BoardAuthorizationTests {
         BoardEvent last = boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 30));
 
         assertThat(last.settings()).isEqualTo(new SessionSettings(false, false, true, 30, TokenSnap.FREE, null, 0, 0,
-                null, null, null, true, null, false, BoardTool.FIRST_DEFAULTS));
+                null, null, null, true, null, false, BoardTool.FIRST_DEFAULTS, 256));
         refused(() -> boardSettings.updateSettings(gm, sessionId, new SettingsChange(null, null, null, 2)),
                 HttpStatus.BAD_REQUEST, "door thickness");
     }

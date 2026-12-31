@@ -1133,3 +1133,55 @@ test('the GM paints a land over a picture the players are never told of, with a 
   expect(JSON.stringify(await snapshotOf(player))).not.toContain(picture.imageId);
   expect((await landOf(player)).painted).toBeFalsy();
 });
+
+test("a picture uploaded for an NPC is made the campaign's size, and the original can be had back", async ({
+  page: gm,
+}) => {
+  await gm.goto('/');
+  await createGame(gm, 'Token pictures');
+  await expectConnected(gm);
+  await dismissGettingStarted(gm);
+
+  /** How large the picture of the board's NPC of the name is, and what kind, as the server has it. */
+  const pictureOf = async (label: string) => {
+    const me = await (await gm.request.get('/api/me')).json();
+    const token = (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === label);
+    if (!token?.imageId) {
+      return null;
+    }
+    return gm.evaluate(async (url) => {
+      const blob = await (await fetch(url)).blob();
+      const { width, height } = await createImageBitmap(blob);
+      return `${blob.type} ${width}x${height}`;
+    }, `/api/sessions/${me.sessionId}/images/${token.imageId}`);
+  };
+  const add = async (label: string) => {
+    await show(gm, 'PCs/NPCs');
+    await gm.getByRole('button', { name: 'New NPC' }).click();
+    await gm.getByLabel('Name', { exact: true }).fill(label);
+    await gm.getByLabel('Choose token image').setInputFiles({
+      name: 'orc.png',
+      mimeType: 'image/png',
+      buffer: pngOf(1000, 1500),
+    });
+    await gm.getByRole('button', { name: 'Add to board' }).click();
+  };
+
+  await add('Orc');
+  await expect.poll(() => pictureOf('Orc')).toBe('image/webp 256x384');
+  const notice = gm.locator('app-notice-card').filter({ hasText: 'Picture made smaller' });
+  await notice.getByRole('button', { name: 'Use the original' }).click();
+  await expect.poll(() => pictureOf('Orc')).toBe('image/png 1000x1500');
+
+  // Another size for the campaign counts for the next picture.
+  await gm.getByRole('button', { name: 'Campaign', exact: true }).click();
+  const sizes = gm.getByRole('radiogroup', { name: 'Size of new token pictures' });
+  await sizes.getByText('128 × 128').click();
+  await expect
+    .poll(async () => (await snapshotOf(gm)).settings.tokenPictureSize, { timeout: 10_000 })
+    .toBe(128);
+  await gm.goBack();
+  await expectConnected(gm);
+  await add('Troll');
+  await expect.poll(() => pictureOf('Troll')).toBe('image/webp 128x192');
+});

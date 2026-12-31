@@ -21,6 +21,7 @@ import { tokenSizeChoices } from '../board/token-size-choices';
 import { errorText } from '../core/api-error';
 import { BoardStore } from '../core/board.store';
 import { CampaignImages } from '../core/commands/campaign-images';
+import { TokenUploads } from '../tokens/token-uploads.service';
 import {
   Brought,
   broughtParts,
@@ -827,6 +828,7 @@ export class CampaignCreaturesEditor {
   protected readonly library = inject(CreatureLibrary);
   private readonly preview = inject(SheetPreview);
   private readonly campaignImages = inject(CampaignImages);
+  private readonly tokenUploads = inject(TokenUploads);
   private readonly settings = inject(SettingsService);
   private readonly route = inject(ActivatedRoute, { optional: true });
   /** What came of a copy or an upload, told in a notice: the list changes, and Save keeps it. */
@@ -1424,7 +1426,12 @@ export class CampaignCreaturesEditor {
   /** Uploads a picture chosen from the computer for the creature (pictures are the campaign's at once). */
   protected async uploadPicture(key: string, file: File): Promise<void> {
     try {
-      this.patch(key, { imageId: await this.campaignImages.uploadImage(file, 'TOKEN') });
+      const imageId = await this.tokenUploads.upload(file, (original, small) => {
+        if (this.draft().find((r) => r.key === key)?.creature.imageId === small) {
+          this.patch(key, { imageId: original });
+        }
+      });
+      this.patch(key, { imageId });
     } catch (e) {
       this.notices.error(uploadFailure('picture', e));
     }
@@ -1576,6 +1583,7 @@ export class CampaignCreaturesEditor {
   ): Promise<void> {
     const key = (name: string) => name.trim().toLowerCase();
     const imageIds = new Map<CreatureFile, string>();
+    let smaller = 0;
     // The names the list will have, so pictures go up only for the creatures that will be added or replaced.
     const planned = new Set(this.draft().map((r) => key(r.creature.name)));
     for (const file of incoming) {
@@ -1591,7 +1599,9 @@ export class CampaignCreaturesEditor {
             file.picture.name,
             { type: file.picture.type },
           );
-          imageIds.set(file, await this.campaignImages.uploadImage(picture, 'TOKEN'));
+          const { imageId, bytes } = await this.tokenUploads.uploadQuietly(picture);
+          imageIds.set(file, imageId);
+          smaller += bytes === null ? 0 : 1;
         } catch (e) {
           ignored.push(`${file.name}: ${uploadFailure('picture', e)}`);
         }
@@ -1649,11 +1659,14 @@ export class CampaignCreaturesEditor {
     const names = from.join(', ');
     const left = ignored.length ? ` Left out: ${ignored.join('; ')}.` : '';
     const had = kept ? ` ${kept} already in the campaign, kept as they are.` : '';
+    const shrunk = smaller
+      ? ` ${smaller} ${smaller === 1 ? 'picture was' : 'pictures were'} made smaller.`
+      : '';
     const bringing = this.bringing(arrived.map((c) => c.form));
     this.notices.show(
       ignored.length ? 'warning' : 'info',
       added || replaced
-        ? `${added} added and ${replaced} replaced from ${names}; Save keeps them${bringing}.${had}${left}`
+        ? `${added} added and ${replaced} replaced from ${names}; Save keeps them${bringing}.${shrunk}${had}${left}`
         : `Nothing to add from ${names}.${had}${left}`,
     );
     this.saveRun.error.set(null);

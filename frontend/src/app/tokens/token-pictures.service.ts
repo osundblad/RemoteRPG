@@ -80,7 +80,8 @@ export class TokenPictures {
   }
 }
 
-async function decode(blob: Blob): Promise<Source> {
+/** The picture decoded, to draw from; fails when the browser cannot read it, or it is too large to. */
+export async function decode(blob: Blob): Promise<Source> {
   const url = URL.createObjectURL(blob);
   try {
     const image = new Image();

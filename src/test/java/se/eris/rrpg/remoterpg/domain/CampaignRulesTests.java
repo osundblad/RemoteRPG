@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.domain;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.List;
 import java.util.UUID;
@@ -28,6 +30,12 @@ class CampaignRulesTests {
         assertThat(rules.resource(UUID.randomUUID())).isEmpty();
         assertThat(rules.resourceNamed(" mANA ")).containsSame(mana);
         assertThat(rules.resourceNamed("Ammo")).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"128, 128", "512, 512", "300, 256", "0, 256", ", 256"})
+    void tokenPicturesAreMadeInOneOfThreeSizes_256WhenNotSaid(Integer given, int size) {
+        assertThat(CampaignRules.DEFAULT.withTokenPictureSize(given).tokenPictureSize()).isEqualTo(size);
     }
 
     private static Resource resource(String name) {
