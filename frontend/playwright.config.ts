@@ -6,10 +6,11 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
   testDir: './e2e',
-  // The workers share out single tests rather than whole files, as most are in one (board.spec.ts). No test needs
-  // another: those on the board each make a campaign of their own, in browsers of their own.
+  // The workers share out single tests rather than whole files, as most are in two (board.spec.ts, board-maps.spec.ts).
+  // No test needs another: those on the board each make a campaign of their own, in browsers of their own.
   fullyParallel: true,
-  // The CI's two parts, each on a machine of its own: the board's tests, and all the others, whatever their files.
+  // The CI's two parts, each on a machine of its own: what people do on the board, and all the others, whatever their
+  // files: the board's maps (board-maps.spec.ts) and the other pages. Each takes about as long.
   projects: [
     { name: 'board', testMatch: '**/board.spec.ts' },
     { name: 'rest', testIgnore: '**/board.spec.ts' },
