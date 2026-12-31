@@ -45,14 +45,14 @@ public class SchedulingConfig {
      * Recalculates fog of war after changes to the board (see FogService#autoRecalculate), each time on a virtual
      * thread of its own, which waits for its place and its campaign's turn, and leaves the calculation to
      * {@link #fogExecutor} or {@link #heavyFogExecutor} (see FogThreads). One per map at most, as the requests for a map
-     * are merged. It ends before those two do.
+     * are merged. It ends before those two do, and once FogService has waited for the runs that matter.
      */
     @Bean
     @DependsOn({"fogExecutor", "heavyFogExecutor"})
     SimpleAsyncTaskExecutor fogRuns() {
         SimpleAsyncTaskExecutor executor = new SimpleAsyncTaskExecutor("fog-run-");
         executor.setVirtualThreads(true);
-        executor.setTaskTerminationTimeout(10_000);
+        executor.setTaskTerminationTimeout(2_000);
         return executor;
     }
 

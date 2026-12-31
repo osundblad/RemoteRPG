@@ -1,5 +1,9 @@
 package se.eris.rrpg.remoterpg.service;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -7,6 +11,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -566,8 +571,8 @@ class FogThreadsTests {
             Future<String> request = runs.submit(() -> {
                 turns.lock(MINE);
                 try {
-                    return threads.onRequestInTurn(MINE, true, Duration.ofSeconds(1),
-                            _ -> new FogThreads.Result<>("seen", true));
+                    return Objects.requireNonNull(threads.onRequestInTurn(MINE, true, Duration.ofSeconds(1),
+                            _ -> new FogThreads.Result<>("seen", true))).value();
                 } finally {
                     turns.unlock(MINE);
                 }
@@ -709,6 +714,293 @@ class FogThreadsTests {
         await().atMost(Duration.ofSeconds(10)).until(allDone::getAsBoolean);
         assertThat(states.findById(first.getId())).isPresent();
         assertThat(states.findById(second.getId())).isPresent();
+    }
+
+    /** Takes every place for heavy maps until {@code end}. */
+    private List<Future<?>> takeHeavy(CountDownLatch end) throws Exception {
+        CountDownLatch started = new CountDownLatch(FogThreads.AT_ONCE);
+        List<Future<?>> taken = new ArrayList<>();
+        for (int i = 0; i < FogThreads.AT_ONCE; i++) {
+            taken.add(runs.submit(() -> threads.inBackground(UUID.randomUUID(), true, () -> {
+                started.countDown();
+                return waitFor(end);
+            })));
+        }
+        assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+        return taken;
+    }
+
+    /** With every place taken and a long line for the turn, a run has it for a second at most, however often it tries. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aTableDoesNotStandStillWhileItsFogWaitsForAPlace(boolean isHeavy) throws Exception {
+        AtomicBoolean over = new AtomicBoolean();
+        AtomicLong longest = new AtomicLong();
+        List<Future<?>> all = new ArrayList<>();
+        for (int i = 0; i < FogThreads.AT_ONCE; i++) { // free now and then, but always wanted by many
+            for (int j = 0; j < 4; j++) {
+                UUID somebody = UUID.randomUUID();
+                all.add(runs.submit(() -> {
+                    while (!over.get()) {
+                        threads.inBackground(somebody, isHeavy, () -> {
+                            LockSupport.parkNanos(1_200_000_000);
+                            return true;
+                        });
+                    }
+                }));
+            }
+        }
+        for (int i = 0; i < 40; i++) {
+            all.add(runs.submit(() -> {
+                while (!over.get()) {
+                    long asked = System.nanoTime();
+                    turns.lock(MINE);
+                    try {
+                        longest.accumulateAndGet(System.nanoTime() - asked, Math::max);
+                        LockSupport.parkNanos(10_000_000);
+                    } finally {
+                        turns.unlock(MINE);
+                    }
+                }
+            }));
+        }
+        try {
+            await().until(() -> !freeNow(MINE));
+            Future<?> run = runs.submit(() -> threads.inTurn(MINE, hasHeavy -> hasHeavy == isHeavy));
+            run.get(40, TimeUnit.SECONDS);
+        } finally {
+            over.set(true);
+        }
+        for (Future<?> one : all) {
+            one.get(30, TimeUnit.SECONDS);
+        }
+        // The line itself is 0.4 s
+        assertThat(Duration.ofNanos(longest.get())).isLessThan(FogThreads.MOST_WITH_THE_TURN.plusMillis(1000));
+    }
+
+    /** A request that has the turn gives up when no place comes. */
+    @Test
+    void aRequestThatHasTheTurnGivesUpWhenNoPlaceComes() throws Exception {
+        CountDownLatch end = new CountDownLatch(1);
+        List<Future<?>> taken = takeHeavy(end);
+        try {
+            assertThat(runs.submit(() -> threads.onRequestInTurn(MINE, true, Duration.ofSeconds(1),
+                    _ -> new FogThreads.Result<>("seen", true))).get(5, TimeUnit.SECONDS)).isNull();
+        } finally {
+            end.countDown();
+        }
+        for (Future<?> one : taken) {
+            one.get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    /**
+     * A run that gets a place while somebody has the turn for longer than it waits, and the turn once somebody else has
+     * the place, gives the turn back each time, the third too.
+     */
+    @Test
+    void aRunThatHasTheTurnGivesItBackWhenNoPlaceComes() throws Exception {
+        CountDownLatch end = new CountDownLatch(1);
+        CountDownLatch endOfOne = new CountDownLatch(1);
+        List<Future<?>> taken = new ArrayList<>(List.of(takeOne(end), takeOne(endOfOne)));
+        Future<?> run = runs.submit(() -> threads.inTurn(MINE, _ -> true));
+        try {
+            for (int tries = 0; tries < 3; tries++) {
+                pause(); // the run waits for a place, without the turn
+                turns.lock(MINE);
+                try {
+                    endOfOne.countDown();
+                    pause(); // the run has the place
+                    endOfOne = new CountDownLatch(1);
+                    taken.add(takeOne(endOfOne)); // once the run has given it up, to wait for the turn
+                    pause();
+                } finally {
+                    turns.unlock(MINE);
+                }
+                assertThat(turns.tryLock(MINE, FogThreads.MOST_WITH_THE_TURN.plusSeconds(1)))
+                        .as("the turn, for a command, at try %d", tries + 1).isTrue();
+                turns.unlock(MINE);
+                assertThat(run.isDone()).isFalse();
+            }
+        } finally {
+            end.countDown();
+            endOfOne.countDown();
+        }
+        run.get(10, TimeUnit.SECONDS);
+        for (Future<?> one : taken) {
+            one.get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    /** Has somebody take a place for the background until {@code end}, once there is one. */
+    private Future<?> takeOne(CountDownLatch end) throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        Future<?> taken = runs.submit(() -> threads.inBackground(UUID.randomUUID(), false, () -> {
+            started.countDown();
+            return waitFor(end);
+        }));
+        assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+        return taken;
+    }
+
+    /** Long enough for another thread to come to where it waits. */
+    private static void pause() {
+        LockSupport.parkNanos(60_000_000);
+    }
+
+    /** A campaign with a map whose fog the GM works out, on these threads. */
+    private final class Table {
+
+        private final TestPlayState play = new TestPlayState();
+        private final GameSession session = new GameSession("Table", "TABLE");
+        private final GameMap map = map(session, 0);
+        private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+        private final GameMapRepository maps = new GameMapRepository(play.state(), mock(JdbcTemplate.class));
+        private final FogStateRepository states = new FogStateRepository(play.state());
+        /** Counts what the threads for heavy maps are given. */
+        private final AtomicInteger counted = new AtomicInteger();
+        private final FogThreads threads = new FogThreads(runs, background, requests, work -> {
+            counted.incrementAndGet();
+            heavy.execute(work);
+        }, play.order(), play.state(), NO_SIGN_IN);
+        private final FogService fog;
+
+        private Table(Duration mostSeeing, Duration longestStop) {
+            this(mostSeeing, longestStop, 1);
+        }
+
+        private Table(Duration mostSeeing, Duration longestStop, int pcs) {
+            map.setDark(false);
+            map.setAutoRecalculateFog(false);
+            List<Object> things = new ArrayList<>(List.of(session, map));
+            for (int i = 0; i < pcs; i++) {
+                things.add(pc(map));
+            }
+            play.campaign(session.getId(), things.toArray());
+            BoardCaches caches = new BoardCaches(new TokenCache(play.state()), new WallCache(play.state()),
+                    new ObjectCache(play.state()), new StrokeCache(play.state()), new NoteCache(play.state()),
+                    new FloorCache(play.state()));
+            fog = new FogService(maps, states, events, play.transactions(), threads, caches, play.state(),
+                    new LightChanges(events), new UndoStash(Duration.ofMinutes(30), 50, Clock.systemUTC()), mostSeeing,
+                    longestStop);
+        }
+
+        private int inView() {
+            return fog.context(map.getId()).visible().cardinality();
+        }
+
+        /** Takes every place for requests, and for the background, as others do. */
+        private CountDownLatch takeAll() {
+            CountDownLatch end = new CountDownLatch(1);
+            AtomicInteger started = new AtomicInteger();
+            for (int i = 0; i < FogThreads.REQUESTS_AT_ONCE + FogThreads.AT_ONCE; i++) {
+                boolean ofRequests = i < FogThreads.REQUESTS_AT_ONCE;
+                runs.submit(() -> {
+                    Supplier<Boolean> work = () -> waitFor(end);
+                    started.incrementAndGet();
+                    return ofRequests ? threads.onRequest(UUID.randomUUID(), false, work)
+                            : threads.inBackground(UUID.randomUUID(), false, work);
+                });
+            }
+            await().pollDelay(Duration.ofMillis(200))
+                    .until(() -> started.get() == FogThreads.REQUESTS_AT_ONCE + FogThreads.AT_ONCE);
+            return end;
+        }
+    }
+
+    /**
+     * The GM's request ends without a thread for it, and the automatic run does it. Until then the players see what they
+     * saw, or nothing when the change may have hidden that.
+     */
+    @Test
+    void whatNoThreadIsFreeForIsWorkedOutAfterTheRequest() throws Exception {
+        Table table = new Table(Duration.ofSeconds(2), Duration.ofSeconds(8));
+        UUID id = table.map.getId();
+        table.play.inTransaction(() -> table.maps.findById(id).orElseThrow().setAutoRecalculateFog(true));
+        table.play.inTransaction(() -> table.fog.recalculateNow(id));
+        int seen = table.inView();
+        assertThat(seen).isPositive();
+
+        CountDownLatch end = table.takeAll();
+        table.play.inTransaction(() -> table.fog.recalculateNow(id));
+        assertThat(table.inView()).isEqualTo(seen);
+        table.play.inTransaction(() -> table.fog.onSettingsChanged(table.maps.findById(id).orElseThrow(),
+                table.fog.lockedContext(id), false, false));
+        assertThat(table.inView()).as("what they saw may be hidden").isZero();
+        assertThat(table.fog.context(id).explored().cardinality()).isEqualTo(seen);
+        table.play.inTransaction(() -> table.fog.resetExploration(id));
+        assertThat(table.fog.context(id).explored().cardinality()).as("started over").isZero();
+        assertThat(table.fog.recalculationsDone()).isFalse();
+
+        end.countDown();
+        await().atMost(Duration.ofSeconds(10)).until(table.fog::recalculationsDone);
+        assertThat(table.inView()).isEqualTo(seen);
+    }
+
+    /** A GM who has turned the automatic fog off, or not on, shows the players nothing later than when they ask. */
+    @Test
+    void nothingIsWorkedOutLaterOnAMapTheGmRecalculates() throws Exception {
+        Table table = new Table(Duration.ofSeconds(2), Duration.ofSeconds(8));
+        UUID id = table.map.getId();
+        CountDownLatch end = table.takeAll();
+
+        assertThatThrownBy(() -> table.play.inTransaction(() -> table.fog.recalculateNow(id)))
+                .hasMessageContaining("try again in a moment");
+        assertThat(table.fog.recalculationsDone()).isTrue();
+
+        table.play.inTransaction(() -> table.maps.findById(id).orElseThrow().setAutoRecalculateFog(true));
+        table.play.inTransaction(() -> table.fog.recalculateNow(id));
+        assertThat(table.fog.recalculationsDone()).isFalse();
+        table.play.inTransaction(() -> table.maps.findById(id).orElseThrow().setAutoRecalculateFog(false));
+        end.countDown();
+        await().atMost(Duration.ofSeconds(10)).until(table.fog::recalculationsDone);
+        assertThat(table.inView()).isZero();
+        assertThat(table.fog.context(id).explored().cardinality()).isZero();
+    }
+
+    /** What the time was not enough for is worked out again by itself, a few times in all and not for each change. */
+    @Test
+    void whatTheTimeWasNotEnoughForIsWorkedOutAgainAFewTimes() {
+        Table table = new Table(Duration.ofNanos(1), Duration.ofSeconds(8), 151); // so many PCs make a map heavy
+        UUID id = table.map.getId();
+        AtomicInteger calculated = table.counted;
+        table.play.inTransaction(() -> table.fog.recalculateNow(id));
+        assertThat(table.fog.recalculationsDone()).as("not on a map the GM recalculates").isTrue();
+        assertThat(calculated).hasValue(1);
+
+        table.play.inTransaction(() -> table.maps.findById(id).orElseThrow().setAutoRecalculateFog(true));
+        for (int i = 0; i < 3; i++) {
+            table.play.inTransaction(() -> table.fog.autoRecalculate(id));
+            await().atMost(Duration.ofSeconds(20)).until(table.fog::recalculationsDone);
+        }
+        assertThat(calculated).hasValue(1 + 3 + FogService.MOST_AGAIN - 1);
+    }
+
+    /** A stop waits for the fog under way, and says which maps' was not worked out. */
+    @Test
+    void aStopSaysWhichMapsFogWasNotWorkedOut() {
+        Table table = new Table(Duration.ofSeconds(2), Duration.ofMillis(100));
+        UUID id = table.map.getId();
+        Logger logger = (Logger) LoggerFactory.getLogger(FogService.class);
+        ListAppender<ILoggingEvent> logged = new ListAppender<>();
+        logged.start();
+        logger.addAppender(logged);
+        try {
+            table.fog.stop();
+            assertThat(logged.list).isEmpty();
+            table.play.inTransaction(() -> table.maps.findById(id).orElseThrow().setAutoRecalculateFog(true));
+            CountDownLatch end = table.takeAll();
+            table.play.inTransaction(() -> table.fog.recalculateNow(id));
+            table.fog.stop();
+            assertThat(logged.list).singleElement().satisfies(line -> {
+                assertThat(line.getLevel()).isEqualTo(Level.WARN);
+                assertThat(line.getFormattedMessage()).contains(id.toString());
+            });
+            end.countDown();
+            await().atMost(Duration.ofSeconds(10)).until(table.fog::recalculationsDone);
+        } finally {
+            logger.detachAppender(logged);
+        }
     }
 
     /** Asked for on another thread, as this one has the campaign's turn. */

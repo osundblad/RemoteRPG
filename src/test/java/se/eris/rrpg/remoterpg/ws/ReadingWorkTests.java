@@ -153,6 +153,35 @@ class ReadingWorkTests {
         }
     }
 
+    /** Much at once (a long drawing, or a machine that stood still) is not held against who drags a token after it. */
+    @Test
+    void whoDragsATokenAfterMuchAtOnceSoonDoesNotWait_whileAnotherCampaignFloods() {
+        UUID other = UUID.randomUUID();
+        List<ReadingWork.Share> flooding = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            flooding.addAll(Collections.nCopies(8, work.share(other, UUID.randomUUID())));
+        }
+        ReadingWork.Share player = work.share(campaign, anna);
+        player.done(ALL_OF_IT + ReadingWork.PAST_AT_ONCE + 10 * MILLISECOND);
+        long[] until = new long[flooding.size()];
+        long start = now.get();
+
+        for (long passed = 0; passed < 60 * SECOND; passed += 5 * MILLISECOND) {
+            now.set(start + passed);
+            for (int i = 0; i < until.length; i++) {
+                if (until[i] <= passed) {
+                    until[i] = passed + flooding.get(i).done(5 * MILLISECOND);
+                }
+            }
+            if (passed % (40 * MILLISECOND) == 0) {
+                long wait = player.done(A_MOVE);
+                if (passed > 2 * ReadingWork.CALM) {
+                    assertThat(wait).as("after " + passed / SECOND + " s").isZero();
+                }
+            }
+        }
+    }
+
     @Test
     void whoFloodedCountsAsAPlayerAgainWhileTheyPlayOn() {
         ReadingWork.Share share = work.share(campaign, anna);

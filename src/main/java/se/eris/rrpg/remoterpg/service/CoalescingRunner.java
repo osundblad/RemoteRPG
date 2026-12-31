@@ -6,6 +6,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.Executor;
@@ -71,6 +72,11 @@ public final class CoalescingRunner<K> {
         if (queue[0]) {
             executor.execute(() -> run(key));
         }
+    }
+
+    /** What a run is waiting or under way for. */
+    public Set<K> unfinished() {
+        return Set.copyOf(states.keySet());
     }
 
     /** Whether no run is waiting or under way. */

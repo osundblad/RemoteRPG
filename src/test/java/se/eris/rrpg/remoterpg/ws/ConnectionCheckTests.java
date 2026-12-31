@@ -201,6 +201,20 @@ class ConnectionCheckTests {
                 ConnectionCheck.Verdict.ENDED);
     }
 
+    /** A command that waited while its superadmin stopped being one is checked with what is so now, not kept before. */
+    @Test
+    void whoIsASuperadminIsNotKeptAfterAChange() {
+        ConnectionCheck check = at(NOW);
+        when(participants.findById(participant.getId())).thenReturn(Optional.of(participant));
+        when(users.roleOf(ROOT)).thenReturn(Users.ServerRole.SUPERADMIN);
+        assertThat(check.forCommand(visit("http", 1))).isEqualTo(ConnectionCheck.Verdict.HOLDS);
+
+        when(users.roleOf(ROOT)).thenReturn(Users.ServerRole.ADMIN);
+        check.forget(participant.getId());
+
+        assertThat(check.forCommand(visit("http", 1))).isEqualTo(ConnectionCheck.Verdict.ENDED);
+    }
+
     /**
      * A connection of a switch whose handshake read the HTTP session just before somebody signed in on the browser
      * ends: kept before the browser's switches ended, it counts no more; one kept since holds.
@@ -265,6 +279,20 @@ class ConnectionCheckTests {
         check.forget(participant.getId());
         assertThat(check.forCommand(asGm)).isEqualTo(ConnectionCheck.Verdict.DEMOTED);
         assertThat(check.remembered()).isEqualTo(1);
+    }
+
+    /** What was looked up just before a change is not kept once the change has had it forgotten. */
+    @Test
+    void whatWasLookedUpBeforeAChangeIsNotKeptAfterIt() {
+        ConnectionCheck check = at(NOW);
+        when(participants.findById(participant.getId())).thenAnswer(_ -> {
+            check.forget(participant.getId()); // the change comes while the participant is looked up
+            return Optional.of(participant);
+        });
+
+        check.forCommand(asGm);
+
+        assertThat(check.remembered()).isZero();
     }
 
     /** A clock that stands still until moved. */

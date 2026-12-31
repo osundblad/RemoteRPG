@@ -1,8 +1,10 @@
 package se.eris.rrpg.remoterpg.service;
 
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -10,6 +12,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.FogState;
 import se.eris.rrpg.remoterpg.domain.Combat;
@@ -55,9 +58,12 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.BiPredicate;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
@@ -148,6 +154,19 @@ public class FogService {
      * from a spot for the GM, before the rest is left unseen.
      */
     private static final Duration MOST_SEEING = Duration.ofSeconds(2);
+    /** {@link #MOST_SEEING}. */
+    private final Duration mostSeeing;
+    /**
+     * How many more times in a row what is in view on a map is worked out when {@link #MOST_SEEING} was not enough. What
+     * was worked out is kept with the walls, so that each time comes further.
+     */
+    static final int MOST_AGAIN = 3;
+    /** How long a planned stop waits for the recalculations under way. */
+    private static final Duration LONGEST_STOP = Duration.ofSeconds(8);
+    /** {@link #LONGEST_STOP}. */
+    private final Duration longestStop;
+    /** How many times the time was not enough for a map, since it last was; no more than one past the most there are. */
+    private final Map<UUID, Integer> cutShort = new ConcurrentHashMap<>();
     /** The ways PCs went that the next automatic recalculation explores along, by map (see {@link #exploreAlong}). */
     private final PassedWays passed = new PassedWays();
     /** The campaign's tokens, and their characters' descriptions. */
@@ -162,10 +181,21 @@ public class FogService {
      * The runner is handed this service's method before the constructor ends, but calls it only once a run is asked
      * for, which no one can do before the service is made: the "this" escape javac warns of does no harm.
      */
+    @Autowired
     @SuppressWarnings("this-escape")
     public FogService(GameMapRepository maps, FogStateRepository states, ApplicationEventPublisher events,
                       PlatformTransactionManager transactions, FogThreads threads, BoardCaches caches,
                       PlayState state, LightChanges lights, UndoStash undo) {
+        this(maps, states, events, transactions, threads, caches, state, lights, undo, MOST_SEEING, LONGEST_STOP);
+    }
+
+    /** {@code mostSeeing} and {@code longestStop}: how long a heavy map is worked out, and a stop waits. */
+    @SuppressWarnings("this-escape")
+    FogService(GameMapRepository maps, FogStateRepository states, ApplicationEventPublisher events,
+               PlatformTransactionManager transactions, FogThreads threads, BoardCaches caches, PlayState state,
+               LightChanges lights, UndoStash undo, Duration mostSeeing, Duration longestStop) {
+        this.mostSeeing = mostSeeing;
+        this.longestStop = longestStop;
         this.threads = threads;
         this.lights = lights;
         this.undo = undo;
@@ -395,6 +425,7 @@ public class FogService {
             UUID sessionId = state.campaignOf(Kinds.GAME_MAP, mapId);
             if (sessionId == null) {
                 passed.take(mapId); // the map is gone
+                cutShort.remove(mapId);
             } else {
                 threads.inTurn(sessionId, isHeavy -> Boolean.TRUE.equals(
                         inTransaction.execute(_ -> recalculateIfAutomatic(mapId, isHeavy))));
@@ -413,6 +444,7 @@ public class FogService {
         GameMap map = maps.findById(mapId).filter(m -> m.isFogEnabled() && m.isAutoRecalculateFog()).orElse(null);
         if (map == null) {
             passed.take(mapId); // they are not to be explored any more
+            cutShort.remove(mapId);
             return true;
         }
         Scene scene = scene(map);
@@ -420,7 +452,7 @@ public class FogService {
             return false;
         }
         FogThreads.Result<Seen> seen = threads.calculate(isHeavy,
-                () -> see(map, scene, isHeavy ? MOST_SEEING : threads.mostOrdinary()));
+                () -> see(map, scene, isHeavy ? mostSeeing : threads.mostOrdinary()));
         if (!seen.whole() && !isHeavy) {
             return false;
         }
@@ -431,7 +463,39 @@ public class FogService {
             explore(map, scene, seen.value(), ways, isHeavy);
         }
         keep(map, before, scene, seen.value(), true);
+        againIfCutShort(mapId, seen.whole());
         return true;
+    }
+
+    /**
+     * Has a map that the time was not enough for worked out again by itself, if the GM has it so. A few times in all
+     * until the time is enough: on a map it never is, each move would otherwise cost as many.
+     */
+    private void againIfCutShort(UUID mapId, boolean whole) {
+        if (whole) {
+            cutShort.remove(mapId);
+            return;
+        }
+        int times = cutShort.merge(mapId, 1, (before, _) -> Math.min(before + 1, MOST_AGAIN + 2));
+        if (times <= MOST_AGAIN) {
+            autoRecalculate(mapId);
+        } else if (times == MOST_AGAIN + 1) {
+            log.info("What is in view on map {} takes too long to work out; the rest is left unseen", mapId);
+        }
+    }
+
+    /** Waits for the recalculations under way as the server stops, and says which maps' fog was not worked out. */
+    @PreDestroy
+    void stop() {
+        long until = System.nanoTime() + longestStop.toNanos();
+        while (!recalculations.idle() && System.nanoTime() < until) {
+            LockSupport.parkNanos(Duration.ofMillis(20).toNanos());
+        }
+        Set<UUID> left = recalculations.unfinished();
+        if (!left.isEmpty()) {
+            log.warn("The server stops before the fog of war of these maps is worked out; it stays as it was until"
+                    + " something changes on them: {}", left);
+        }
     }
 
     /** The GM's "recalculate" button. */
@@ -439,7 +503,7 @@ public class FogService {
         FogContext before = lockedContext(mapId);
         GameMap map = foggedMap(mapId);
         // Sent even when nothing changed: the GM's button also brings every client up to date.
-        recalculate(map, before);
+        recalculate(map, before, true);
     }
 
     /**
@@ -454,7 +518,7 @@ public class FogService {
         passed.take(mapId); // nor what a PC passed just before
         undo.forgetFog(map.getSessionId(), mapId); // an undone picture must not bring back what was explored
         if (map.isAutoRecalculateFog()) {
-            recalculate(map, before);
+            recalculate(map, before, false);
         } else {
             publish(map, before, fogOf(map, null), null);
         }
@@ -478,7 +542,7 @@ public class FogService {
         UUID id = map.getId();
         boolean fog = map.isFogEnabled();
         if (fog && (!wasFog || (map.isAutoRecalculateFog() && !wasAuto))) {
-            recalculate(map, before);
+            recalculate(map, before, wasFog);
         } else if (!fog && wasFog) {
             // Everything is revealed again.
             if (map.isDark()) {
@@ -503,7 +567,7 @@ public class FogService {
             return;
         }
         if (map.isAutoRecalculateFog()) {
-            recalculate(map, before);
+            recalculate(map, before, false);
         } else {
             publish(map, before, fogOf(map, null), null);
         }
@@ -554,10 +618,15 @@ public class FogService {
             // on recalculates.
             write(map.getId(), kept);
             if (map.isFogEnabled()) {
-                recalculate(map, before);
+                recalculate(map, before, false);
             }
             return;
         }
+        showNothingInView(map, before, kept);
+    }
+
+    /** Has the players see nothing of the map now, but what {@code kept} says they have explored. */
+    private void showNothingInView(GameMap map, FogContext before, Bitmaps kept) {
         int originX = map.getOriginX();
         int originY = map.getOriginY();
         int width = map.getWorldWidth();
@@ -646,12 +715,35 @@ public class FogService {
 
     /**
      * Calculates what the PCs see and have explored, stores it and tells everybody, for a request. The caller has taken
-     * the map's campaign's turn (see {@link #lockedContext}) before it read {@code before}.
+     * the map's campaign's turn (see {@link #lockedContext}) before it read {@code before}. When no thread is free for
+     * it soon, the automatic recalculation does it after the commit. The players keep what they see until then if it
+     * {@code stands}, as it is what they saw before the change too; otherwise they see nothing but what is explored.
+     *
+     * @throws ResponseStatusException 503 when no thread is free for it and the map is recalculated by the GM alone:
+     *                                 later it could show what the GM has changed or hidden since
      */
-    private void recalculate(GameMap map, FogContext before) {
+    private void recalculate(GameMap map, FogContext before, boolean stands) {
+        UUID id = map.getId();
         Scene scene = scene(map);
-        keep(map, before, scene, threads.onRequestInTurn(map.getSessionId(), scene.heavy(), MOST_SEEING,
-                most -> see(map, scene, most)), false);
+        FogThreads.Result<Seen> seen = threads.onRequestInTurn(map.getSessionId(), scene.heavy(), mostSeeing,
+                most -> see(map, scene, most));
+        if (seen != null) {
+            keep(map, before, scene, seen.value(), false);
+            againIfCutShort(id, seen.whole());
+            return;
+        }
+        if (!map.isAutoRecalculateFog()) {
+            throw Errors.unavailable("The server is busy, so the fog of war was not updated; try again in a moment");
+        }
+        if (!stands) {
+            Bitmaps stored = scene.state();
+            if (stored == null) {
+                publish(map, before, fogOf(map, null), null);
+            } else {
+                showNothingInView(map, before, stored);
+            }
+        }
+        autoRecalculate(id);
     }
 
     /**
@@ -705,9 +797,6 @@ public class FogService {
         seenWalls.retain(walls.stream().map(WallDto::id).collect(Collectors.toSet())); // forget deleted walls
         boolean whole = FogCalculator.see(walls, scene.board().objects(), scene.eyes(), scene.lamps(), visible, dim,
                 seenWalls, most, scene.memo());
-        if (!whole && most.equals(MOST_SEEING)) {
-            log.debug("What is in view on map {} took too long to work out; the rest is left unseen", map.getId());
-        }
         explored.or(visible);
         return new FogThreads.Result<>(new Seen(visible, explored, dim, seenWalls), whole);
     }
@@ -792,7 +881,7 @@ public class FogService {
         // What the lamps light is worked out already, more often than not.
         FogCalculator.Memo memo = caches.walls().fogMemo(sessionId, mapId);
         boolean heavy = FogThreads.isHeavy(1, lamps == null ? 0 : lamps.size(), walls.size(), mapObjects);
-        return threads.onRequest(sessionId, heavy, MOST_SEEING, most -> {
+        return threads.onRequest(sessionId, heavy, mostSeeing, most -> {
             FogGrid visible = base.visible().copy();
             FogGrid explored = base.explored().copy();
             SeenWalls seenWalls = SeenWalls.fromBytes(base.seenWalls().toBytes());
