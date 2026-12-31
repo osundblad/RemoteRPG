@@ -1,4 +1,5 @@
-import { decode } from './token-pictures.service';
+import { jpegReading } from './jpeg-parts';
+import { decode, MAX_PIXELS } from './token-pictures.service';
 import { drawScaled, encoded, makeCanvas, TOKEN_PIXELS, TokenPixels } from './token-rendering';
 
 /** The size pictures uploaded for tokens are made unless the campaign says otherwise. */
@@ -53,25 +54,23 @@ export function isStillPicture(data: Uint8Array): boolean {
 }
 
 /**
- * How many passes over its picture the JPEG's data may take, counted no further than one more than {@link MAX_PASSES}:
- * the marks one starts with, wherever they stand, so never too few. The picture's own data has none, and what else a
- * file holds has one by chance in some 65,000 bytes.
+ * Whether the JPEG is quick enough to read on the page, by the size its data has: the one a browser tells of may be a
+ * small part of it, as the file's notes can say so.
  */
-function passes(data: Uint8Array): number {
-  let count = 0;
-  for (let at = 1; at < data.length && count <= MAX_PASSES; at++) {
-    if (data[at] === 0xda && data[at - 1] === 0xff) {
-      count++;
-    }
-  }
-  return count;
+function isQuickToRead(data: Uint8Array): boolean {
+  const jpeg = jpegReading(data);
+  return (
+    jpeg !== null &&
+    jpeg.passes <= MAX_PASSES &&
+    jpeg.width * jpeg.height <= Math.min(MAX_PIXELS, MAX_PASSED_PIXELS / Math.max(1, jpeg.passes))
+  );
 }
 
 /**
  * The picture made smaller for a token: its shorter side at most {@code size} pixels, as a token is filled by it, the
  * proportions kept. It is a WebP, or where the browser cannot write that, a JPEG, or a PNG when some of it is
- * see-through. Null when it is to be uploaded as it is: it is small already, is animated, would hardly get smaller, would
- * take too long to read, or the browser cannot read it.
+ * see-through. Null when it is to be uploaded as it is: it is small already, is animated, would hardly get smaller,
+ * would take too long to read, or the browser cannot read it.
  */
 export async function shrinkPicture(file: File, size: TokenPixels): Promise<File | null> {
   try {
@@ -79,11 +78,10 @@ export async function shrinkPicture(file: File, size: TokenPixels): Promise<File
     if (!isStillPicture(data)) {
       return null;
     }
-    const over = data[0] === 0xff ? passes(data) : 1;
-    if (over > MAX_PASSES) {
+    if (data[0] === 0xff && !isQuickToRead(data)) {
       return null;
     }
-    const source = await decode(file, MAX_PASSED_PIXELS / Math.max(1, over));
+    const source = await decode(file);
     const scale = Math.min(1, size / Math.min(source.width, source.height));
     if (scale === 1 && file.size <= HEAVY_BYTES) {
       return null;

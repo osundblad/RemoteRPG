@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordingContext, RecordingContext } from '../../testing/recording-context';
+import { jpegOf } from '../../testing/jpeg';
 import { isStillPicture, shrinkPicture, tokenPictureSize } from './shrink-picture';
 
 const bytes = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
@@ -130,29 +131,26 @@ describe('shrinkPicture', () => {
   });
 
   describe('of a JPEG in many passes', () => {
-    const jpeg = (passes: number) =>
-      file(5000, 'orc.jpg', '\xff\xd8' + '\xff\xda\0\x02..'.repeat(passes));
-
-    it('reads none of more passes than the server allows', async () => {
-      expect(await shrinkPicture(jpeg(100), 256)).toMatchObject({ name: 'orc.webp' });
-      drawn = [];
-      expect(await shrinkPicture(jpeg(101), 256)).toBeNull();
-      expect(drawn).toEqual([]);
-    });
-
     it.each([
       [100, 2500, 2000, true],
       [100, 2500, 2001, false],
+      [101, 300, 300, false],
       [10, 8000, 6000, true],
-      [100, 9992, 9992, false],
-      [1, 9992, 9992, true],
-      [0, 9992, 9992, true],
-      [0, 10_001, 10_000, false],
+      [1, 10_000, 10_000, true],
+      [1, 10_001, 10_000, false],
     ])('%i passes over %i x %i pixels: read %s', async (passes, width, height, read) => {
-      picture = { width, height };
-      const small = await shrinkPicture(jpeg(passes), 256);
-      expect(small !== null).toBe(read);
+      // The browser may tell of a smaller picture than the one it reads.
+      picture = { width: 960, height: 960 };
+      const given = new File([jpegOf({ width, height, passes })], 'orc.jpg');
+      Object.defineProperty(given, 'size', { value: 5000 });
+      const small = await shrinkPicture(given, 256);
+      expect(small?.name).toBe(read ? 'orc.webp' : undefined);
       expect(pixelsMade).toBe(read ? 1 : 0);
+    });
+
+    it('reads none without a size', async () => {
+      expect(await shrinkPicture(file(5000, 'orc.jpg', '\xff\xd8'), 256)).toBeNull();
+      expect(pixelsMade).toBe(0);
     });
   });
 
