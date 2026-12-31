@@ -8,22 +8,33 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.converter.JacksonJsonMessageConverter;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.messaging.simp.stomp.StompHeaders;
 import org.springframework.messaging.simp.stomp.StompSession;
 import org.springframework.messaging.simp.stomp.StompSessionHandlerAdapter;
+import org.springframework.messaging.support.ChannelInterceptor;
+import org.springframework.messaging.support.ExecutorSubscribableChannel;
 import org.springframework.web.socket.WebSocketHttpHeaders;
 import org.springframework.web.socket.client.standard.StandardWebSocketClient;
 import org.springframework.web.socket.messaging.WebSocketStompClient;
 import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.domain.UserIdentity;
 import se.eris.rrpg.remoterpg.domain.UserStatus;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
 import se.eris.rrpg.remoterpg.repository.UserIdentityRepository;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CalendarFeeds;
+import se.eris.rrpg.remoterpg.store.CampaignOrder;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -63,6 +74,16 @@ class BlockingHttpTests {
     DataSource dataSource;
     @Autowired
     JdbcTemplate jdbc;
+
+    @Autowired
+    SimpUserRegistry connectedUsers;
+    @Autowired
+    CampaignOrder order;
+    @Autowired
+    BoardSnapshots snapshots;
+    @Autowired
+    @Qualifier("clientInboundChannel")
+    ExecutorSubscribableChannel inbound;
 
     private final ObjectMapper json = new ObjectMapper();
     private static final WebSocketContainer CONTAINER = ContainerProvider.getWebSocketContainer();
@@ -387,6 +408,82 @@ class BlockingHttpTests {
         browser.participant(gm);
         assertThat(browser.get("/api/me").statusCode()).as("her login once she is let back in").isEqualTo(401);
         assertThat(stillOpen(connect(browser, gm))).as("a new connection of that login").isNull();
+    }
+
+    /**
+     * A command that waits for its campaign's turn while its sender is blocked is not carried out once the turn comes,
+     * also when the sender's connection had closed before the block.
+     */
+    @ParameterizedTest(name = "her connection closed before the block {0}")
+    @ValueSource(booleans = {false, true})
+    void aCommandWaitingWhileItsSenderIsBlockedIsDropped(boolean closedFirst) throws Exception {
+        long ullaId = uniqueId();
+        HttpTestClient browser = new HttpTestClient(port);
+        signIn(browser, ullaId, "Ulla");
+        UUID ulla = approve(ullaId, false).getId();
+        JsonNode created = HttpTestClient.json(browser.post("/api/sessions", "{\"sessionName\":\"Ulla's game\"}"));
+        String gm = created.get("participantId").asString();
+        UUID campaign = UUID.fromString(created.get("sessionId").asString());
+        ParticipantPrincipal login = new ParticipantPrincipal(UUID.fromString(gm), campaign, Role.GM);
+        var map = TestCampaign.board(snapshots, login, campaign).maps().getFirst();
+        HttpTestClient admin = admin();
+        StompSession socket = opened(connect(browser, gm));
+        String rename = "/app/session/" + campaign + "/map/" + map.id() + "/rename";
+        CompletableFuture<Void> letIn = new CompletableFuture<>();
+        ChannelInterceptor watching = new ChannelInterceptor() {
+            @Override
+            public void afterSendCompletion(Message<?> message, MessageChannel channel, boolean sent, Exception ex) {
+                if (sent && rename.equals(SimpMessageHeaderAccessor.getDestination(message.getHeaders()))) {
+                    letIn.complete(null);
+                }
+            }
+        };
+        inbound.addInterceptor(watching);
+        CompletableFuture<Integer> block;
+        try {
+            order.lock(campaign);
+            try {
+                socket.send(rename, Map.of("name", "Never renamed"));
+                letIn.get(10, TimeUnit.SECONDS);
+                if (closedFirst) {
+                    socket.disconnect();
+                    long until = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+                    while (connectedUsers.getUser(gm) != null) {
+                        assertThat(System.nanoTime()).as("her connection closed").isLessThan(until);
+                        Thread.sleep(10);
+                    }
+                }
+                // On a thread of its own: once her connections and sign-ins have ended it waits for the turn too
+                block = CompletableFuture.supplyAsync(() -> {
+                    try {
+                        return setStatus(admin, ulla, UserStatus.BLOCKED);
+                    } catch (Exception e) {
+                        throw new IllegalStateException(e);
+                    }
+                });
+                awaitNoSessionWith(gm);
+            } finally {
+                order.unlock(campaign);
+            }
+            // Its turn came after the rename's, which by now has been handled or dropped
+            assertThat(block.get(10, TimeUnit.SECONDS)).isEqualTo(200);
+        } finally {
+            inbound.removeInterceptor(watching);
+        }
+
+        assertThat(setStatus(admin, ulla, UserStatus.APPROVED)).isEqualTo(200);
+        assertThat(TestCampaign.board(snapshots, login, campaign).maps().getFirst().name()).isEqualTo(map.name());
+    }
+
+    /** Waits until no browser's HTTP session holds the participant's campaign login: the last a block ends. */
+    private void awaitNoSessionWith(String participant) throws InterruptedException {
+        long until = System.nanoTime() + Duration.ofSeconds(10).toNanos();
+        while (!Integer.valueOf(0).equals(jdbc.queryForObject("select count(*) from spring_session_attributes"
+                + " where attribute_name = ?", Integer.class,
+                "se.eris.rrpg.remoterpg.security.SessionLogin.login." + participant))) {
+            assertThat(System.nanoTime()).as("her sign-in ended").isLessThan(until);
+            Thread.sleep(10);
+        }
     }
 
     /**

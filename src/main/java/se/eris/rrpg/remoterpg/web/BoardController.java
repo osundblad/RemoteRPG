@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.security.Authorization;
 import se.eris.rrpg.remoterpg.security.LoginDetails;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.Principals;
+import se.eris.rrpg.remoterpg.service.BoardLoads;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.DiceRolls;
 
@@ -28,8 +29,10 @@ public class BoardController {
 
     private final BoardSnapshots snapshots;
     private final DiceRolls diceRolls;
+    private final BoardLoads loads;
 
-    public BoardController(BoardSnapshots snapshots, DiceRolls diceRolls) {
+    public BoardController(BoardSnapshots snapshots, DiceRolls diceRolls, BoardLoads loads) {
+        this.loads = loads;
         this.snapshots = snapshots;
         this.diceRolls = diceRolls;
     }
@@ -43,7 +46,8 @@ public class BoardController {
                                @RequestParam(name = "map", required = false) UUID map,
                                ParticipantPrincipal actor, Principal user) {
         UUID signedIn = Principals.detailsOf(user).map(LoginDetails::signedInUserId).orElse(null);
-        return snapshots.snapshot(actor, signedIn, sessionId, "players".equals(view), map);
+        return loads.of(actor.participantId(),
+                () -> snapshots.snapshot(actor, signedIn, sessionId, "players".equals(view), map));
     }
 
     /**
@@ -65,6 +69,6 @@ public class BoardController {
     @GetMapping("/sessions/{sessionId}/maps/{mapId}/preview")
     public MapBoardDto previewMap(@PathVariable UUID sessionId, @PathVariable UUID mapId, @RequestParam double x,
                                   @RequestParam double y, ParticipantPrincipal actor) {
-        return snapshots.previewMap(actor, sessionId, mapId, x, y);
+        return loads.of(actor.participantId(), () -> snapshots.previewMap(actor, sessionId, mapId, x, y));
     }
 }

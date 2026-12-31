@@ -47,7 +47,8 @@ import java.util.concurrent.ConcurrentMap;
  * <p>
  * Every command and subscription is also checked against the participant as they are now ({@link ConnectionCheck}):
  * when they were removed or blocked, or are no longer a game master while the connection is a GM's, the message is
- * dropped and their connections closed, so the app logs in again as they are now, or learns it is out.
+ * dropped and their connections closed, so the app logs in again as they are now, or learns it is out. A command is
+ * checked again once it has its campaign's turn, which it may have waited for ({@link #stillHolds}).
  * <p>
  * A connection subscribes to each destination once, under an id, and until it disconnects: subscribing again (each
  * event would then be sent to it twice, or as many times as it subscribed), under an id it holds, or once it has
@@ -287,6 +288,28 @@ public class InboundGuard implements ExecutorChannelInterceptor {
     /** Whether the connection's campaign login is in the campaign; false without one. */
     private static boolean sentFrom(StompHeaderAccessor accessor, UUID campaign) {
         return Principals.find(accessor.getUser()).map(login -> login.sessionId().equals(campaign)).orElse(false);
+    }
+
+    /**
+     * Whether the login of the connection that sent the command, which was let in before it waited for its campaign's
+     * turn, still holds in that turn ({@link CampaignOrderInterceptor}); when it does not, the command is to be
+     * dropped, and {@link #closeEnded} called once the turn is over.
+     */
+    boolean stillHolds(Message<?> command) {
+        StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(command, StompHeaderAccessor.class);
+        return accessor == null || accessor.getUser() == null || Principals.find(accessor.getUser()).isEmpty()
+                || check.forCommand(accessor.getUser()) == ConnectionCheck.Verdict.HOLDS;
+    }
+
+    /**
+     * Closes the connections of a command's sender whose login holds no more, as for a command just sent. Without the
+     * campaign's turn: a browser that has stopped reading may keep this waiting.
+     */
+    void closeEnded(Message<?> command) {
+        StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(command, StompHeaderAccessor.class);
+        if (accessor != null) {
+            holds(accessor, false);
+        }
     }
 
     /**
