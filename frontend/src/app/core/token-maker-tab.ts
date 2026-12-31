@@ -66,7 +66,7 @@ export class JustAddedTokens {
 
   private readonly own = computed(() => {
     const campaign = this.store.isGm() ? this.store.me()?.sessionId : null;
-    return this.heard().filter((added) => added.campaign === campaign);
+    return campaign ? this.heard().filter((added) => added.campaign === campaign) : [];
   });
   /** The newest first, a few at most. */
   readonly images = computed(() =>

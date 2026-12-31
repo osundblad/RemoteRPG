@@ -12,6 +12,7 @@ import { AuthService } from '../core/auth.service';
 import { LibraryApiService } from '../core/library-api.service';
 import { LIBRARY_TAB, onLibraryAdded } from '../core/library-tab';
 import { TOKEN_MAKER_TAB } from '../core/token-maker-tab';
+import { CLOSE_WAIT_MS } from '../ui/back-to-game';
 import { setTabParticipant } from '../core/tab-login';
 import { TokenPicture } from '../tokens/token-batch';
 import { TokenEditor } from '../tokens/token-editor';
@@ -659,6 +660,27 @@ describe('TokenMakerPage', () => {
       } finally {
         window.name = '';
         board.close();
+      }
+    });
+
+    it('keeps Board when the browser asked about tokens not saved and its user stayed', async () => {
+      const close = vi.spyOn(window, 'close').mockImplementation(() => undefined);
+      window.name = `${TOKEN_MAKER_TAB}p1`;
+      try {
+        const page = await render({ role: 'GM' });
+        await page.add(file('orc.png'));
+        await page.click('Done');
+        vi.useFakeTimers();
+        page.button('Board')!.click();
+        vi.advanceTimersByTime(CLOSE_WAIT_MS);
+        vi.useRealTimers();
+        await page.settle();
+        expect(close).toHaveBeenCalledOnce();
+        expect(page.button('Board')).toBeDefined();
+        expect(page.el.textContent).not.toContain('You can close this one');
+      } finally {
+        vi.useRealTimers();
+        window.name = '';
       }
     });
 
