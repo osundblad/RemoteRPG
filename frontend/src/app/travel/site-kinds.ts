@@ -20,6 +20,7 @@ export const SITE_KINDS: readonly SiteKind[] = [
   { type: 'TOWER', name: 'Tower', icon: 'site-tower' },
   { type: 'CAMP', name: 'Camp', icon: 'site-camp' },
   { type: 'PORT', name: 'Port', icon: 'site-port' },
+  { type: 'SHIPWRECK', name: 'Shipwreck', icon: 'site-shipwreck' },
   { type: 'LANDMARK', name: 'Landmark', icon: 'site-landmark' },
 ];
 

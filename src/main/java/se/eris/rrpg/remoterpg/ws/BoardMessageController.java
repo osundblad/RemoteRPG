@@ -58,6 +58,7 @@ import se.eris.rrpg.remoterpg.dto.HatchingColorCommand;
 import se.eris.rrpg.remoterpg.dto.HatchingCommand;
 import se.eris.rrpg.remoterpg.dto.HeartbeatCommand;
 import se.eris.rrpg.remoterpg.dto.HidePartyCommand;
+import se.eris.rrpg.remoterpg.dto.HideSiteCommand;
 import se.eris.rrpg.remoterpg.dto.ImageOffsetCommand;
 import se.eris.rrpg.remoterpg.dto.ImageScaleCommand;
 import se.eris.rrpg.remoterpg.dto.KeepCardCommand;
@@ -73,6 +74,7 @@ import se.eris.rrpg.remoterpg.dto.MeasureCommand;
 import se.eris.rrpg.remoterpg.dto.MoveEntryCommand;
 import se.eris.rrpg.remoterpg.dto.MoveNoteCommand;
 import se.eris.rrpg.remoterpg.dto.MoveObjectCommand;
+import se.eris.rrpg.remoterpg.dto.MoveSiteCommand;
 import se.eris.rrpg.remoterpg.dto.MoveStrokesCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.MoveWallsCommand;
@@ -823,6 +825,18 @@ public class BoardMessageController {
     public void saveSite(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                          @Payload TravelSiteDto site, ParticipantPrincipal actor) {
         publisher.publish(sessionId, travelMaps.saveSite(actor, sessionId, mapId, site));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/site/move")
+    public void moveSite(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                         @Payload MoveSiteCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, travelMaps.moveSite(actor, sessionId, mapId, cmd));
+    }
+
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/site/hidden")
+    public void hideSite(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                         @Payload HideSiteCommand cmd, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, travelMaps.hideSite(actor, sessionId, mapId, cmd));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/travel/site/remove")

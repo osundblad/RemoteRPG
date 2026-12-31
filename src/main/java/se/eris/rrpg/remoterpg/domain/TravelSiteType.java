@@ -4,7 +4,7 @@ import org.jspecify.annotations.NonNull;
 
 /** What kind of place a {@link TravelSite} is: which sign it has on the map. */
 public enum TravelSiteType {
-    CITY, TOWN, VILLAGE, CASTLE, TEMPLE, RUIN, CAVE, DUNGEON, TOWER, CAMP, PORT, LANDMARK;
+    CITY, TOWN, VILLAGE, CASTLE, TEMPLE, RUIN, CAVE, DUNGEON, TOWER, CAMP, PORT, SHIPWRECK, LANDMARK;
 
     /** The kind in words, as "Cave": the name of a site that was given none. */
     public @NonNull String label() {

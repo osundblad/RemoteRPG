@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.ExploreHexesCommand;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
+import se.eris.rrpg.remoterpg.dto.MoveSiteCommand;
 import se.eris.rrpg.remoterpg.dto.NewTravelMap;
 import se.eris.rrpg.remoterpg.dto.PartyLookCommand;
 import se.eris.rrpg.remoterpg.dto.PictureUse;
@@ -253,10 +254,25 @@ class TravelShoreTests {
         assertThat(save(site(3, null)).travelChange().sites().getFirst().place()).as("not said").isZero();
     }
 
+    @Test
+    void aShipwreckIsASite_calledWhatItIsUntilItHasAName() {
+        TravelSiteDto wreck = new TravelSiteDto(UUID.randomUUID(), 3, TravelSiteType.SHIPWRECK, "", "", "", false, null,
+                0);
+
+        assertThat(save(wreck).travelChange().sites()).singleElement().satisfies(site -> {
+            assertThat(site.type()).isEqualTo(TravelSiteType.SHIPWRECK);
+            assertThat(site.name()).isEqualTo("Shipwreck");
+        });
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {-1, 7})
     void aHexHasSixCorners(int place) {
         refused(() -> save(site(3, place)), HttpStatus.BAD_REQUEST, "or at a corner");
+        TravelSiteDto harbor = site(4, 1);
+        save(harbor);
+        refused(() -> travelMaps.moveSite(gm, sessionId, travelId, new MoveSiteCommand(harbor.id(), 4, place, false)),
+                HttpStatus.BAD_REQUEST, "or at a corner");
     }
 
     @Test

@@ -385,8 +385,6 @@ export class BoardCanvas implements OnDestroy {
   readonly siteMoved = output<{ id: string; hex: number; place: number }>();
   /** GM: a site is to be deleted, by its id. */
   readonly siteRemoved = output<string>();
-  /** GM: the site being moved to where a click puts it, by its id; null for a new one. */
-  readonly movedSite = input<string | null>(null);
   /** GM: how strong the land painted shows over the picture it is painted over, up to 1; null hides the picture. */
   readonly landShare = input<number | null>(null);
   /** The hex of a travel map picked, which is outlined; and one was clicked (null: beside the map) or double-clicked. */
@@ -610,13 +608,6 @@ export class BoardCanvas implements OnDestroy {
       const share = this.landShare();
       if (this.ready() && this.pixi) {
         this.pixi.setLandShare(share);
-      }
-    });
-
-    effect(() => {
-      const id = this.movedSite();
-      if (this.ready() && this.pixi) {
-        this.pixi.setMovedSite(id);
       }
     });
 

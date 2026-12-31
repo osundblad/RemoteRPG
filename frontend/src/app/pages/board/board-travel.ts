@@ -28,8 +28,8 @@ import { NoticeService } from '../../ui/notices';
 import { BoardUndo } from './board-undo';
 import { lazyBoardView } from './board-view';
 
-/** What the GM changes of a site in its window: all but which it is and where. */
-export type SiteEdit = Partial<Omit<TravelSite, 'id' | 'hex' | 'place'>>;
+/** What the GM changes of a site in its window: all but which it is, where, and whether it is hidden. */
+export type SiteEdit = Partial<Omit<TravelSite, 'id' | 'hex' | 'place' | 'hidden'>>;
 
 /**
  * The travel map shown: the hex picked on it, the site to be moved, the sites' open windows, and what the GM
@@ -492,6 +492,14 @@ export class BoardTravel {
     const site = this.site(id);
     if (site) {
       this.withMap((mapId) => this.commands.saveSite(mapId, { ...site, ...edit }));
+    }
+  }
+
+  /** GM: hides a site from the players, or stops hiding it. */
+  setSiteHidden(id: string, hidden: boolean): void {
+    const site = this.site(id);
+    if (site) {
+      this.withMap((mapId) => this.commands.setSiteHidden(mapId, site, hidden));
     }
   }
 

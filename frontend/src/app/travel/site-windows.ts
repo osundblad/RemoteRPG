@@ -19,6 +19,7 @@ import { SiteWindow } from './site-window';
         [zIndex]="50 + travel.depthOf(site.id)"
         [focusName]="site.id === travel.newSiteId()"
         (changed)="travel.editSite(site.id, $event)"
+        (hiddenChanged)="travel.setSiteHidden(site.id, $event)"
         (focusout)="travel.flush(site.id)"
         (focused)="travel.bringToFront(site.id)"
         (mapRequested)="store.selectMap($event)"
