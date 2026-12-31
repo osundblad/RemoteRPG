@@ -35,7 +35,8 @@ export class TokenUploads {
     file: File,
     useOriginal: (original: string, small: string) => void,
   ): Promise<string> {
-    const { imageId, bytes } = await this.uploadQuietly(file);
+    const campaign = this.store.requireSessionId();
+    const { imageId, bytes } = await this.uploadQuietly(file, campaign);
     if (bytes !== null) {
       this.notices.info(
         `Picture made smaller: ${fileSize(file.size)} to ${fileSize(bytes)}.`,
@@ -43,26 +44,53 @@ export class TokenUploads {
           ? undefined
           : {
               label: 'Use the original',
-              run: () => void this.putBack(file, (original) => useOriginal(original, imageId)),
+              run: () =>
+                void this.putBack(file, campaign, (original) => useOriginal(original, imageId)),
             },
       );
     }
     return imageId;
   }
 
-  /** Uploads one of many pictures, telling nothing: its id, and how large it was made, or null when it is as it was. */
-  async uploadQuietly(file: File): Promise<{ imageId: string; bytes: number | null }> {
+  /**
+   * Uploads one of many pictures, telling nothing: its id, and how large it was made, or null when it is as it was. It
+   * is for the {@code campaign} it was chosen in alone: it fails when that has been left meanwhile.
+   */
+  async uploadQuietly(
+    file: File,
+    campaign: string,
+  ): Promise<{ imageId: string; bytes: number | null }> {
+    this.requireStillIn(campaign);
     const size = tokenPictureSize(this.store.board()?.settings?.tokenPictureSize);
     const small = await this.shrink(file, size);
-    const imageId = await this.images.uploadImage(small ?? file, 'TOKEN');
+    const imageId = await this.uploadTo(campaign, small ?? file);
     return { imageId, bytes: small?.size ?? null };
   }
 
-  private async putBack(file: File, use: (original: string) => void): Promise<void> {
+  private async putBack(
+    file: File,
+    campaign: string,
+    use: (original: string) => void,
+  ): Promise<void> {
     try {
-      use(await this.images.uploadImage(file, 'TOKEN'));
+      use(await this.uploadTo(campaign, file));
     } catch (e) {
       this.notices.error(uploadFailure('picture', e));
+    }
+  }
+
+  /** Uploads the file to the campaign, which has to be the one the tab is in, also once the picture is there. */
+  private async uploadTo(campaign: string, file: File): Promise<string> {
+    this.requireStillIn(campaign);
+    const imageId = await this.images.uploadImage(file, 'TOKEN');
+    this.requireStillIn(campaign);
+    return imageId;
+  }
+
+  /** Making a picture smaller takes a while, and a notice outlives its page: another campaign may be open by then. */
+  private requireStillIn(campaign: string): void {
+    if (this.store.me()?.sessionId !== campaign) {
+      throw new Error('the campaign it was chosen in is no longer open');
     }
   }
 }

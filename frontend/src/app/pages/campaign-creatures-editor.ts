@@ -1583,6 +1583,7 @@ export class CampaignCreaturesEditor {
   ): Promise<void> {
     const key = (name: string) => name.trim().toLowerCase();
     const imageIds = new Map<CreatureFile, string>();
+    const campaign = this.store.requireSessionId();
     let smaller = 0;
     // The names the list will have, so pictures go up only for the creatures that will be added or replaced.
     const planned = new Set(this.draft().map((r) => key(r.creature.name)));
@@ -1599,7 +1600,7 @@ export class CampaignCreaturesEditor {
             file.picture.name,
             { type: file.picture.type },
           );
-          const { imageId, bytes } = await this.tokenUploads.uploadQuietly(picture);
+          const { imageId, bytes } = await this.tokenUploads.uploadQuietly(picture, campaign);
           imageIds.set(file, imageId);
           smaller += bytes === null ? 0 : 1;
         } catch (e) {

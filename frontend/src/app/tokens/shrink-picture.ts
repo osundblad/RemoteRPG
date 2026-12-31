@@ -8,6 +8,8 @@ const HEAVY_BYTES = 300 * 1024;
 /** One written anew at the size it had is worth its loss only when it gets at most this share of its file. */
 const WORTH_IT = 0.7;
 const QUALITY = 0.8;
+/** The most passes a JPEG may take to be read here, as many as the server takes: each takes time, on the page. */
+const MAX_PASSES = 100;
 
 /** The campaign's size for token pictures: one of those there are, or the default. */
 export function tokenPictureSize(size: number | null | undefined): TokenPixels {
@@ -46,14 +48,29 @@ export function isStillPicture(data: Uint8Array): boolean {
 }
 
 /**
+ * How many passes over its picture the JPEG's data may take: the marks one starts with, wherever they stand, so never
+ * too few. The picture's own data has none, and what else a file holds has one by chance in some 65,000 bytes.
+ */
+function passes(data: Uint8Array): number {
+  let count = 0;
+  for (let at = data.indexOf(0xff); at >= 0; at = data.indexOf(0xff, at + 1)) {
+    if (data[at + 1] === 0xda) {
+      count++;
+    }
+  }
+  return count;
+}
+
+/**
  * The picture made smaller for a token: its shorter side at most {@code size} pixels, as a token is filled by it, the
  * proportions kept. It is a WebP, or where the browser cannot write that, a JPEG, or a PNG when some of it is
- * see-through. Null when it is to be uploaded as it is: it is small already, is animated, would hardly get smaller, or
- * the browser cannot read it.
+ * see-through. Null when it is to be uploaded as it is: it is small already, is animated, would hardly get smaller, takes
+ * too long to read (the server refuses it), or the browser cannot read it.
  */
 export async function shrinkPicture(file: File, size: TokenPixels): Promise<File | null> {
   try {
-    if (!isStillPicture(new Uint8Array(await file.arrayBuffer()))) {
+    const data = new Uint8Array(await file.arrayBuffer());
+    if (!isStillPicture(data) || (data[0] === 0xff && passes(data) > MAX_PASSES)) {
       return null;
     }
     const source = await decode(file);

@@ -13,9 +13,17 @@ const original = new File(['x'.repeat(10_240)], 'orc.png');
 
 function setup(tokenPictureSize?: number) {
   const uploadImage = vi.fn(async (file: File, _type: string) => `id of ${file.name}`);
+  const me = signal<{ sessionId: string } | null>({ sessionId: 'mine' });
   TestBed.configureTestingModule({
     providers: [
-      { provide: BoardStore, useValue: { board: signal({ settings: { tokenPictureSize } }) } },
+      {
+        provide: BoardStore,
+        useValue: {
+          me,
+          board: signal({ settings: { tokenPictureSize } }),
+          requireSessionId: () => me()!.sessionId,
+        },
+      },
       { provide: CampaignImages, useValue: { uploadImage } },
       { provide: PICTURE_SHRINKER, useValue: shrink },
     ],
@@ -24,6 +32,7 @@ function setup(tokenPictureSize?: number) {
     uploads: TestBed.inject(TokenUploads),
     notices: TestBed.inject(NoticeService),
     uploadImage,
+    enter: (sessionId: string | null) => me.set(sessionId ? { sessionId } : null),
     useOriginal: vi.fn(),
   };
 }
@@ -73,9 +82,52 @@ describe('TokenUploads', () => {
     expect(notices.notices()).toEqual([]);
   });
 
+  it.each(['another', null])(
+    'uploads the original to the campaign it was chosen in alone (now in %s)',
+    async (now) => {
+      const { uploads, notices, uploadImage, useOriginal, enter } = setup();
+      await uploads.upload(original, useOriginal);
+      enter(now);
+      notices.act(notices.notices()[0].id);
+      await vi.waitFor(() => expect(notices.notices()[0]?.kind).toBe('error'));
+      expect(notices.notices()[0].text).toContain('no longer open');
+      expect(uploadImage).toHaveBeenCalledTimes(1);
+      expect(useOriginal).not.toHaveBeenCalled();
+    },
+  );
+
+  it('uploads nothing when the campaign is left while the picture is made smaller', async () => {
+    const { uploads, notices, uploadImage, useOriginal, enter } = setup();
+    let made!: (file: File) => void;
+    shrink.mockReturnValue(new Promise((resolve) => (made = resolve)));
+    const uploading = uploads.upload(original, useOriginal);
+    enter('another');
+    made(small);
+    await expect(uploading).rejects.toThrow('no longer open');
+    expect(uploadImage).not.toHaveBeenCalled();
+    expect(notices.notices()).toEqual([]);
+  });
+
+  it('gives no picture to use when the campaign is left while it is uploaded', async () => {
+    const { uploads, uploadImage, useOriginal, enter } = setup();
+    uploadImage.mockImplementationOnce(async () => {
+      enter('another');
+      return 'late';
+    });
+    await expect(uploads.upload(original, useOriginal)).rejects.toThrow('no longer open');
+  });
+
+  it('refuses the rest of many pictures once their campaign is left', async () => {
+    const { uploads, uploadImage, enter } = setup();
+    enter('another');
+    await expect(uploads.uploadQuietly(original, 'mine')).rejects.toThrow('no longer open');
+    expect(shrink).not.toHaveBeenCalled();
+    expect(uploadImage).not.toHaveBeenCalled();
+  });
+
   it('tells nothing of one of many, but gives how large it was made', async () => {
     const { uploads, notices } = setup();
-    expect(await uploads.uploadQuietly(original)).toEqual({
+    expect(await uploads.uploadQuietly(original, 'mine')).toEqual({
       imageId: 'id of orc.webp',
       bytes: 2048,
     });

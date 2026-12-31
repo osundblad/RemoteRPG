@@ -3,10 +3,11 @@ import dragonbaneSettings from '../../../../src/test/resources/data/Drakar & Dem
   loader: 'text',
 };
 import { HttpErrorResponse } from '@angular/common/http';
-import { computed, signal } from '@angular/core';
+import { computed, signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { BoardStore } from '../core/board.store';
 import { provideBoardStore } from '../../testing/board-store';
 import { addingTables, bodyForm, hitPointsWith } from '../../testing/hit-location-bodies';
 import { campaignSettingsFromYaml } from '../core/campaign-settings-yaml';
@@ -164,10 +165,13 @@ describe('CampaignCreaturesEditor', () => {
     const uploadImage = vi.fn(async (file: File) => `img-${file.name}`);
     const shrink = vi.fn(async (): Promise<File | null> => null);
     const addHitLocationTables = addingTables(board);
+    const me = signal({ sessionId: 's1' });
     TestBed.configureTestingModule({
       providers: [
         ...provideBoardStore({
           board,
+          me,
+          requireSessionId: () => me().sessionId,
           isGm: signal(true),
           addHitLocationTables,
           imageUrl: (id: string) => `/images/${id}`,
@@ -583,6 +587,25 @@ describe('CampaignCreaturesEditor', () => {
     expect(told()).toBe(
       'info: 1 added and 0 replaced from bats.zip; Save keeps them. 1 picture was made smaller.',
     );
+  });
+
+  it('uploads no more pictures of an upload once the campaign is left', async () => {
+    const { upload, uploadImage } = await create();
+    const me = TestBed.inject(BoardStore).me as unknown as WritableSignal<{ sessionId: string }>;
+    uploadImage.mockImplementationOnce(async () => {
+      me.set({ sessionId: 's2' });
+      return 'img-late';
+    });
+    const picture = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const archive = zip([
+      { path: 'Bat.yaml', data: utf8.encode('name: Bat\npicture: Bat.png\n') },
+      { path: 'Bat.png', data: picture },
+      { path: 'Rat.yaml', data: utf8.encode('name: Rat\npicture: Rat.png\n') },
+      { path: 'Rat.png', data: picture },
+    ]);
+    await upload([new File([archive.slice().buffer as ArrayBuffer], 'pets.zip')]);
+    expect(uploadImage).toHaveBeenCalledTimes(1);
+    expect(told()).toContain('no longer open');
   });
 
   it('gives a creature its original picture when asked', async () => {

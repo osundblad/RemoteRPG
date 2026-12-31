@@ -124,6 +124,15 @@ describe('shrinkPicture', () => {
     });
   });
 
+  it('does not read a JPEG that takes more passes than the server allows', async () => {
+    const jpeg = (passes: number) =>
+      file(5000, 'orc.jpg', '\xff\xd8' + '\xff\xda\0\x02..'.repeat(passes));
+    expect(await shrinkPicture(jpeg(100), 256)).toMatchObject({ name: 'orc.webp' });
+    drawn = [];
+    expect(await shrinkPicture(jpeg(101), 256)).toBeNull();
+    expect(drawn).toEqual([]);
+  });
+
   it('leaves alone what moves and what the browser cannot read', async () => {
     expect(await shrinkPicture(file(5000, 'dance.gif', 'GIF89a'), 256)).toBeNull();
     picture = { width: 0, height: 0 };
