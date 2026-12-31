@@ -9,6 +9,11 @@ export default defineConfig({
   // The workers share out single tests rather than whole files, as most are in one (board.spec.ts). No test needs
   // another: those on the board each make a campaign of their own, in browsers of their own.
   fullyParallel: true,
+  // The CI's two parts, each on a machine of its own: the board's tests, and all the others, whatever their files.
+  projects: [
+    { name: 'board', testMatch: '**/board.spec.ts' },
+    { name: 'rest', testIgnore: '**/board.spec.ts' },
+  ],
   // Each test with its time, in the CI too, where it would print a dot for each.
   reporter: 'list',
   // Twice what the longest test took on the CI's slowest machines (60 s), so that a slow one does not fail it.

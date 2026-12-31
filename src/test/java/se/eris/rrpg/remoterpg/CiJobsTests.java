@@ -28,6 +28,17 @@ class CiJobsTests {
         check(workflow());
     }
 
+    /** What the board's part leaves out, the other takes, by the same pattern: a new file is in one of them. */
+    @Test
+    void everyE2eTestIsInOneOfTheTwoProjects() throws IOException {
+        assertThat(Files.readString(Path.of("frontend/playwright.config.ts"))).contains("""
+                  projects: [
+                    { name: 'board', testMatch: '**/board.spec.ts' },
+                    { name: 'rest', testIgnore: '**/board.spec.ts' },
+                  ],
+                """);
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
             jobs:                           | `env: {MAVEN_ARGS: -Dmaven.test.failure.ignore=true}\njobs:`
@@ -42,12 +53,11 @@ class CiJobsTests {
             ` && test "$REST" = success`    | ``
             `  frontend:\n`                 | `  other:\n    name: backend\n  frontend:\n`
             `  frontend:\n`                 | `  other:\n    name: e2e\n  frontend:\n`
-            `        part: [1, 2]`          | `        part: [1]`
+            `        part: [board, rest]`   | `        part: [rest]`
             `    name: e2e tests (`         | `    continue-on-error: true\n    name: e2e tests (`
-            `matrix.part }}/2`              | `matrix.part }}/3`
-            `matrix.part }}/2`              | `matrix.part }}/2 || true`
-            `matrix.part }}/2`              | `matrix.part }}/2 --pass-with-no-tests`
-            `          PWTEST_SHARD_WEIGHTS` | `          PLAYWRIGHT_GREP: help\n          PWTEST_SHARD_WEIGHTS`
+            ` --project=${{ matrix.part }}` | ` --project=rest`
+            ` --project=${{ matrix.part }}` | ` --project=${{ matrix.part }} || true`
+            ` --project=${{ matrix.part }}` | ` --project=${{ matrix.part }} --pass-with-no-tests`
             ` test "$TESTS" = success`      | ` test "$TESTS" != failure`
             `    needs: e2e-tests\n    if: always()\n` | `    needs: e2e-tests\n`
             """)
@@ -97,13 +107,12 @@ class CiJobsTests {
         List<Map<String, Object>> steps = list(parts.remove("steps"));
         assertThat(parts).isEqualTo(yaml("""
                 name: e2e tests (${{ matrix.part }})
-                strategy: {fail-fast: false, matrix: {part: [1, 2]}}
+                strategy: {fail-fast: false, matrix: {part: [board, rest]}}
                 runs-on: ubuntu-latest
                 """));
         assertThat(steps).contains(map(yaml("""
-                run: npm run e2e -- --shard=${{ matrix.part }}/2
+                run: npm run e2e -- --project=${{ matrix.part }}
                 working-directory: frontend
-                env: {PWTEST_SHARD_WEIGHTS: "42:58"}
                 """)));
         assertThat(jobs.get("e2e")).isEqualTo(yaml("""
                 needs: e2e-tests
