@@ -48,6 +48,11 @@ public final class ReadingWork {
     static final long PAST_AT_ONCE = 200 * MILLISECOND;
     static final double PAST = 0.005;
     /**
+     * Or until they have sent only a little for so long: a player who drags a token after much at once has, while who
+     * sends without a pause goes past a little within a second or so, also when they wait in between.
+     */
+    static final long CALM = 3 * SECOND;
+    /**
      * Who takes no more than this besides {@link #FIRST}, at once and as a part of a processor after that, takes
      * little: somewhat more than a player who drags a token without a pause (11 ms a second in all). What they wait
      * for is then the others' doing, and not counted as past what is theirs.
@@ -173,6 +178,8 @@ public final class ReadingWork {
         private final Allowance more = new Allowance(nanos, 0, AT_MOST);
         /** Set once {@link #past} has been used up, until it is full again: a little of it alone changes nothing. */
         private boolean floods;
+        /** When they last sent more than a little, as {@link #nanos} gives it. */
+        private long lastMuch = nanos.getAsLong();
         /** How long the connections are to wait, all of them told so far: a time as {@link #nanos} gives it. */
         private long waitsUntil = nanos.getAsLong();
 
@@ -184,7 +191,7 @@ public final class ReadingWork {
         long done(long work) {
             long rest = work - first.takeUpTo(work);
             long beyondLittle = rest - little.takeUpTo(rest);
-            boolean plays = plays();
+            boolean plays = plays(beyondLittle > 0);
             if (plays) {
                 rest -= ordinary.takeUpTo(campaign.ordinary.takeUpTo(own.takeUpTo(rest)));
             } else {
@@ -206,9 +213,13 @@ public final class ReadingWork {
             return wait;
         }
 
-        /** Whether they count as somebody who plays: again once {@link #past} is full, if they have used it up. */
-        private synchronized boolean plays() {
-            if (floods && past.full()) {
+        /** Whether they count as somebody who plays: again after a while, if they have used {@link #past} up. */
+        private synchronized boolean plays(boolean muchNow) {
+            long now = nanos.getAsLong();
+            if (muchNow) {
+                lastMuch = now;
+            }
+            if (floods && (past.full() || now - lastMuch >= CALM)) {
                 floods = false;
             }
             return !floods;
