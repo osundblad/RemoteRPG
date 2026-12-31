@@ -73,7 +73,6 @@ class FakeCanvas {
   readonly sitePlaced = output<{ hex: number; place: number }>();
   readonly siteMoved = output<{ id: string; hex: number; place: number }>();
   readonly siteRemoved = output<string>();
-  readonly movedSite = input<string | null>();
   readonly landShare = input<number | null>();
   readonly pickedHex = input<number | null>();
   readonly selectedPartyId = input<string | null>();

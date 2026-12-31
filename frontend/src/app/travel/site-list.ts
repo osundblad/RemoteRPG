@@ -38,7 +38,7 @@ const NAME_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
                   ? 'Hidden from players, even when the hex is explored. Click to stop hiding it'
                   : 'Players see it once the hex is explored. Click to hide it'
               "
-              (click)="$event.stopPropagation(); travel.editSite(site.id, { hidden: !site.hidden })"
+              (click)="$event.stopPropagation(); travel.setSiteHidden(site.id, !site.hidden)"
               (dblclick)="$event.stopPropagation()"
               (keydown.enter)="$event.stopPropagation()"
             >

@@ -54,6 +54,6 @@ describe('siteName', () => {
   it('is what the site is until it has a name', () => {
     expect(siteName({ name: '  ', type: 'CAVE' })).toBe('Cave');
     expect(siteName({ name: 'Weis', type: 'CAVE' })).toBe('Weis');
-    expect(new Set(SITE_KINDS.map((kind) => kind.icon)).size).toBe(12);
+    expect(new Set(SITE_KINDS.map((kind) => kind.icon)).size).toBe(SITE_KINDS.length);
   });
 });

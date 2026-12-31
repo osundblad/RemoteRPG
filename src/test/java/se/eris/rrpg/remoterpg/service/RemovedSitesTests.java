@@ -47,6 +47,18 @@ class RemovedSitesTests {
     }
 
     @Test
+    void whetherItWasHiddenIsKnownOnItsOwnMap() {
+        UUID secret = UUID.randomUUID();
+        TravelSite cave = site(secret);
+        cave.setHidden(true);
+        removed.keep(mapId, cave);
+
+        assertThat(removed.wasHidden(mapId, secret)).isTrue();
+        assertThat(removed.wasHidden(mapId, siteId)).isFalse();
+        assertThat(removed.wasHidden(UUID.randomUUID(), secret)).isFalse();
+    }
+
+    @Test
     void aMapKeepsItsLatest_andTakesNothingFromAnother() {
         UUID busy = UUID.randomUUID();
         UUID first = UUID.randomUUID();

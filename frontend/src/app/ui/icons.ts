@@ -1235,6 +1235,12 @@ export const ICONS = {
   'site-port': {
     paths: ['M12 4v17M8 8h8M4 13c0 5 4 8 8 8s8-3 8-8'],
   },
+  /** A site on a travel map: a shipwreck, its bow up and its mast leaning. */
+  'site-shipwreck': {
+    paths: [
+      'M2 7l18 7-3 4H8ZM11 10.5 15 2M10.5 4l7 3M1 21q2.75-2.5 5.5 0q2.75 2.5 5.5 0q2.75-2.5 5.5 0q2.75 2.5 5.5 0',
+    ],
+  },
   /** A site on a travel map: a landmark. */
   'site-landmark': {
     paths: ['M12 3l3 6 6 1-4 5 1 6-6-3-6 3 1-6-4-5 6-1Z'],

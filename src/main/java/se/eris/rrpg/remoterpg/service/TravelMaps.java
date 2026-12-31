@@ -19,6 +19,8 @@ import se.eris.rrpg.remoterpg.domain.TravelWay;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.DismissSuggestionCommand;
 import se.eris.rrpg.remoterpg.dto.ExploreHexesCommand;
+import se.eris.rrpg.remoterpg.dto.HideSiteCommand;
+import se.eris.rrpg.remoterpg.dto.MoveSiteCommand;
 import se.eris.rrpg.remoterpg.dto.NewTravelMap;
 import se.eris.rrpg.remoterpg.dto.PlacePartyCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveSiteCommand;
@@ -416,7 +418,11 @@ public class TravelMaps {
                 times.equals(before) ? NOTHING : TravelChange.builder().times(times).build());
     }
 
-    /** GM only: adds a site, or changes the one with its id. The client gives the id, so it can open it at once. */
+    /**
+     * GM only: adds a site, or changes what the one with its id is, says and leads to. The client gives the id, so it can
+     * open it at once. It never moves a site on the map nor shows a hidden one, as whoever types in it may not have heard
+     * of the latest: {@link #moveSite} and {@link #hideSite} do.
+     */
     public @NonNull BoardEvent saveSite(ParticipantPrincipal actor, UUID sessionId, UUID mapId, TravelSiteDto wanted) {
         GameMap map = access.gmTravelMap(actor, sessionId, mapId);
         TravelMap land = require(mapId);
@@ -429,37 +435,86 @@ public class TravelMaps {
         Map<UUID, UUID> owners = players.of(land);
         TravelKnowledge before = TravelKnowledge.of(land, grid, List.of(),
                 site == null ? List.of() : List.of(site), owners);
-        boolean added = site == null;
-        if (added) {
-            // Looked for again last: one put back meanwhile is let go of only when it is there.
-            if (sites.existsById(wanted.id()) || removed.isKeptElsewhere(mapId, wanted.id())
-                    || sites.existsById(wanted.id())) {
-                throw Errors.badRequest("Site already exists");
-            }
-            if (!removed.isKept(mapId, wanted.id())) {
-                limits.requireRoom(Limit.SITES_PER_MAP, onMap.size(), 1);
-            } else if (onMap.size() >= MAX_SITES) { // one put back finds room for as long as there can be any
-                throw tooManySites();
-            }
-            site = new TravelSite(wanted.id(), sessionId, mapId);
-        }
-        if (onMap.stream().anyMatch(s -> s.getHex() == wanted.hex() && !s.getId().equals(wanted.id()))) {
-            throw Errors.badRequest("There is a site in that hex already");
-        }
-        requireLengths(wanted, added ? removed.lengthsOf(mapId, wanted.id()) : SiteLengths.of(site));
-        boolean moved = !added && site.getHex() != wanted.hex();
-        fill(site, grid, wanted);
-        // A move never shows the players a site they did not know: the GM does, once it is there (the client hides it
-        // as well, but may not know yet what is explored).
-        if (moved && before.sites().isEmpty() && land.isExplored(site.getHex())) {
+        requireLengths(wanted, site == null ? removed.lengthsOf(mapId, wanted.id()) : SiteLengths.of(site));
+        if (site == null) {
+            site = added(sessionId, mapId, grid, onMap, wanted);
+        } else if (wanted.hidden()) { // as a page from before hideSite asks for it
             site.setHidden(true);
         }
+        fill(site, wanted);
         // A map deleted in the meantime is none, rather than a reason to lose what was written.
         site.setLocalMapId(wanted.localMapId() == null || wanted.localMapId().equals(mapId)
                 || maps.findByIdAndSessionId(wanted.localMapId(), sessionId).isEmpty() ? null : wanted.localMapId());
+        return saved(land, grid, site, owners, before);
+    }
+
+    /** A site new to the map, or put back on it, in the hex wanted; not saved yet, nor with its name and texts. */
+    private TravelSite added(UUID sessionId, UUID mapId, TravelGrid grid, List<TravelSite> onMap,
+                             TravelSiteDto wanted) {
+        // Looked for again last: one put back meanwhile is let go of only when it is there.
+        if (sites.existsById(wanted.id()) || removed.isKeptElsewhere(mapId, wanted.id())
+                || sites.existsById(wanted.id())) {
+            throw Errors.badRequest("Site already exists");
+        }
+        if (!removed.isKept(mapId, wanted.id())) {
+            limits.requireRoom(Limit.SITES_PER_MAP, onMap.size(), 1);
+        } else if (onMap.size() >= MAX_SITES) { // one put back finds room for as long as there can be any
+            throw tooManySites();
+        }
+        requireFree(onMap, wanted.hex(), wanted.id());
+        TravelSite site = new TravelSite(wanted.id(), sessionId, mapId);
+        put(site, grid, wanted.hex(), wanted.place());
+        // Whoever puts it back may not have heard yet that it was hidden when it went.
+        site.setHidden(wanted.hidden() || removed.wasHidden(mapId, wanted.id()));
+        return site;
+    }
+
+    /**
+     * GM only: puts a site in another hex, or at another place in its own. That never shows the players one they did not
+     * know: in a hex they have explored it is hidden then, until the GM shows it (the client hides it as well, but may
+     * not know yet what is explored).
+     */
+    public @NonNull BoardEvent moveSite(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MoveSiteCommand cmd) {
+        GameMap map = access.gmTravelMap(actor, sessionId, mapId);
+        TravelMap land = require(mapId);
+        TravelGrid grid = land.grid(map.getGridShape());
+        TravelSite site = BoardValidation.requireOnMap(sites, cmd.siteId(), mapId, "Site");
+        requireFree(sites.findByMapIdOrderByCreatedAt(mapId), cmd.hex(), site.getId());
+        Map<UUID, UUID> owners = players.of(land);
+        TravelKnowledge before = TravelKnowledge.of(land, grid, List.of(), List.of(site), owners);
+        put(site, grid, cmd.hex(), cmd.place());
+        if (land.isExplored(site.getHex())) {
+            site.setHidden(before.sites().isEmpty());
+        } else if (cmd.unhide()) {
+            site.setHidden(false);
+        }
+        return saved(land, grid, site, owners, before);
+    }
+
+    /** GM only: whether the players do not know of a site, even in a hex they have explored. */
+    public @NonNull BoardEvent hideSite(ParticipantPrincipal actor, UUID sessionId, UUID mapId, HideSiteCommand cmd) {
+        GameMap map = access.gmTravelMap(actor, sessionId, mapId);
+        TravelMap land = require(mapId);
+        TravelGrid grid = land.grid(map.getGridShape());
+        TravelSite site = BoardValidation.requireOnMap(sites, cmd.siteId(), mapId, "Site");
+        Map<UUID, UUID> owners = players.of(land);
+        TravelKnowledge before = TravelKnowledge.of(land, grid, List.of(), List.of(site), owners);
+        site.setHidden(cmd.hidden());
+        return saved(land, grid, site, owners, before);
+    }
+
+    private BoardEvent saved(TravelMap land, TravelGrid grid, TravelSite site, Map<UUID, UUID> owners,
+                             TravelKnowledge before) {
         sites.save(site);
-        return changed(mapId, TravelChange.builder().sites(List.of(TravelSiteDto.from(site))).build(),
+        return changed(site.getMapId(), TravelChange.builder().sites(List.of(TravelSiteDto.from(site))).build(),
                 TravelKnowledge.of(land, grid, List.of(), List.of(site), owners).since(before).build());
+    }
+
+    /** Refuses a hex that another site than the one with the id is in. */
+    private static void requireFree(List<TravelSite> onMap, int hex, UUID siteId) {
+        if (onMap.stream().anyMatch(s -> s.getHex() == hex && !s.getId().equals(siteId))) {
+            throw Errors.badRequest("There is a site in that hex already");
+        }
     }
 
     /** GM only: takes a site off the map; saving it again with its id puts it back. */
@@ -581,7 +636,9 @@ public class TravelMaps {
                 throw Errors.badRequest("A site is missing, or there are two in one hex");
             }
             TravelSite site = new TravelSite(UUID.randomUUID(), sessionId, mapId);
-            fill(site, grid, wanted);
+            put(site, grid, wanted.hex(), wanted.place());
+            fill(site, wanted);
+            site.setHidden(wanted.hidden());
             sites.save(site);
         }
     }
@@ -615,20 +672,23 @@ public class TravelMaps {
                 before.gmText());
     }
 
-    /** Gives the site what is wanted of it, checked, but for the map it leads to. */
-    private static void fill(TravelSite site, TravelGrid grid, TravelSiteDto wanted) {
+    /** Puts the site in a hex, at a place in it (null: its middle), both checked. */
+    private static void put(TravelSite site, TravelGrid grid, int hex, @Nullable Integer wanted) {
+        int place = wanted == null ? TravelSite.MIDDLE : wanted;
+        requireBetween(place, TravelSite.MIDDLE, TravelSite.LAST_CORNER, "A site is in the middle of its hex or at a corner");
+        site.setHex(requireHex(grid, hex));
+        site.setPlace(place);
+    }
+
+    /** Gives the site what is wanted of its kind, name and texts, checked. */
+    private static void fill(TravelSite site, TravelSiteDto wanted) {
         if (wanted.type() == null) {
             throw Errors.badRequest("What kind of site it is is missing");
         }
-        site.setHex(requireHex(grid, wanted.hex()));
-        int place = wanted.place() == null ? TravelSite.MIDDLE : wanted.place();
-        requireBetween(place, TravelSite.MIDDLE, TravelSite.LAST_CORNER, "A site is in the middle of its hex or at a corner");
-        site.setPlace(place);
         site.setType(wanted.type());
         site.setName(named(wanted.name(), wanted.type().label(), BoardValidation.MAX_NOTE_TITLE, "A site's name"));
         site.setPlayerText(BoardValidation.noteText(wanted.playerText()));
         site.setGmText(BoardValidation.noteText(wanted.gmText()));
-        site.setHidden(wanted.hidden());
     }
 
     /** The name as people see it ({@link VisibleText}), or {@code otherwise} for none; refused when over {@code most}. */

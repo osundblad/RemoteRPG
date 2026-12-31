@@ -2657,9 +2657,10 @@ map in the window. Drag the map with **Travel**, or with the hand in **Paint**, 
   the way to replace or remove it. It shows only while you paint or put a site somewhere, and never to the players.
 - **Ctrl+Z** takes back a stroke at a time. While you paint, the explored hexes are outlined.
 
-**Sites:** a town, a cave, a temple or another place, at most one in a hex. In **Travel**, click a hex and press
+**Sites:** a town, a cave, a temple, a shipwreck or another place, at most one in a hex. In **Travel**, click a hex and press
 **+ Site**, or use **Sites** in **Paint** and click the map: in the middle of a hex, or near a corner for a
-harbor on the shore or a town at a river's mouth. **Sites** on the right lists them: a click brings a site into the middle
+harbor on the shore or a town at a river's mouth. It goes in the hex you point at, which is outlined, also where a
+site in a hex beside it stands at the same corner. **Sites** on the right lists them: a click brings a site into the middle
 of the board and shows the way there, and a double-click opens it. **Move** in the site's window puts it somewhere else the same way, and so does dragging it with **Sites** in **Paint**. A road in
 the hex reaches the site by itself. The site's window has its name, what
 kind of place it is, a text for the players, a text only for the GM, and **Its own map**. The players find a site when its
