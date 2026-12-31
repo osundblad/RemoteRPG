@@ -1,6 +1,13 @@
 import { pictureTooLarge } from '../core/limits';
 import { fileSize } from '../ui/file-size';
-import { ZipEntry, zipEntries, ZipTooLarge } from '../core/zip-reader';
+import {
+  filesIn,
+  MOST_FILES,
+  roomFor,
+  ZipEntry,
+  zipEntries,
+  ZipTooLarge,
+} from '../core/zip-reader';
 import { Described, LABEL_FILE, readLabelFile } from './label-file';
 
 /** What the upload button takes: pictures, ZIP files of them, and the label file of one that was unpacked. */
@@ -10,8 +17,6 @@ export const UPLOAD_ACCEPT =
 /** The largest ZIP file read, and the most its pictures may unpack to: more than any the server makes (500 MB). */
 const MAX_ZIP_BYTES = 510 * 1024 * 1024;
 const MAX_LABEL_FILE_BYTES = 5 * 1024 * 1024;
-/** The most files of a ZIP file that are looked at, as on the server. */
-const MAX_ZIP_FILES = 2000;
 
 const TYPES = new Map([
   ['png', 'image/png'],
@@ -58,11 +63,6 @@ const isJson = (file: File) => /\.json$/i.test(file.name) || file.type === 'appl
 const baseName = (path: string) => path.slice(path.lastIndexOf('/') + 1);
 const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1);
 const typeOf = (path: string) => TYPES.get(/\.([a-z]+)$/i.exec(path)?.[1].toLowerCase() ?? '');
-
-/** Files archivers and systems put beside the user's own: passed over without a word. */
-const isHidden = (path: string) =>
-  path.split('/').some((part) => part.startsWith('.') || part === '__MACOSX') ||
-  /(^|\/)(thumbs\.db|desktop\.ini)$/i.test(path);
 
 /**
  * The ZIP files being uploaded, one of them in memory at a time: each may be hundreds of megabytes. One is read once to
@@ -155,11 +155,11 @@ async function readZip(
     throw new ZipTooLarge(`${file.name} is larger than ${fileSize(MAX_ZIP_BYTES)}.`);
   }
   // Each with its place: a ZIP file can hold two files of one name.
-  const entries = (await zips.of(file))
-    .map((entry, at) => ({ entry, at, name: entry.name }))
-    .filter((e) => !e.name.endsWith('/') && !isHidden(e.name));
-  if (entries.length > MAX_ZIP_FILES) {
-    throw new ZipTooLarge(`${file.name} holds more than ${MAX_ZIP_FILES} files.`);
+  const all = (await zips.of(file)).map((entry, at) => ({ entry, at, name: entry.name }));
+  // Room for each ZIP file alone: a library is saved as several, uploaded together, and one is in memory at a time.
+  const { files: entries, more } = filesIn(all, roomFor([]));
+  if (more) {
+    throw new ZipTooLarge(`${file.name} holds more than ${MOST_FILES} files.`);
   }
   // In a ZIP file made again from an unpacked one, the pictures and their label file are in a folder.
   const labels = new Map<string, Map<string, Described>>();

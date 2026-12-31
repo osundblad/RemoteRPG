@@ -13,9 +13,10 @@ import java.util.function.LongSupplier;
  * the same for all their connections and still theirs when they connect again. What they send is taken from the first
  * of these that has something left:
  * <ol>
- * <li>a little that is theirs whatever anybody else sends: about what the app takes in the busiest play;</li>
- * <li>ten times as much, as long as their campaign's participants together, and all campaigns together, have not used
- * up what there is of it;</li>
+ * <li>a little that is theirs whatever anybody else sends;</li>
+ * <li>several times what the app takes in the busiest play, as long as their campaign's participants together, and all
+ * campaigns together, have not used up what there is of it, and only for who does not go far past it: who sends without
+ * a pause has none of it, and so leaves it to the others;</li>
  * <li>half of the server's processors, which all participants share, a quarter of one processor each at most. Who takes
  * of it waits until the time for what has been taken has come.</li>
  * </ol>
@@ -40,13 +41,36 @@ public final class ReadingWork {
     /** The same for all campaigns together, for each of the server's processors. */
     static final long ALL_AT_ONCE = SECOND;
     static final double ALL_ALWAYS = 0.125;
+    /**
+     * How much a participant may take past what is theirs, at once and as a part of a processor after that, and still
+     * count as somebody who plays: who takes more has only the first part for themselves until that has filled again.
+     */
+    static final long PAST_AT_ONCE = 200 * MILLISECOND;
+    static final double PAST = 0.005;
+    /**
+     * Who takes no more than this besides {@link #FIRST}, at once and as a part of a processor after that, takes
+     * little: somewhat more than a player who drags a token without a pause (11 ms a second in all). What they wait
+     * for is then the others' doing, and not counted as past what is theirs.
+     */
+    static final long LITTLE_AT_ONCE = 10 * MILLISECOND;
+    static final double LITTLE = 0.012;
+    /**
+     * What those who take little may take without waiting when the others have used up their campaign's part, all
+     * campaigns together, for each of the server's processors: at once, and as a part of it after that. It comes out of
+     * {@link #OF_ALL}, so that it is the others who wait the longer for it, and is enough for a full campaign on four
+     * processors. No wait, however short: the app sends a drag's next step whether or not the last one was read, so
+     * short waits would add up.
+     */
+    static final long CROWDED_AT_ONCE = SECOND / 4;
+    static final double CROWDED = 0.25;
     /** The most of a processor a participant may take with what they send past that. */
     static final double AT_MOST = 0.25;
     /** The part of the server's processors that all of them may take together with what they send past that. */
     static final double OF_ALL = 0.5;
     /**
-     * The part of a processor a campaign's participants get of that however much the others have taken: nobody waits
-     * for the others longer than it takes to come, or than {@link #MOMENT} when that is longer.
+     * The part of a processor a campaign's participants get of that however much the others have taken: who sends far
+     * more than who plays waits for the others no longer than it takes to come, or than {@link #MOMENT} when that is
+     * longer.
      */
     static final double WHATEVER_THE_OTHERS = 1.0 / 64;
     static final long MOMENT = SECOND;
@@ -54,6 +78,8 @@ public final class ReadingWork {
     private final LongSupplier nanos;
     private final Allowance ordinary;
     private final Allowance together;
+    /** What those who take little may take without waiting when others have used up their campaign's part. */
+    private final Allowance crowded;
     private final Map<UUID, Kept> shares = new HashMap<>();
     /** The campaigns, each kept by the shares of its participants, which are held while something of it is used up. */
     private final Map<UUID, WeakReference<Campaign>> campaigns = new HashMap<>();
@@ -67,6 +93,7 @@ public final class ReadingWork {
         this.nanos = nanos;
         this.ordinary = new Allowance(nanos, ALL_AT_ONCE * processors, ALL_ALWAYS * processors);
         this.together = new Allowance(nanos, 0, OF_ALL * processors);
+        this.crowded = new Allowance(nanos, CROWDED_AT_ONCE * processors, CROWDED * processors);
     }
 
     /**
@@ -141,7 +168,11 @@ public final class ReadingWork {
         private final Campaign campaign;
         private final Allowance first = new Allowance(nanos, FIRST_AT_ONCE, FIRST);
         private final Allowance own = new Allowance(nanos, AT_ONCE, ALWAYS);
+        private final Allowance little = new Allowance(nanos, LITTLE_AT_ONCE, LITTLE);
+        private final Allowance past = new Allowance(nanos, PAST_AT_ONCE, PAST);
         private final Allowance more = new Allowance(nanos, 0, AT_MOST);
+        /** Set once {@link #past} has been used up, until it is full again: a little of it alone changes nothing. */
+        private boolean floods;
         /** How long the connections are to wait, all of them told so far: a time as {@link #nanos} gives it. */
         private long waitsUntil = nanos.getAsLong();
 
@@ -151,16 +182,43 @@ public final class ReadingWork {
 
         /** Counts work done, in nanoseconds; how many nanoseconds the connection that did it is to wait, 0 for none. */
         long done(long work) {
-            long past = work - first.takeUpTo(work);
-            past -= ordinary.takeUpTo(campaign.ordinary.takeUpTo(own.takeUpTo(past)));
+            long rest = work - first.takeUpTo(work);
+            long beyondLittle = rest - little.takeUpTo(rest);
+            boolean plays = plays();
+            if (plays) {
+                rest -= ordinary.takeUpTo(campaign.ordinary.takeUpTo(own.takeUpTo(rest)));
+            } else {
+                goesPast(beyondLittle); // so that who only plays from now on counts as such again in time
+            }
             long wait = 0;
-            if (past > 0) {
-                long forOthers = Math.min(together.take(past), Math.max(MOMENT, campaign.least.take(past)));
-                wait = Math.max(more.take(past), forOthers);
-                waitsFor(wait);
+            if (rest > 0) {
+                long forOthers = together.take(rest);
+                if (!plays || beyondLittle > 0 || !crowded.takeAll(rest)) {
+                    if (plays) {
+                        goesPast(Math.min(rest, beyondLittle));
+                    }
+                    long least = Math.max(MOMENT, campaign.least.take(rest));
+                    wait = Math.max(more.take(rest), Math.min(forOthers, least));
+                    waitsFor(wait);
+                }
             }
             kept.held = this; // after it was taken: see Kept#letGo
             return wait;
+        }
+
+        /** Whether they count as somebody who plays: again once {@link #past} is full, if they have used it up. */
+        private synchronized boolean plays() {
+            if (floods && past.full()) {
+                floods = false;
+            }
+            return !floods;
+        }
+
+        /** Counts what they take past what is theirs: once it is too much, they no longer count as somebody who plays. */
+        private synchronized void goesPast(long work) {
+            if (past.takeUpTo(work) < work) {
+                floods = true;
+            }
         }
 
         private synchronized void waitsFor(long wait) {
@@ -179,7 +237,7 @@ public final class ReadingWork {
         }
 
         private boolean unused() {
-            return first.full() && own.full() && more.full() && owed() == 0 && campaign.unused();
+            return first.full() && own.full() && little.full() && past.full() && more.full() && owed() == 0 && campaign.unused();
         }
     }
 
@@ -228,6 +286,16 @@ public final class ReadingWork {
             fill();
             left = Math.max(left - work, (long) (-MOST_AHEAD * rate));
             return left >= 0 ? 0 : (long) (-left / rate);
+        }
+
+        /** Takes the work when there is as much, else nothing; whether it did. */
+        synchronized boolean takeAll(long work) {
+            fill();
+            if (left < work) {
+                return false;
+            }
+            left -= work;
+            return true;
         }
 
         synchronized boolean full() {
