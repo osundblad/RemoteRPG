@@ -22,6 +22,7 @@ import se.eris.rrpg.remoterpg.repository.PlannedSessionRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.security.UserAccess;
 import se.eris.rrpg.remoterpg.store.PlayState;
+import se.eris.rrpg.remoterpg.store.StoreProbe;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -155,8 +156,23 @@ class CampaignTrashTests {
         assertThat(campaigns.findAllByOrderByCreatedAtDesc()).extracting(c -> c.getId())
                 .doesNotContain(campaign.sessionId());
         assertThat(participants.findById(guest.participantId())).isEmpty();
+        assertThat(participants.findByIdAside(guest.participantId())).isEmpty();
+        refused(() -> members.ownParticipant(ownerUser, campaign.participantId()), HttpStatus.NOT_FOUND,
+                "Not your campaign");
         assertThat(participants.findCommitted(List.of(guest.participantId()))).isEmpty();
         refused(() -> archives.exportName(campaign.sessionId()), HttpStatus.NOT_FOUND, "");
+    }
+
+    /** One deleted for good is found no more, in a transaction or outside one, nor kept in memory for the asking. */
+    @Test
+    void oneDeletedForGoodIsNotFound() {
+        delete();
+        trash.deleteForGood(campaign.sessionId());
+
+        assertThat(campaigns.findAlsoInTrash(campaign.sessionId())).isEmpty();
+        state.inNewTransaction(() -> assertThat(campaigns.findAlsoInTrash(campaign.sessionId())).isEmpty());
+        assertThat(state.aside(() -> campaigns.findAlsoInTrash(campaign.sessionId()))).isEmpty();
+        assertThat(StoreProbe.loaded(state, campaign.sessionId())).isFalse();
     }
 
     /** A new campaign never gets the code of one in the trash, which has it again when it is restored. */

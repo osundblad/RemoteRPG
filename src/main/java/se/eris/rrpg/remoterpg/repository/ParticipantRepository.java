@@ -57,12 +57,14 @@ public class ParticipantRepository extends PlayRepository<Participant> {
     }
 
     /**
-     * The participant with this id, whose campaign the database is asked for aside when it is not in memory: reading
-     * the campaign may wait for somebody else who reads it, and who waits keeps no connection. The caller's transaction
-     * has asked the database nothing yet (see {@link PlayState#aside(Supplier)}).
+     * The participant with this id, as {@link #findById} gives them (none when their campaign is in the trash), whose
+     * campaign the database is asked for aside when it is not in memory: reading the campaign may wait for somebody
+     * else who reads it, and who waits keeps no connection. The caller's transaction has asked the database nothing yet
+     * (see {@link PlayState#aside(Supplier)}).
      */
     public Optional<Participant> findByIdAside(UUID id) {
-        return findIn(state.aside(() -> state.campaignOf(kind, id)), id);
+        return findIn(state.aside(() -> state.campaignOf(kind, id)), id)
+                .filter(participant -> !inTrash(participant.getSessionId()));
     }
 
     public Optional<Participant> findByIdAndSessionId(UUID id, UUID sessionId) {
