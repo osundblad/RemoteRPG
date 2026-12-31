@@ -1640,7 +1640,7 @@ class StompRoutesTests {
             firstMap = snapshot().maps().getFirst().id();
             gm = connect(gmLogin);
             gm.subscribe(BoardEventPublisher.gmTopic(campaign));
-            gm.sync(); // listens now: another tab's command may else be handled first, and its event reach nobody
+            gm.listens();
         }
 
         /** The destination of a command about the campaign, e.g. "roll". */
@@ -1681,7 +1681,7 @@ class StompRoutesTests {
             tab.subscribe("/user/queue/handout");
             if (!login.isGm()) {
                 tab.subscribe(BoardEventPublisher.playersTopic(campaign));
-                tab.sync(); // listens now, as the GM's tab above
+                tab.listens();
             }
             return tab;
         }
@@ -1936,6 +1936,14 @@ class StompRoutesTests {
         /** Subscribes to the destination, with an id of its own. */
         void subscribe(String destination) {
             frame("SUBSCRIBE\nid:sub-" + subscriptions.incrementAndGet() + "\ndestination:" + destination + "\n\n");
+        }
+
+        /**
+         * Waits until the tab's subscriptions count: another tab's command may else be handled first, and its event
+         * reach nobody. Nobody has done anything yet that the tab is to hear of, so it has been sent nothing.
+         */
+        void listens() {
+            assertThat(sync()).as("what a tab is sent as it connects").isEmpty();
         }
 
         /** Sends a command with its JSON payload (null for none). */

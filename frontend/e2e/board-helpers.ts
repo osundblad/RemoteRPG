@@ -211,7 +211,8 @@ export async function dismissGettingStarted(gm: Page) {
 
 /**
  * Creates a game on the home page, its GM named Gwen: from the Game Master tools, opened first. It starts with every
- * tool on the board, ticked under Tools on the board in the create form (kept in this guest's browser).
+ * tool on the board, ticked under Tools on the board in the create form (kept in this guest's browser). Its name starts
+ * with E2E, which tells it from people's own campaigns when the tests' are deleted.
  */
 export async function createGame(page: Page, name: string) {
   const tools = page.locator('details.gm-tools');
@@ -223,7 +224,7 @@ export async function createGame(page: Page, name: string) {
   await startTools.locator('summary').click(); // the fold opens: its checkboxes are hidden while it is folded
   await startTools.getByRole('checkbox', { name: 'All tools' }).check();
   await expect(startTools.locator('summary')).toContainText('Draw, Walls, Floors');
-  await form.getByLabel('Campaign name').fill(name);
+  await form.getByLabel('Campaign name').fill(`E2E ${name}`);
   await form.getByLabel('Your name').fill('Gwen');
   await form.getByRole('button', { name: /Create campaign/ }).click();
 }

@@ -539,7 +539,7 @@ test('the GM imports a DD2VTT file with the + after the map tabs, as a new hidde
   page,
 }) => {
   await page.goto('/');
-  await createGame(page, 'E2E import');
+  await createGame(page, 'Import');
   await expectConnected(page);
 
   const room = {

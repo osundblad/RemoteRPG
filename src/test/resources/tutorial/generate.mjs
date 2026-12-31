@@ -436,7 +436,7 @@ const DYSON_SECRET_DOOR = { x: 1295, y: 665 };
 
 /**
  * The part of the board's canvas that the side panels, lying over its sides, leave in sight: what Fit view fits the
- * board in, and where clicks reach the board (as e2e/board.spec.ts finds it).
+ * board in, and where clicks reach the board (as e2e/board-helpers.ts finds it).
  */
 async function visibleBoard(page) {
   const box = await page.locator('.canvas canvas').boundingBox();
