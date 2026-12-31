@@ -32,11 +32,19 @@ export function jpegReading(
   return width && height ? { width, height, passes } : null;
 }
 
-/** Where the next marker is from here on, past the picture's data and the marks in it; the file's length for none. */
+/**
+ * Where the next marker is from here on, past the picture's data and the marks in it; the file's length for none. Those
+ * below 0xc0 mean nothing, and a decoder that looks for where to go on in a pass skips them.
+ */
 function nextMarker(data: Uint8Array, from: number): number {
   for (let at = from; at + 1 < data.length; at++) {
     const marker = data[at + 1];
-    if (data[at] === 0xff && marker > 0x01 && marker !== 0xff && (marker < 0xd0 || marker > 0xd7)) {
+    if (
+      data[at] === 0xff &&
+      marker >= 0xc0 &&
+      marker !== 0xff &&
+      (marker < 0xd0 || marker > 0xd7)
+    ) {
       return at;
     }
   }

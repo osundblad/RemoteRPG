@@ -23,6 +23,11 @@ describe('jpegReading', () => {
     expect(jpegReading(jpegOf({ ...SIZE, passes: 1, before }))?.passes).toBe(2);
   });
 
+  it.each([0x02, 0x5f, 0xbf])('counts the passes after a mark that means nothing (%i)', (mark) => {
+    const before = [...jpegPart(0xda, []), 0, 0xff, mark, 0xff, 0xd0, 0];
+    expect(jpegReading(jpegOf({ ...SIZE, passes: 3, before }))?.passes).toBe(4);
+  });
+
   it('takes the largest of several sizes', () => {
     const before = jpegPart(0xc0, [8, 0, 9, 0xff, 0xff, 1]);
     expect(jpegReading(jpegOf({ ...SIZE, passes: 1, before }))).toMatchObject({
