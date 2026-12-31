@@ -74,6 +74,7 @@ public class TravelMaps {
     private final BoardAccess access;
     private final TravelSuggestions suggestions;
     private final RemovedSites removed;
+    private final SitesHiddenByMoves hiddenByMoves;
     private final ParticipantRepository participants;
     /** What is taken now, on top of the most the code takes. */
     private final Limits limits;
@@ -81,7 +82,8 @@ public class TravelMaps {
 
     public TravelMaps(TravelMapRepository lands, TravelSiteRepository sites, GameMapRepository maps,
                       BoardAccess access, TravelSuggestions suggestions, RemovedSites removed,
-                      ParticipantRepository participants, PartyPlayers players, Limits limits) {
+                      SitesHiddenByMoves hiddenByMoves, ParticipantRepository participants,
+                      PartyPlayers players, Limits limits) {
         this.limits = limits;
         this.players = players;
         this.lands = lands;
@@ -90,6 +92,7 @@ public class TravelMaps {
         this.access = access;
         this.suggestions = suggestions;
         this.removed = removed;
+        this.hiddenByMoves = hiddenByMoves;
         this.participants = participants;
     }
 
@@ -472,7 +475,8 @@ public class TravelMaps {
     /**
      * GM only: puts a site in another hex, or at another place in its own. That never shows the players one they did not
      * know: in a hex they have explored it is hidden then, until the GM shows it (the client hides it as well, but may
-     * not know yet what is explored).
+     * not know yet what is explored). Taking such a move back shows it again where they have not explored, unless a GM
+     * has hidden or shown it since.
      */
     public @NonNull BoardEvent moveSite(ParticipantPrincipal actor, UUID sessionId, UUID mapId, MoveSiteCommand cmd) {
         GameMap map = access.gmTravelMap(actor, sessionId, mapId);
@@ -484,9 +488,13 @@ public class TravelMaps {
         TravelKnowledge before = TravelKnowledge.of(land, grid, List.of(), List.of(site), owners);
         put(site, grid, cmd.hex(), cmd.place());
         if (land.isExplored(site.getHex())) {
-            site.setHidden(before.sites().isEmpty());
-        } else if (cmd.unhide()) {
+            if (before.sites().isEmpty() && !site.isHidden()) {
+                site.setHidden(true);
+                hiddenByMoves.add(mapId, site.getId());
+            }
+        } else if (cmd.unhide() && hiddenByMoves.contains(mapId, site.getId())) {
             site.setHidden(false);
+            hiddenByMoves.forget(mapId, site.getId());
         }
         return saved(land, grid, site, owners, before);
     }
@@ -500,6 +508,7 @@ public class TravelMaps {
         Map<UUID, UUID> owners = players.of(land);
         TravelKnowledge before = TravelKnowledge.of(land, grid, List.of(), List.of(site), owners);
         site.setHidden(cmd.hidden());
+        hiddenByMoves.forget(mapId, site.getId()); // from now on it is as this GM wants it
         return saved(land, grid, site, owners, before);
     }
 
@@ -527,6 +536,7 @@ public class TravelMaps {
         Map<UUID, UUID> owners = players.of(land);
         TravelKnowledge before = TravelKnowledge.of(land, grid, List.of(), List.of(site), owners);
         removed.keep(mapId, site);
+        hiddenByMoves.forget(mapId, site.getId());
         sites.delete(site);
         return changed(mapId, TravelChange.builder().sitesGone(List.of(site.getId())).build(),
                 TravelKnowledge.of(land, grid, List.of(), List.of(), owners).since(before).build());

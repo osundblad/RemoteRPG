@@ -416,6 +416,40 @@ class TravelExploringTests {
             assertThat(move(cave, 3).travelChange().sites()).containsExactly(with(cave, 3, true));
         }
 
+        /** As when another GM shows the site and hides it again, or hides it before the move arrives. */
+        @Test
+        void aMoveTakenBack_leavesOneHiddenThatAGmHasHiddenSince() {
+            show();
+            explore(true, MIDDLE);
+            TravelSiteDto cave = site(CORNER, false, null);
+            save(cave);
+            move(cave, MIDDLE);
+            hide(cave, false);
+            hide(cave, true);
+
+            assertThat(moveBack(cave, CORNER).travelChange().sites()).containsExactly(with(cave, CORNER, true));
+            assertThat(heard(explore(true, CORNER)).sites()).as("nor as its hex is explored").isNull();
+
+            TravelSiteDto camp = site(3, false, null);
+            save(camp);
+            hide(camp, true);
+            move(camp, 4);
+            assertThat(moveBack(camp, 3).travelChange().sites()).containsExactly(with(camp, 3, true));
+        }
+
+        @Test
+        void movedOnAndTypedIn_itIsStillShownAsItsMovesAreTakenBack() {
+            explore(true, MIDDLE, 3);
+            TravelSiteDto cave = site(CORNER, false, null);
+            save(cave);
+            move(cave, MIDDLE);
+            move(cave, 3);
+            save(with(cave, 3, true)); // what is typed in it, as the GM's page has it by now
+
+            move(cave, MIDDLE);
+            assertThat(moveBack(cave, CORNER).travelChange().sites()).containsExactly(cave);
+        }
+
         @Test
         void oneTakenOffMeanwhile_isNotBroughtBackByAMove_norShownByBeingPutBack() {
             show();
