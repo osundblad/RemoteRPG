@@ -302,7 +302,7 @@ describe('TravelCommands', () => {
       expect(store.board()).toBe(before);
       expect(sent).toEqual([]);
 
-      vi.advanceTimersByTime(30_000);
+      vi.advanceTimersByTime(10_000);
       expect(now().gmText).toBe('Wolves');
       const saved = { destination: 'map/m1/travel/site', body: { ...site, gmText: 'Wolves' } };
       expect(sent.filter((c) => c.destination.includes('travel'))).toEqual([saved]);

@@ -124,7 +124,7 @@ const FLASH_MS = 900;
             </label>
             @if (handout().revealed) {
               <p class="hint">
-                Players see changes when you leave the field, or after 30 seconds without typing.
+                Players see changes when you leave the field, or after 10 seconds without typing.
               </p>
             }
             <label class="check">

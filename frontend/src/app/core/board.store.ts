@@ -1,4 +1,4 @@
-import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, effect, inject, Injectable, signal } from '@angular/core';
 import { firstValueFrom, Observable, Subject } from 'rxjs';
 import { apiError } from './api-error';
 import { AuthApiService } from './auth-api.service';
@@ -26,6 +26,7 @@ import { mergeRolls } from './rolls';
 import { steadyInterval } from './steady-timer';
 import { setTabParticipant } from './tab-login';
 import { NoticeService } from '../ui/notices';
+import { UnsavedWork } from '../ui/unsaved-work';
 import {
   AddedReply,
   AddedThing,
@@ -62,7 +63,12 @@ export const OTHERS_DRAG_MS = 15_000;
 /** Slider-like controls send at most this often, but always the last value. */
 const THROTTLE_MS = 100;
 /** How long after the last key a text typed in a window is saved, when its field is not left before that. */
-export const TYPING_PAUSE_MS = 30_000;
+export const TYPING_PAUSE_MS = 10_000;
+/**
+ * How long after it was sent a text has surely reached the server when the connection still stands: longer than a
+ * broken one goes unnoticed (two of the socket's heartbeats).
+ */
+const SURELY_SENT_MS = 30_000;
 /** The pause before trying a failed board load again, doubling with each failure up to the longest. */
 const SYNC_RETRY_MS = 1000;
 /** How long after a change on a hidden map the GM sees as the players the board is loaded again. */
@@ -73,6 +79,8 @@ const MAP_ASK_MS = 10_000;
 /** How many of the rolls that arrived as they were made the store remembers; more than can come between two renders. */
 const LIVE_ROLLS_KEPT = 20;
 /** Said when a change could not be sent: the connection is down. */
+const TEXT_WAITS =
+  'Not connected: what you typed is not saved yet. Keep this page open, and it is saved once the board is back.';
 const NOT_SENT = 'Not connected: that change was not saved. Make it again once the board is back.';
 
 /** How many commands to add things may wait for their answer (see {@link BoardStore.whenAdded}). */
@@ -238,6 +246,14 @@ export class BoardStore {
   private readonly throttles = new Map<string, Throttle>();
   /** Texts typed and not yet saved, by the key their change is throttled under. See {@link holdTyped}. */
   private readonly typed = new Map<string, Typed>();
+  /** Texts sent lately, which a connection that broke unnoticed may have lost. See {@link keepSent}. */
+  private readonly sentTexts = new Map<string, Typed>();
+  /** Whether a text could not be saved as the board is away: the page then asks before it is closed or loaded anew. */
+  private readonly textWaiting = signal(false);
+  /** The connection was made anew since the board was loaded last. */
+  private reconnected = false;
+  /** A text is put into the board shown here alone. */
+  private sendsNothing = false;
 
   /** The real role: decides the join code, admin and the answers to players' requests. */
   readonly isGm = computed(() => this.me()?.role === 'GM');
@@ -329,6 +345,14 @@ export class BoardStore {
   private loginUsedAt = 0;
 
   constructor() {
+    inject(DestroyRef).onDestroy(inject(UnsavedWork).trackDrafts(this.textWaiting));
+    effect((onCleanup) => {
+      if (this.textWaiting()) {
+        const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+        window.addEventListener('beforeunload', ask);
+        onCleanup(() => window.removeEventListener('beforeunload', ask));
+      }
+    });
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.visibilityChanged);
       window.addEventListener('pagehide', this.pageLeft);
@@ -359,6 +383,9 @@ export class BoardStore {
   /** Puts this tab in the campaign; the browser's other campaigns stay logged in for other tabs. */
   enter(info: SessionInfo): void {
     this.flushThrottled(); // changes still waiting go over the connection they were made on, before it is replaced
+    if (this.me()?.sessionId !== info.sessionId || info.role !== 'GM') {
+      this.forgetTyped();
+    }
     setTabParticipant(info.participantId);
     if (this.me()?.sessionId !== info.sessionId) {
       this.newPlayers.set([]); // they joined the campaign this tab was in before
@@ -378,6 +405,7 @@ export class BoardStore {
     this.dismissStayingError();
     this.socket.connect(info.sessionId, info.participantId, info.role === 'GM', {
       onConnected: () => {
+        this.reconnected = true;
         this.heartbeat(); // announce presence at once, then keep the heartbeat going
         void this.sync();
       },
@@ -413,6 +441,7 @@ export class BoardStore {
 
   /** Ends the board of a tab that is no longer in the campaign, and says why. */
   private noLongerIn(message: string | null): void {
+    this.forgetTyped();
     this.stopHeartbeat();
     this.socket.disconnect();
     this.showLastingError(
@@ -476,6 +505,10 @@ export class BoardStore {
   /** Closes the connection and forgets what this tab showed of the campaign. */
   private closeBoard(): void {
     this.flushThrottled(); // what was typed last still goes out before the connection closes
+    if (this.textWaiting()) {
+      this.notices.error('What you typed last was not saved: the connection was lost.');
+    }
+    this.forgetTyped();
     this.stopHeartbeat();
     this.socket.disconnect();
     this.me.set(null);
@@ -809,6 +842,7 @@ export class BoardStore {
       this.savingLoaded(snapshot.unsavedSince ?? null);
       this.showOpening();
       this.addRolls(snapshot.rolls ?? []);
+      this.saveWaiting();
       if (unknownMap || this.syncQueued) {
         // A map was revealed while loading, and the snapshot predates it; or the board was asked for again meanwhile.
         void this.sync();
@@ -1263,6 +1297,9 @@ export class BoardStore {
   }
 
   private throttle(path: string, payload: unknown, options: { item?: string; ms?: number }): void {
+    if (this.sendsNothing) {
+      return;
+    }
     const key = options.item ? `${path}/${options.item}` : path;
     const state = this.throttles.get(key);
     if (state) {
@@ -1289,8 +1326,10 @@ export class BoardStore {
    * Sends at once what is waiting for the pause between sends to end, for the throttle keys that match (every one
    * when none is given), texts typed and not yet saved among it. The next value for them goes out at once again.
    */
-  flushThrottled(matches: (key: string) => boolean = () => true): void {
-    [...this.typed.keys()].filter(matches).forEach((key) => this.saveTyped(key));
+  flushThrottled(matches?: (key: string) => boolean): void {
+    const leaving = !matches; // all of it is asked for as the page, the campaign or the view is left
+    matches ??= () => true;
+    [...this.typed.keys()].filter(matches).forEach((key) => this.saveTyped(key, leaving));
     for (const [key, entry] of this.throttles) {
       if (matches(key)) {
         clearTimeout(entry.timer);
@@ -1307,6 +1346,7 @@ export class BoardStore {
    * {@link flushThrottled} asks for its key (its field is left, its window closed, the page left), and then saves it.
    * Until then the {@link board} does not have it: each change of the board draws much of the page again, which made
    * typing slow. {@code save} is given all fields typed in since the last save, to put into the thing as it is then.
+   * While the board is away the text waits, and is saved once it is back.
    */
   holdTyped<T extends object>(key: string, edit: T, save: (edit: T) => void): void {
     const before = this.typed.get(key);
@@ -1318,14 +1358,89 @@ export class BoardStore {
     });
   }
 
-  /** Saves what was typed under the key, if it is not saved yet; what it sends keeps to the pause between sends. */
-  saveTyped(key: string): void {
+  /**
+   * Saves what was typed under the key, if it is not saved yet; what it sends keeps to the pause between sends. While
+   * the board is away, or loaded after that ({@code leaving} does not wait for a load), it is only shown here.
+   */
+  saveTyped(key: string, leaving = false): void {
     const typed = this.typed.get(key);
-    if (typed) {
-      clearTimeout(typed.timer);
-      this.typed.delete(key);
-      typed.save(typed.edit);
+    if (!typed) {
+      return;
     }
+    clearTimeout(typed.timer);
+    this.typed.delete(key); // before it is saved, which asks for what is typed again
+    const connected = this.connection() === 'connected';
+    const loaded = !this.syncing && this.syncFailures === 0;
+    if (connected && this.seesAsGm() && (loaded || leaving)) {
+      typed.save(typed.edit);
+      this.keepSent(key, typed);
+      return;
+    }
+    if (this.seesAsGm()) {
+      // Shown here all the same, so that a window opened again has it; the board loaded next does not
+      this.sendsNothing = true;
+      try {
+        typed.save(typed.edit);
+      } finally {
+        this.sendsNothing = false;
+      }
+    }
+    this.typed.set(key, { ...typed, timer: undefined, waits: true });
+    if (!connected && !this.textWaiting()) {
+      this.textWaiting.set(true);
+      this.showError(TEXT_WAITS);
+    }
+  }
+
+  /**
+   * Remembers a text just sent for {@link SURELY_SENT_MS}: a connection that broke without a word takes what is sent
+   * for a while yet, and the text is then sent again once the board is back.
+   */
+  private keepSent(key: string, { edit, save }: Typed): void {
+    const before = this.sentTexts.get(key);
+    clearTimeout(before?.timer);
+    const timer = setTimeout(() => {
+      if (this.connection() === 'connected') {
+        this.sentTexts.delete(key);
+      }
+    }, SURELY_SENT_MS);
+    this.sentTexts.set(key, { edit: { ...before?.edit, ...edit }, save, timer });
+  }
+
+  /** The board is loaded: saves the texts that waited for it, and those that may have been lost on the way. */
+  private saveWaiting(): void {
+    if (!this.seesAsGm() || this.connection() !== 'connected') {
+      return; // the players' board has no texts of the GM's to put it with, and a lost connection sends nothing
+    }
+    const keys = new Set(this.waitedFor());
+    if (this.reconnected) {
+      this.reconnected = false;
+      for (const [key, { edit, save, timer }] of this.sentTexts) {
+        clearTimeout(timer);
+        const newer = this.typed.get(key);
+        clearTimeout(newer?.timer);
+        this.typed.set(key, { edit: { ...edit, ...newer?.edit }, save, timer: undefined });
+        keys.add(key);
+      }
+      this.sentTexts.clear();
+    }
+    keys.forEach((key) => this.saveTyped(key));
+    this.textWaiting.set(false);
+  }
+
+  /** The keys of the texts whose pause is over, which wait for the board alone. */
+  private waitedFor(): string[] {
+    return [...this.typed].filter(([, typed]) => typed.waits).map(([key]) => key);
+  }
+
+  /** Lets go of the texts of a campaign this tab is no longer in. */
+  private forgetTyped(): void {
+    [...this.typed.values(), ...this.sentTexts.values()].forEach(({ timer }) =>
+      clearTimeout(timer),
+    );
+    this.typed.clear();
+    this.sentTexts.clear();
+    this.textWaiting.set(false);
   }
 
   /** The page is hidden, closed or loaded anew: what waits is sent while it can be. */
@@ -1348,6 +1463,9 @@ export class BoardStore {
    */
   /** Sends a command; with a {@code requestId} (see {@link whenAdded}), one that adds things is answered. */
   send(path: string, body?: unknown, requestId?: string): void {
+    if (this.sendsNothing) {
+      return;
+    }
     if (!this.socket.send(path, body, requestId)) {
       this.showError(NOT_SENT);
     }
@@ -1434,7 +1552,10 @@ interface Throttle {
 interface Typed {
   readonly edit: object;
   readonly save: (edit: object) => void;
-  readonly timer: ReturnType<typeof setTimeout>;
+  /** Saves it after the pause; none once that is over. */
+  readonly timer: ReturnType<typeof setTimeout> | undefined;
+  /** The pause is over, and it waits for the board to be back. */
+  readonly waits?: boolean;
 }
 
 /** The token, note or object the event moves, if it does. */

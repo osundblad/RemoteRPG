@@ -1812,8 +1812,9 @@ to the campaign, not to a map, and is in **Handouts** in the left panel, after N
 - **Revealed to players**, and whom it is for: **All players (also those who join later)**, or untick it and tick the
   players it is for.
 
-What you type is saved when you leave the field or close the window, or after half a minute without typing; the same goes
-for notes and the sites of travel maps. Once a handout is revealed the players see your changes as they are saved.
+What you type is saved when you leave the field or close the window, or after ten seconds without typing; the same goes
+for notes and the sites of travel maps. While the connection is down it waits, and is saved once the board is back: keep
+the page open until then. Once a handout is revealed the players see your changes as they are saved.
 In the list, the eye reveals a handout or hides it again, quietly: it is in (or gone from) the players' Handouts, marked
 new, but nothing pops up. **Open for players** (in the window, or the megaphone on the row when you point at it) opens
 it on their screens now, revealing it first if it is hidden; a notice tells you how many of its players were here to see
