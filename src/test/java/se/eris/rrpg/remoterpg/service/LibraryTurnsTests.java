@@ -13,6 +13,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.security.LetIn;
+import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.time.Duration;
 import java.util.ArrayList;
@@ -26,6 +27,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -36,10 +38,15 @@ import static se.eris.rrpg.remoterpg.Refusals.refused;
 class LibraryTurnsTests {
 
     private final LetIn letIn = mock(LetIn.class);
-    private final LibraryTurns turns = new LibraryTurns(Duration.ofMillis(50), letIn);
+    private final PlayState state = mock(PlayState.class);
+    private final LibraryTurns turns = new LibraryTurns(Duration.ofMillis(50), letIn, state);
 
     @BeforeEach
     void begin() {
+        doAnswer(asked -> {
+            asked.<Runnable>getArgument(0).run();
+            return null;
+        }).when(state).aside(any(Runnable.class));
         TransactionSynchronizationManager.initSynchronization();
     }
 
@@ -142,7 +149,7 @@ class LibraryTurnsTests {
     /** One browser's changes do not fill the queue: past a few waiting it is refused, and others still wait theirs. */
     @Test
     void aBrowserHasOnlyAFewChangesWaiting() throws Exception {
-        LibraryTurns patient = new LibraryTurns(Duration.ofSeconds(20), letIn);
+        LibraryTurns patient = new LibraryTurns(Duration.ofSeconds(20), letIn, state);
         MockHttpSession busy = new MockHttpSession();
         patient.take();
         try (ExecutorService others = Executors.newCachedThreadPool()) {

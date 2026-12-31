@@ -4,9 +4,12 @@ import com.zaxxer.hikari.HikariDataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -29,8 +32,11 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.GeneratorService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.store.CampaignLoader;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
+import se.eris.rrpg.remoterpg.store.CampaignStore;
 import se.eris.rrpg.remoterpg.store.PlayState;
+import se.eris.rrpg.remoterpg.store.StoreProbe;
 
 import javax.sql.DataSource;
 import java.time.Duration;
@@ -77,6 +83,8 @@ class TurnWithoutAConnectionTests {
     PlatformTransactionManager transactions;
     @Autowired
     DataSource dataSource;
+    @Autowired
+    JdbcTemplate jdbc;
 
     private UUID user;
     private SessionInfo first;
@@ -164,6 +172,50 @@ class TurnWithoutAConnectionTests {
                 () -> members.join(new JoinSessionRequest(first.joinCode(), "Bob", null), null));
 
         assertThat(participants.findBySessionIdOrderByCreatedAt(first.sessionId())).hasSize(2);
+    }
+
+    /**
+     * Who opens an invitation or joins while somebody else reads the campaign into memory waits for that one, who needs
+     * a connection for it, without one.
+     */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aJoinCodeOfACampaignThatIsBeingRead(boolean joins) throws Exception {
+        StoreProbe.awaitIds(state);
+        StoreProbe.forget(state, first.sessionId());
+        HikariDataSource pool = dataSource.unwrap(HikariDataSource.class);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread reader = new Thread(() -> state.committed(first.sessionId()));
+        Thread asker = new Thread(() -> {
+            if (joins) {
+                members.join(new JoinSessionRequest(first.joinCode(), "Bob", null), null);
+            } else {
+                assertThat(members.invite(first.joinCode()).sessionName()).isEqualTo("The River");
+            }
+        });
+        reader.setUncaughtExceptionHandler((_, thrown) -> failure.set(thrown));
+        asker.setUncaughtExceptionHandler((_, thrown) -> failure.set(thrown));
+
+        new TransactionTemplate(transactions).executeWithoutResult(_ -> {
+            jdbc.execute("lock table stroke in access exclusive mode"); // the reader gets no further than this table
+            reader.start();
+            await().atMost(Duration.ofSeconds(10)).until(() -> isIn(reader, CampaignLoader.class));
+            asker.start();
+            await().atMost(Duration.ofSeconds(10)).until(() -> asker.getState() == Thread.State.WAITING
+                    && isIn(asker, CampaignStore.class));
+            await().atMost(Duration.ofSeconds(3)).untilAsserted(() -> assertThat(
+                    pool.getHikariPoolMXBean().getActiveConnections())
+                    .as("connections in use: the lock's and the reader's").isEqualTo(2));
+        });
+
+        reader.join(Duration.ofSeconds(10));
+        asker.join(Duration.ofSeconds(10));
+        assertThat(asker.isAlive()).as("done once the campaign was read").isFalse();
+        assertThat(failure.get()).isNull();
+    }
+
+    private static boolean isIn(Thread worker, Class<?> code) {
+        return Arrays.stream(worker.getStackTrace()).anyMatch(frame -> frame.getClassName().equals(code.getName()));
     }
 
     @Test
