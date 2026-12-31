@@ -13,7 +13,8 @@ const QUALITY = 0.8;
 const MAX_PASSES = 100;
 /**
  * The most pixels a JPEG may have in all its passes together to be read here: each pass goes over the whole picture
- * while the page waits, a quarter of a second for this many. A photo of 48 million pixels in ten passes is within it.
+ * while the page waits, a quarter to two thirds of a second for this many. A photo of 48 million pixels in ten passes
+ * is within it.
  */
 const MAX_PASSED_PIXELS = 500_000_000;
 

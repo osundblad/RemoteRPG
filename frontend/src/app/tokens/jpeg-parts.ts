@@ -16,7 +16,8 @@ export interface JpegPicture {
  * The first picture of the JPEG, with only what tells how it looks, as the server keeps it (JpegParts): its data, how
  * its colors are written, its color profile and which way it is turned. Browsers read more of what a file holds, such
  * as a second picture that says how bright the first is, however large that is: given these parts, they read what is
- * counted here and nothing else. Null when it is no JPEG, or one without a size.
+ * counted here and nothing else. Null when it is no JPEG, one without a size, or one written in a way that browsers do
+ * not read but show as an empty picture (arithmetic coding).
  */
 export function firstPicture(data: Uint8Array<ArrayBuffer>): JpegPicture | null {
   if (data[0] !== 0xff || data[1] !== 0xd8) {
@@ -35,6 +36,9 @@ export function firstPicture(data: Uint8Array<ArrayBuffer>): JpegPicture | null 
       passes++;
       parts.push(data.subarray(at, next));
     } else if (marker < 0xe0) {
+      if (isFrame(marker) && marker > 0xc8) {
+        return null;
+      }
       if (isFrame(marker) && at + 8 < data.length) {
         // A file has one; should there be more, the largest counts.
         height = Math.max(height, (data[at + 5] << 8) | data[at + 6]);

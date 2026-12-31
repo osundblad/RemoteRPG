@@ -64,6 +64,10 @@ describe('firstPicture', () => {
 
   it.each([
     ['another file', [0x89, 0x50]],
+    [
+      'one in arithmetic coding',
+      [...jpegOf({ ...SIZE, passes: 1, before: jpegPart(0xca, [8, 0, 9, 0, 9, 1]) })],
+    ],
     ['nothing', []],
     ['one cut off before its size', [...jpegOf({ ...SIZE, passes: 1 }).subarray(0, 8)]],
     ['one of 0xff alone', [0xff, 0xd8, ...Array<number>(100).fill(0xff)]],
