@@ -417,7 +417,7 @@ class PlayWhileTheDatabaseIsAwayTests {
         ParticipantPrincipal player = new ParticipantPrincipal(joined.id(), sessionId, joined.role());
         AWAY.set(true);
 
-        assertThat(access.activeParticipant(player.participantId(), new UserAccess.KeptWith(userId, 0))).isPresent();
+        assertThat(access.activeParticipant(player, new UserAccess.KeptWith(userId, 0))).isPresent();
         assertThat(users.signInOf(account).role()).isEqualTo(Users.ServerRole.PENDING);
         dice.roll(player, sessionId, new RollCommand("d20", false, null, false, null, null, null));
 

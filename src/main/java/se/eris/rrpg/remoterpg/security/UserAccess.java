@@ -300,27 +300,32 @@ public class UserAccess {
      * The participant as they are now (see {@link ParticipantNow}), while they still exist.
      */
     public Optional<ParticipantNow> participantNow(UUID participantId) {
-        return participants.findById(participantId).map(participant -> {
-            Users.LoginsOf user = participant.getUserId() == null ? null
-                    : users.loginsOf(Set.of(participant.getUserId())).get(participant.getUserId());
-            return user == null ? new ParticipantNow(participant, null)
-                    : new ParticipantNow(participant, user.timesBlocked(), user.ways());
-        });
+        return participants.findById(participantId).map(this::now);
+    }
+
+    private ParticipantNow now(Participant participant) {
+        Users.LoginsOf user = participant.getUserId() == null ? null
+                : users.loginsOf(Set.of(participant.getUserId())).get(participant.getUserId());
+        return user == null ? new ParticipantNow(participant, null)
+                : new ParticipantNow(participant, user.timesBlocked(), user.ways());
     }
 
     /**
      * The participant of a campaign login as they are now, when the login still works: they still exist, are the
      * place of the user they were when the login was made, and are no user who is blocked now nor has been blocked
-     * since ({@code kept}: see {@link #keptWithFor}). Empty otherwise.
+     * since ({@code kept}: see {@link #keptWithFor}). Empty otherwise. They are looked up in the login's campaign, so
+     * that a check within a transaction keeps no connection while the campaign is read into memory.
      */
-    public Optional<Participant> activeParticipant(UUID participantId, KeptWith kept) {
-        return participantNow(participantId).filter(now -> now.counts(kept)).map(ParticipantNow::participant);
+    public Optional<Participant> activeParticipant(ParticipantPrincipal login, KeptWith kept) {
+        return participants.findOutOfTrash(login.participantId(), login.sessionId())
+                .map(this::now).filter(now -> now.counts(kept)).map(ParticipantNow::participant);
     }
 
     /**
-     * Which of a browser's campaign logins still work, as {@link #activeParticipant(UUID, KeptWith)}: the logins are
-     * given as the participant's id and what the login was kept with; their participants as committed, which are not
-     * read into memory for this.
+     * Which of a browser's campaign logins still work, as
+     * {@link #activeParticipant(ParticipantPrincipal, KeptWith)}: the logins are given as the
+     * participant's id and what the login was kept with; their participants as committed, which are not read into
+     * memory for this.
      */
     public @NonNull Set<UUID> working(Map<UUID, KeptWith> logins) {
         return working(logins, participants.findCommitted(logins.keySet()));

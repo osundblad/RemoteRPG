@@ -436,6 +436,12 @@ the answer does not tell which.
   sees it. A change over HTTP waits for its campaign's turn only when its campaign login is in that campaign or the
   browser is signed in by an approved user; anybody else (also a sign-in waiting for approval) does not wait
   for it, and so cannot hold up the campaign.
+- What a WebSocket connection sends is read at 2 MB a second at most, once it has sent 2 MB, counted as unpacked and
+  with 1 KB for each piece, pings included (`ReadingPace`). The work it makes counts for its participant, over all
+  their connections and when they connect again (`ReadingWork`): a little is theirs whatever anybody else sends, ten
+  times as much as long as their campaign has not used up its part of it, and what they take past that comes out of half
+  of the server's processors, which all participants share, a quarter of one processor each at most. A client that sends
+  more is slowed down. Once a connection is closed, little more of what it sent is read.
 - A WebSocket command may come in 32 messages at most and be 128 KB (`ClientFrames`), and the connection that sends more
   of one is closed. What has come of it is read only when it may be whole. The app sends each command in one message.
 

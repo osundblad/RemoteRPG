@@ -157,6 +157,7 @@ class CampaignTrashTests {
                 .doesNotContain(campaign.sessionId());
         assertThat(participants.findById(guest.participantId())).isEmpty();
         assertThat(participants.findByIdAside(guest.participantId())).isEmpty();
+        assertThat(participants.findOutOfTrash(guest.participantId(), campaign.sessionId())).isEmpty();
         refused(() -> members.ownParticipant(ownerUser, campaign.participantId()), HttpStatus.NOT_FOUND,
                 "Not your campaign");
         assertThat(participants.findCommitted(List.of(guest.participantId()))).isEmpty();

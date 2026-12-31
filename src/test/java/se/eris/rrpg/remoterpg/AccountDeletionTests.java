@@ -269,7 +269,7 @@ class AccountDeletionTests {
             delete(id -> {
                 assertThat(id).isEqualTo(leaving.getId());
                 assertThat(campaigns.findById(owned.sessionId())).isPresent();
-                assertThat(access.activeParticipant(owned.participantId(), new UserAccess.KeptWith(id, 0))).isEmpty();
+                assertThat(access.activeParticipant(login(owned), new UserAccess.KeptWith(id, 0))).isEmpty();
                 signedInAs.add(signIn());
             }, _ -> signedInAs.add(signIn()));
 
@@ -292,7 +292,7 @@ class AccountDeletionTests {
             assertThat(users.findById(leaving.getId())).isEmpty();
             assertThat(made).singleElement().satisfies(late -> {
                 assertThat(campaigns.findById(late.sessionId())).isEmpty();
-                assertThat(access.activeParticipant(late.participantId(),
+                assertThat(access.activeParticipant(login(late),
                         new UserAccess.KeptWith(leaving.getId(), 0))).isEmpty();
             });
         }
@@ -317,9 +317,9 @@ class AccountDeletionTests {
             }, cutOff::add)).hasMessage("not closed");
 
             assertThat(signIn()).isEqualTo(ServerRole.USER);
-            assertThat(access.activeParticipant(owned.participantId(),
+            assertThat(access.activeParticipant(login(owned),
                     new UserAccess.KeptWith(leaving.getId(), 0))).isEmpty();
-            assertThat(access.activeParticipant(owned.participantId(),
+            assertThat(access.activeParticipant(login(owned),
                     new UserAccess.KeptWith(leaving.getId(), 1))).isPresent();
         }
 
@@ -533,5 +533,9 @@ class AccountDeletionTests {
             assertThatThrownBy(() -> deletion.preview(admin, UUID.randomUUID(), false))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.NOT_FOUND));
         }
+    }
+
+    private static ParticipantPrincipal login(SessionInfo place) {
+        return new ParticipantPrincipal(place.participantId(), place.sessionId(), place.role());
     }
 }

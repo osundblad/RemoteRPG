@@ -824,7 +824,7 @@ class HotPathTests {
         ParticipantPrincipal member = signedInMember(false);
         UUID userId = access.participantNow(member.participantId()).orElseThrow().participant().getUserId();
 
-        withoutTheDatabase(() -> assertThat(access.activeParticipant(member.participantId(),
+        withoutTheDatabase(() -> assertThat(access.activeParticipant(member,
                 new UserAccess.KeptWith(userId, 0))).isPresent());
         withoutTheDatabase(() -> assertThat(users.timesBlocked(Set.of(userId))).containsEntry(userId, 0));
     }

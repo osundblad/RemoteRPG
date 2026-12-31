@@ -27,10 +27,13 @@ import org.springframework.web.socket.config.annotation.WebSocketTransportRegist
 import org.springframework.web.socket.handler.WebSocketHandlerDecorator;
 import org.springframework.web.socket.messaging.StompSubProtocolHandler;
 import org.springframework.web.socket.messaging.SubProtocolWebSocketHandler;
+import org.springframework.web.socket.server.support.DefaultHandshakeHandler;
 import se.eris.rrpg.remoterpg.ws.CampaignOrderInterceptor;
 import se.eris.rrpg.remoterpg.ws.ClientFrames;
 import se.eris.rrpg.remoterpg.ws.InboundGuard;
+import se.eris.rrpg.remoterpg.ws.PacedUpgradeStrategy;
 import se.eris.rrpg.remoterpg.ws.ParticipantSockets;
+import se.eris.rrpg.remoterpg.ws.ReadingWork;
 import se.eris.rrpg.remoterpg.ws.StompLoginResolver;
 import se.eris.rrpg.remoterpg.ws.WaitingFrames;
 
@@ -74,7 +77,8 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     @Override
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         // Same-origin only unless extra origins are configured (needed e.g. for a separate dev server).
-        var endpoint = registry.addEndpoint("/ws");
+        var endpoint = registry.addEndpoint("/ws")
+                .setHandshakeHandler(new DefaultHandshakeHandler(new PacedUpgradeStrategy(new ReadingWork())));
         if (extraAllowedOrigins.length > 0) {
             endpoint.setAllowedOriginPatterns(extraAllowedOrigins);
         }

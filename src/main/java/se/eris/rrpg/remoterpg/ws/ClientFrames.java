@@ -210,6 +210,7 @@ public class ClientFrames extends StompDecoder {
         try {
             WaitingFrames.readsInAll(byteBuffer.remaining());
             frames = super.decode(byteBuffer, partialMessageHeaders);
+            ReadingPace.commandsRead(frames.size());
             if (order != null && byteBuffer.hasRemaining()) {
                 requireLength(partialMessageHeaders);
             }

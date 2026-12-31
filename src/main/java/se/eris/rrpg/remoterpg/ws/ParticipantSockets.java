@@ -166,6 +166,9 @@ public class ParticipantSockets implements WebSocketHandlerDecoratorFactory {
 
             @Override
             public void afterConnectionClosed(WebSocketSession session, CloseStatus status) throws Exception {
+                if (session.getAttributes().get(ReadingPace.ATTRIBUTE) instanceof ReadingPace pace) {
+                    pace.end();
+                }
                 if (refused(session)) {
                     return;
                 }
