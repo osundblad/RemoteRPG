@@ -1,10 +1,12 @@
 import { HttpErrorResponse } from '@angular/common/http';
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter } from '@angular/router';
 import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../../testing/api';
-import { chooseFile } from '../../../testing/dom-helpers';
+import { provideBoardStore } from '../../../testing/board-store';
+import { chooseFiles } from '../../../testing/dom-helpers';
 import { picture, pictureUse } from '../../../testing/pictures';
 import {
   CampaignPicture,
@@ -14,6 +16,7 @@ import {
   ImagesDeleted,
 } from '../../core/models';
 import { ConfirmService } from '../../ui/confirm';
+import { UnsavedWork } from '../../ui/unsaved-work';
 import { PICTURE_LIGHTENER, PICTURE_SHRINKER } from '../../uploads/picture-uploads.service';
 import { Notice, NoticeService } from '../../ui/notices';
 import { CampaignPicturesPage } from './campaign-pictures-page';
@@ -37,9 +40,21 @@ interface Options {
   /** The picture the address names. */
   added?: string;
   load?: () => Observable<CampaignPictures>;
+  /** The campaign the tab is in, and as what; the page's own as its GM unless given, and null for none. */
+  me?: { role: string; sessionId: string } | null;
 }
 
-async function render({ pictures = ALL, from, added, load }: Options = {}) {
+async function render({
+  pictures = ALL,
+  from,
+  added,
+  load,
+  me = { role: 'GM', sessionId: 'c1' },
+}: Options = {}) {
+  const tab = signal(me);
+  const uploadImage = vi.fn((file: File, _type: string): Promise<string> =>
+    Promise.resolve(`new-${file.name}`),
+  );
   /** Makes each file a tenth of what it was, but for one named as if it cannot be. */
   const tenth = (file: File) =>
     Promise.resolve(
@@ -91,6 +106,7 @@ async function render({ pictures = ALL, from, added, load }: Options = {}) {
           },
         },
       },
+      ...provideBoardStore({ me: tab, board: signal(null), uploadImage }),
       { provide: PICTURE_SHRINKER, useValue: shrink },
       { provide: PICTURE_LIGHTENER, useValue: lighten },
       ...provideApi({
@@ -175,6 +191,8 @@ async function render({ pictures = ALL, from, added, load }: Options = {}) {
     imageFile,
     makeImageSmaller,
     putOriginalImageBack,
+    uploadImage,
+    tab,
   };
 }
 
@@ -671,6 +689,224 @@ describe('CampaignPicturesPage', () => {
     });
   });
 
+  describe('adding pictures', () => {
+    const file = (name: string, size = 1000) => new File([new Uint8Array(size)], name);
+    const refusal = (status: number) =>
+      new HttpErrorResponse({ status, error: { message: 'That is no picture' } });
+
+    /** The page, whose list has what was uploaded once it is loaded again. */
+    async function adding() {
+      const now = [...ALL];
+      const page = await render({
+        load: () => of({ campaignName: 'Lost Mines', tokenPictureSize: 256, pictures: [...now] }),
+      });
+      page.uploadImage.mockImplementation((f, type) => {
+        const id = `new-${f.name}`;
+        now.push(picture(id, f.name, { type: type as 'TOKEN' }));
+        return Promise.resolve(id);
+      });
+      const choose = async (...files: File[]) => {
+        chooseFiles(page.root, files, 'pictures');
+        await page.settle();
+      };
+      return { ...page, choose };
+    }
+
+    it('adds the files as the kind shown, in order, and shows and tells of them', async () => {
+      const heard = vi.fn();
+      const channel = vi.spyOn(BroadcastChannel.prototype, 'postMessage').mockImplementation(heard);
+      const page = await adding();
+      await page.chooseTab('Handouts');
+      await page.choose(file('a.png'), file('b.png'));
+
+      expect(page.uploadImage.mock.calls.map(([f, type]) => [f.name, type])).toEqual([
+        ['a.png', 'HANDOUT'],
+        ['b.png', 'HANDOUT'],
+      ]);
+      expect(page.lighten).toHaveBeenCalledWith(expect.any(File), 1024 * 1024);
+      expect(page.cards()).toEqual(['a.png', 'b.png']);
+      expect(told()).toEqual([
+        {
+          kind: 'success',
+          text: 'Added 2 pictures to Handouts. 2 were made smaller: 2 KB to 200 B.',
+        },
+      ]);
+      expect(heard.mock.calls[0][0]).toMatchObject({
+        campaign: 'c1',
+        images: [
+          { id: 'new-a.png', type: 'HANDOUT' },
+          { id: 'new-b.png', type: 'HANDOUT' },
+        ],
+      });
+      channel.mockRestore();
+    });
+
+    it("gives tokens the campaign's size, and leaves a map alone up to a larger file", async () => {
+      const page = await adding();
+      await page.chooseTab('Tokens');
+      await page.choose(file('orc.png'));
+      await page.chooseTab('Backgrounds');
+      await page.choose(file('map.png'));
+      expect(page.shrink).toHaveBeenCalledExactlyOnceWith(expect.any(File), 256);
+      expect(page.lighten).toHaveBeenCalledExactlyOnceWith(expect.any(File), 5 * 1024 * 1024);
+    });
+
+    it('goes on past files the server refuses, and names them with the reason they share', async () => {
+      const page = await adding();
+      page.uploadImage
+        .mockRejectedValueOnce(refusal(400))
+        .mockRejectedValueOnce(refusal(400))
+        .mockRejectedValueOnce(refusal(400));
+      await page.choose(file('1.pdf'), file('2.pdf'), file('3.pdf'), file('Tight'));
+      expect(told()).toEqual([
+        {
+          kind: 'warning',
+          text: 'Added 1 of 4 pictures to Backgrounds. Not added: 1.pdf, 2.pdf, 3.pdf. Could not upload the picture: That is no picture.',
+        },
+      ]);
+    });
+
+    it('tells the other tabs also when the pictures could not be loaded again', async () => {
+      const heard = vi.spyOn(BroadcastChannel.prototype, 'postMessage').mockReturnValue();
+      const page = await adding();
+      page.campaignPictures.mockReturnValueOnce(throwError(() => new Error('away')));
+      await page.choose(file('a.png'));
+      expect(heard).toHaveBeenCalledExactlyOnceWith({ campaign: 'c1', images: [] });
+      expect(told().map((t) => t.text)).toContainEqual(expect.stringContaining('Added 1 picture'));
+      heard.mockRestore();
+    });
+
+    it('does not say that a file was not added when the server gave no answer', async () => {
+      const page = await adding();
+      page.uploadImage.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+      await page.choose(file('a.png'));
+      expect(told()).toEqual([
+        {
+          kind: 'warning',
+          text: 'Perhaps not added: a.png. Could not upload the picture: the server cannot be reached. Choose them again to be sure: one that is there already is not added twice.',
+        },
+      ]);
+    });
+
+    it('leaves what was added out of a question about deleting the unused that is open', async () => {
+      const page = await adding();
+      await page.chooseTab('Tokens');
+      await page.setUnusedOnly(true);
+      let answer: () => void = () => undefined;
+      const add = page.uploadImage.getMockImplementation()!;
+      page.uploadImage.mockImplementationOnce(async (f, type) => {
+        await new Promise<void>((resolve) => (answer = resolve));
+        return add(f, type);
+      });
+      await page.choose(file('new.png'));
+      page.button('Delete 2 unused')!.click();
+      await page.settle();
+      answer();
+      await page.settle();
+      expect(page.cards()).toContain('new.png');
+
+      page.button('Delete 2 pictures')!.click();
+      await page.settle();
+      expect(page.deleteUnusedImages.mock.calls[0][1]).toHaveLength(2);
+      expect(page.deleteUnusedImages.mock.calls[0][1]).not.toContain('new-new.png');
+    });
+
+    it('leaves what cannot be seen or turns the text round out of the names', async () => {
+      const page = await adding();
+      page.uploadImage.mockRejectedValue(refusal(400));
+      await page.choose(file(`a${String.fromCodePoint(0x202e, 0x200b, 10)}b.png`));
+      expect(told()[0].text).toContain('Not added: ab.png.');
+    });
+
+    it('cuts long file names', async () => {
+      const page = await adding();
+      page.uploadImage.mockRejectedValue(refusal(400));
+      await page.choose(file('x'.repeat(255)));
+      expect(told()[0].text.length).toBeLessThan(200);
+    });
+
+    it('names ten files at most', async () => {
+      const page = await adding();
+      page.uploadImage.mockRejectedValue(refusal(400));
+      await page.choose(...Array.from({ length: 12 }, (_, i) => file(`${i}.pdf`)));
+      expect(told()[0].text).toContain('No picture was added. Not added: 0.pdf,');
+      expect(told()[0].text).toContain(' 9.pdf and 2 more.');
+    });
+
+    it('ends after three failures in a row, and says how many were not tried', async () => {
+      const page = await adding();
+      page.uploadImage.mockRejectedValue(refusal(503));
+      await page.choose(...['a', 'b', 'c', 'd', 'e'].map((name) => file(name)));
+      expect(page.uploadImage).toHaveBeenCalledTimes(3);
+      expect(told()[0].text).toMatch(/2 were not tried\.$/);
+    });
+
+    it('counts one the campaign has already as there, not as added', async () => {
+      const page = await adding();
+      page.uploadImage.mockResolvedValue('cave');
+      await page.choose(file('Cave.png'));
+      expect(told()).toEqual([
+        { kind: 'info', text: 'No picture was added. 1 was there already.' },
+      ]);
+    });
+
+    it.each(['Stop', 'leaving the page'])('ends after the one under way on %s', async (how) => {
+      const page = await adding();
+      let answer: (id: string) => void = () => undefined;
+      page.uploadImage.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+      await page.choose(file('a'), file('b'));
+      expect(page.text(page.root.querySelector('.toolbar [role=status]'))).toBe('Adding 1 of 2');
+      expect(page.button('Add pictures')!.disabled).toBe(true);
+
+      if (how === 'Stop') {
+        page.button('Stop')!.click();
+      } else {
+        page.fixture.destroy();
+      }
+      const open = TestBed.inject(UnsavedWork).anyOpen;
+      expect(open(), 'no new version loads over the one under way').toBe(true);
+      answer('orc');
+      await new Promise((resolve) => setTimeout(resolve));
+      await new Promise((resolve) => setTimeout(resolve));
+
+      expect(page.uploadImage).toHaveBeenCalledTimes(1);
+      expect(told()[0].text).toContain('1 was not tried.');
+      expect(open()).toBe(false);
+    });
+
+    it.each([
+      ['a GM of another campaign', { role: 'GM', sessionId: 'c2' }],
+      ['an admin in no campaign', null],
+      ['a player of it', { role: 'PLAYER', sessionId: 'c1' }],
+    ])('is not offered to %s', async (_who, me) => {
+      const page = await render({ me });
+      expect(page.button('Add pictures')).toBeUndefined();
+    });
+
+    it('adds nothing more once the GM has become a player', async () => {
+      const page = await adding();
+      page.uploadImage.mockImplementationOnce(() => {
+        page.tab.set({ role: 'PLAYER', sessionId: 'c1' });
+        return Promise.resolve('x');
+      });
+      await page.choose(file('a'), file('b'));
+      expect(page.uploadImage).toHaveBeenCalledTimes(1);
+      expect(page.campaignPictures, 'not asked for again').toHaveBeenCalledTimes(1);
+      expect(told().map((t) => t.text)).toEqual([expect.stringContaining('1 was not tried.')]);
+    });
+
+    it('adds nothing more once the tab has left the campaign', async () => {
+      const page = await adding();
+      page.uploadImage.mockImplementationOnce(() => {
+        page.tab.set({ role: 'GM', sessionId: 'c2' });
+        return Promise.resolve('x');
+      });
+      await page.choose(file('a'), file('b'));
+      expect(page.uploadImage).toHaveBeenCalledTimes(1);
+      expect(told()[0].text).toContain('no longer open');
+    });
+  });
+
   describe('merging duplicates', () => {
     it('is offered only when there are duplicates, and merges them', async () => {
       const twin = picture('twin', 'Orc', { folder: 'Monsters', dataId: 'data-orc' });
@@ -694,10 +930,10 @@ describe('CampaignPicturesPage', () => {
 
   it('imports token images from a ZIP file on the Tokens tab only, and tells how many', async () => {
     const { root, chooseTab, settle, importImages, campaignPictures } = await render();
-    expect(root.querySelector('input[type=file]')).toBeNull();
+    expect(root.querySelector('input[name=libraryInput]')).toBeNull();
     await chooseTab('Tokens');
 
-    chooseFile(root, 'monsters.zip');
+    chooseFiles(root, [new File(['x'], 'monsters.zip')], 'libraryInput');
     await settle();
 
     expect(importImages).toHaveBeenCalledWith('c1', expect.any(File));
