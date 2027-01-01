@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, Page, test } from '@playwright/test';
 import { zip } from '../src/app/objects/zip-writer';
+import { boardOf, createGame, dismissGettingStarted, expectConnected, show } from './board-helpers';
 
 /** A PNG of one color, drawn by the browser. */
 async function png(
@@ -147,4 +148,43 @@ test('tokens are cut out of the pictures of a zip, two of one of them, and downl
   expect(demon.middle[0]).toBeGreaterThan(230);
   expect(demon.middle[1]).toBeLessThan(40);
   expect(errors).toEqual([]);
+});
+
+test('a token made from the board waits there under Just added', async ({ page: gm }) => {
+  await gm.goto('/');
+  await createGame(gm, 'Token maker campaign');
+  await expectConnected(gm);
+  await dismissGettingStarted(gm);
+  await show(gm, 'PCs/NPCs');
+  await gm.getByRole('button', { name: 'New NPC' }).click();
+  await gm.getByLabel('Name', { exact: true }).fill('Orc');
+
+  const link = gm.getByRole('link', { name: 'Token maker' });
+  const opening = gm.waitForEvent('popup');
+  await link.click();
+  const maker = await opening;
+  await expect(maker.locator('input.name')).toHaveValue('wizard');
+  await maker.locator('input[name=tokenPictures]').setInputFiles({
+    name: 'orc.png',
+    mimeType: 'image/png',
+    buffer: Buffer.from(await png(maker, 300, 300)),
+  });
+  await expect(maker.getByLabel('Name of the token')).toHaveValue('orc');
+  await maker.getByRole('button', { name: 'Done', exact: true }).click();
+  await maker.getByRole('button', { name: 'Add to campaign' }).click();
+  await expect(maker.locator('app-notice-card')).toContainText('Pick them under Just added');
+
+  // The link goes back to the tab that is open, with its pictures.
+  await link.click();
+  await expect(maker.getByLabel('Name of the token')).toHaveValue('orc');
+  expect(gm.context().pages()).toHaveLength(2);
+
+  // Its Board button closes the tab, and the game is still there.
+  const closed = maker.waitForEvent('close');
+  await maker.getByRole('button', { name: 'Back to the board' }).click();
+  await closed;
+
+  await gm.getByRole('list', { name: 'Just added' }).getByRole('button', { name: 'orc' }).click();
+  await gm.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(gm)).tokens[0]?.imageId).toBeTruthy();
 });

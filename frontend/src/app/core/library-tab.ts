@@ -1,7 +1,5 @@
 import { DestroyRef, Directive, inject } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationEnd, Router } from '@angular/router';
-import { NamedTabLink } from './named-tab';
+import { keepTabNameFor, NamedTabLink } from './named-tab';
 
 /** The name of the one browser tab the token maker opens the image library in. */
 export const LIBRARY_TAB = 'rrpg-library';
@@ -43,15 +41,5 @@ export function onLibraryAdded(added: () => void): void {
  * link to the library does not take that page away.
  */
 export function keepLibraryTabForLibrary(): void {
-  inject(Router)
-    .events.pipe(takeUntilDestroyed())
-    .subscribe((event) => {
-      if (
-        event instanceof NavigationEnd &&
-        window.name === LIBRARY_TAB &&
-        !/^\/library([?#]|$)/.test(event.urlAfterRedirects)
-      ) {
-        window.name = '';
-      }
-    });
+  keepTabNameFor(() => window.name === LIBRARY_TAB, 'library');
 }

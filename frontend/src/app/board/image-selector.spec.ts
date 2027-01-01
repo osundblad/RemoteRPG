@@ -1,4 +1,4 @@
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideBoardStore } from '../../testing/board-store';
 import { of } from 'rxjs';
@@ -7,7 +7,11 @@ import { provideApi } from '../../testing/api';
 
 import { ImageInfo } from '../core/models';
 import { chooseFile, clearImage } from '../../testing/dom-helpers';
+import { tellTokensAdded, TOKEN_MAKER_TAB } from '../core/token-maker-tab';
 import { ImageSelector } from './image-selector';
+
+/** The store's part for a GM in the campaign s1. */
+const gm = { isGm: signal(true), me: signal({ participantId: 'p1', sessionId: 's1' }) };
 
 const images: ImageInfo[] = [
   {
@@ -394,7 +398,7 @@ describe('ImageSelector, from the sample pictures', () => {
   async function opened(useSamplePicture: () => Promise<ImageInfo>) {
     TestBed.configureTestingModule({
       providers: [
-        ...provideBoardStore({ useSamplePicture }),
+        ...provideBoardStore({ ...gm, useSamplePicture }),
         ...provideApi({
           libraryLabels: () => of([]),
           libraryImages: () => of({ images: [], more: false }),
@@ -525,5 +529,127 @@ describe('ImageSelector map files', () => {
     upload(fixture.nativeElement, new File(['{}'], 'cave.dd2vtt'));
     expect(maps).toEqual([]);
     expect(pictures).toEqual(['cave.dd2vtt']); // the upload refuses it, as any file not a picture
+  });
+});
+
+describe('ImageSelector, with the token maker', () => {
+  const token = (id: string): ImageInfo => ({
+    id,
+    name: `Token ${id}`,
+    folder: '',
+    type: 'TOKEN',
+    contentType: 'image/webp',
+    createdAt: '',
+  });
+
+  /** A token's selector for a GM or a player of the campaign s1, whose pictures are read with {@code loadImages}. */
+  function opened({ isGm = true, imageType = 'TOKEN' } = {}) {
+    const loadImages = vi.fn(async () => images);
+    TestBed.configureTestingModule({
+      providers: [...provideBoardStore({ ...gm, isGm: signal(isGm) })],
+    });
+    const show = () => {
+      const fixture = TestBed.createComponent(ImageSelector);
+      fixture.componentRef.setInput('imageType', imageType);
+      fixture.componentRef.setInput('loadImages', loadImages);
+      const chosen: string[] = [];
+      fixture.componentInstance.imageChosen.subscribe((image) => chosen.push(image.id));
+      fixture.detectChanges();
+      const el: HTMLElement = fixture.nativeElement;
+      const offered = () => {
+        fixture.detectChanges();
+        return [...el.querySelectorAll('ul[aria-label="Just added"] button')].map((b) =>
+          b.textContent!.trim(),
+        );
+      };
+      return { fixture, el, chosen, offered };
+    };
+    return { ...show(), show, loadImages };
+  }
+  const link = (el: HTMLElement) => el.querySelector<HTMLAnchorElement>('a[href="#/tokens"]');
+  /** Long enough for what was sent to the other tabs to have come. */
+  const heard = () => new Promise((resolve) => setTimeout(resolve, 50));
+
+  it('has a link to it that opens beside the game, in a tab of this login', () => {
+    const { el } = opened();
+    expect(link(el)!.textContent).toBe('Token maker (opens in another tab)');
+    expect(link(el)!.target).toBe(`${TOKEN_MAKER_TAB}p1`);
+    expect(link(el)!.title).toContain('Add to campaign there brings it back here.');
+  });
+
+  it('opens in that tab with Ctrl or Cmd too, as a tab the browser opens would not be in the campaign', () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const { el } = opened();
+    for (const key of [{ ctrlKey: true }, { metaKey: true }]) {
+      link(el)!.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ...key }));
+      expect(open).toHaveBeenLastCalledWith(link(el)!.href, `${TOKEN_MAKER_TAB}p1`);
+    }
+    expect(open).toHaveBeenCalledTimes(2);
+    open.mockRestore();
+  });
+
+  it('tells a player to come back with a file', () => {
+    const { el } = opened({ isGm: false });
+    expect(link(el)!.title).toContain('Download it there, then choose Upload... here.');
+  });
+
+  it('has no link to it, and offers no tokens, for another kind of picture', async () => {
+    const { el, offered } = opened({ imageType: 'OBJECT' });
+    tellTokensAdded('s1', [token('a')]);
+    await heard();
+    expect(link(el)).toBeNull();
+    expect(offered()).toEqual([]);
+  });
+
+  it('offers the five tokens added last, newest first, until something is searched for', async () => {
+    const { fixture, el, chosen, offered } = opened();
+    expect(offered()).toEqual([]);
+    tellTokensAdded('s1', [token('1'), token('2')]);
+    tellTokensAdded('s1', ['3', '4', '5', '6'].map(token));
+    await vi.waitFor(() =>
+      expect(offered()).toEqual(['Token 6', 'Token 5', 'Token 4', 'Token 3', 'Token 2']),
+    );
+    el.querySelector<HTMLButtonElement>('ul[aria-label="Just added"] button')!.click();
+    expect(chosen).toEqual(['6']);
+
+    const field = el.querySelector<HTMLInputElement>('input[type=search]')!;
+    field.value = 'cave';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(offered()).toEqual([]);
+  });
+
+  it('still offers them where a token is edited later', async () => {
+    const { fixture, offered, show } = opened();
+    fixture.destroy();
+    tellTokensAdded('s1', [token('a')]);
+    await heard();
+    expect(show().offered()).toEqual(['Token a']);
+    expect(offered()).toEqual([]);
+  });
+
+  it('offers none of another campaign, and none to a player', async () => {
+    const { offered } = opened();
+    tellTokensAdded('s2', [token('a')]);
+    await heard();
+    expect(offered()).toEqual([]);
+
+    TestBed.resetTestingModule();
+    const player = opened({ isGm: false });
+    tellTokensAdded('s1', [token('a')]);
+    await heard();
+    expect(player.offered()).toEqual([]);
+  });
+
+  it('reads the pictures it searches again, also when all the tokens were there already', async () => {
+    const { fixture, el, loadImages } = opened();
+    el.querySelector('input[type=search]')!.dispatchEvent(new Event('focus'));
+    await fixture.whenStable();
+    expect(loadImages).toHaveBeenCalledTimes(1);
+    tellTokensAdded('s1', []);
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(loadImages).toHaveBeenCalledTimes(2);
+    });
   });
 });

@@ -9,9 +9,12 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { NgTemplateOutlet } from '@angular/common';
 import { THUMBNAIL_SIZE } from '../core/api-urls';
+import { BoardStore } from '../core/board.store';
 import { CampaignImages } from '../core/commands/campaign-images';
 import { ImageInfo, ImageType, ImageUrlBuilder, LibraryImage, SamplePicture } from '../core/models';
+import { JustAddedTokens, TokenMakerTabLink } from '../core/token-maker-tab';
 import { LibraryPicker } from '../library/library-picker';
 import { Icon } from '../ui/icon';
 import { ConfirmDialog } from './confirm-dialog';
@@ -29,7 +32,14 @@ import { RetryingPicture } from '../ui/retrying-picture';
  */
 @Component({
   selector: 'app-image-selector',
-  imports: [Icon, ConfirmDialog, LibraryPicker, RetryingPicture],
+  imports: [
+    Icon,
+    ConfirmDialog,
+    LibraryPicker,
+    NgTemplateOutlet,
+    RetryingPicture,
+    TokenMakerTabLink,
+  ],
   template: `
     @if (heading(); as h) {
       <p class="hint">{{ h }}</p>
@@ -54,6 +64,11 @@ import { RetryingPicture } from '../ui/retrying-picture';
       >
         Library...
       </button>
+      @if (imageType() === 'TOKEN') {
+        <a class="button" href="#/tokens" appTokenMakerTab [title]="tokenMakerTitle()"
+          >Token maker<span class="sr-only"> (opens in another tab)</span></a
+        >
+      }
       <!-- A source of pictures of the parent's own, beside these (the map's Generate...). -->
       <ng-content select="[extraButton]" />
       @if (clearable()) {
@@ -103,28 +118,38 @@ import { RetryingPicture } from '../ui/retrying-picture';
       } @else {
         <ul class="plain-list images">
           @for (image of matches(); track image.id) {
-            <li>
-              <button
-                type="button"
-                [title]="image.folder ? image.folder + '/' + image.name : image.name"
-                (click)="chooseExisting(image)"
-                (dblclick)="search.set('')"
-              >
-                <img
-                  [appPicture]="urlFor(image.id)"
-                  [alt]="image.name"
-                  width="40"
-                  height="40"
-                  loading="lazy"
-                  decoding="async"
-                />
-                <span class="ellipsis">{{ image.name }}</span>
-              </button>
-            </li>
+            <ng-container *ngTemplateOutlet="row; context: { $implicit: image }" />
           }
         </ul>
       }
+    } @else if (justAdded().length) {
+      <p class="hint">Just added</p>
+      <ul class="plain-list images" aria-label="Just added">
+        @for (image of justAdded(); track image.id) {
+          <ng-container *ngTemplateOutlet="row; context: { $implicit: image }" />
+        }
+      </ul>
     }
+    <ng-template #row let-image>
+      <li>
+        <button
+          type="button"
+          [title]="image.folder ? image.folder + '/' + image.name : image.name"
+          (click)="chooseExisting(image)"
+          (dblclick)="search.set('')"
+        >
+          <img
+            [appPicture]="urlFor(image.id)"
+            [alt]="image.name"
+            width="40"
+            height="40"
+            loading="lazy"
+            decoding="async"
+          />
+          <span class="ellipsis">{{ image.name }}</span>
+        </button>
+      </li>
+    </ng-template>
   `,
   styles: `
     :host {
@@ -234,6 +259,20 @@ export class ImageSelector {
   readonly cleared = output<void>();
 
   private readonly campaignImages = inject(CampaignImages);
+  private readonly store = inject(BoardStore);
+  private readonly addedTokens = inject(JustAddedTokens);
+  /** The tokens the token maker has just added to the campaign, offered while nothing is searched for. */
+  protected readonly justAdded = computed(() =>
+    this.imageType() === 'TOKEN' ? this.addedTokens.images() : [],
+  );
+  /** Only the GM's token maker adds to the campaign; a player's token comes by way of a file. */
+  protected readonly tokenMakerTitle = computed(
+    () =>
+      'Cut a round token out of your own picture, in another tab. ' +
+      (this.store.isGm()
+        ? 'Add to campaign there brings it back here.'
+        : 'Download it there, then choose Upload... here.'),
+  );
   protected readonly confirmingClear = signal(false);
   protected readonly pickingFromLibrary = signal(false);
   /** Set while a library picture is being copied into the campaign. */
@@ -379,6 +418,16 @@ export class ImageSelector {
       } else if (id !== this.reloadedFor && !this.images().some((image) => image.id === id)) {
         this.reloadedFor = id;
         untracked(() => void this.reload());
+      }
+    });
+    // Tokens added by the token maker are found by the search too.
+    effect(() => {
+      if (this.imageType() === 'TOKEN' && this.addedTokens.times()) {
+        untracked(() => {
+          if (this.loaded) {
+            void this.reload();
+          }
+        });
       }
     });
     // Forget a name picked here only when the context actually changes (a new map, a reset form). A momentary null

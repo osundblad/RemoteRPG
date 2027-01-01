@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
 import { LIBRARY_TAB } from './core/library-tab';
 import { LimitsService } from './core/limits';
+import { TOKEN_MAKER_TAB } from './core/token-maker-tab';
 import { ConfirmService } from './ui/confirm';
 import { NoticeService } from './ui/notices';
 
@@ -26,7 +27,7 @@ describe('App', () => {
     await vi.waitFor(() => expect(TestBed.inject(LimitsService).limits().mapSquares).toBe(120));
   });
 
-  describe('in the tab the image library was opened in', () => {
+  describe('in a tab a page was opened in by its name', () => {
     /** The app in a tab of that name, sent to the address; what the tab is called then. */
     const nameAfter = async (name: string, ...addresses: string[]) => {
       TestBed.configureTestingModule({
@@ -60,6 +61,13 @@ describe('App', () => {
       ['another page after the library', ['/library', '/tokens'], ''],
     ])('showing %s, the tab is called right for links to the library', async (_, to, after) => {
       expect(await nameAfter(LIBRARY_TAB, ...to)).toBe(after);
+    });
+
+    it.each([
+      ['the token maker', ['/tokens'], `${TOKEN_MAKER_TAB}p1`],
+      ['another page after the token maker', ['/tokens', '/library'], ''],
+    ])('showing %s, the tab is called right for links to the token maker', async (_, to, after) => {
+      expect(await nameAfter(`${TOKEN_MAKER_TAB}p1`, ...to)).toBe(after);
     });
 
     it('leaves a tab of another name its name', async () => {

@@ -127,6 +127,8 @@ function setup(
     takeEveryone: vi.fn(),
   };
   const store = {
+    isGm: signal(true),
+    me: signal({ participantId: 'p1', sessionId: 's1' }),
     board: signal<Partial<Record<'maps' | 'rests' | 'resources', unknown[]>>>({
       maps: [
         { id: 'm1', name: 'Land' },
