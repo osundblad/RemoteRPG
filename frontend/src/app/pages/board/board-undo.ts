@@ -711,11 +711,13 @@ export class BoardUndo {
   /**
    * PCs/NPCs or objects are about to be added on {@code mapId} (the shown map by default): gives the request id to send
    * with each command that adds them, so that Ctrl+Z takes away what they added, as one step, and Ctrl+Shift+Z puts it
-   * back (a {@link RecordAdding}). {@code fresh}: they are new to a party of a travel map.
+   * back (a {@link RecordAdding}). {@code fresh}: they are new to a party of a travel map. {@code told}: what a notice
+   * with Undo says of how many were added, once the server has added them.
    */
   adding(
     mapId = this.store.activeMap()?.id,
     fresh = false,
+    told?: (count: number) => string,
   ): (of: 'token' | 'object') => string | undefined {
     if (!mapId) {
       return () => undefined;
@@ -729,7 +731,12 @@ export class BoardUndo {
     // Kept now, in the order things were done; it is filled in as the server says what was added.
     this.history.push(step);
     return (of) =>
-      this.store.whenAdded((things) => step.things.push(...things.map((t) => ({ ...t, of }))));
+      this.store.whenAdded((things) => {
+        step.things.push(...things.map((t) => ({ ...t, of })));
+        if (told && things.length) {
+          this.showNotice({ step, text: told(step.things.length) });
+        }
+      });
   }
 
   /**

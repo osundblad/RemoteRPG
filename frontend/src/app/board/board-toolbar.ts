@@ -544,6 +544,8 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
         [pingOnHold]="pingOnHold()"
         [journeyMap]="journeyMap()"
         (backToJourney)="backToJourney.emit()"
+        [mayAddFromParties]="mayAddFromParties()"
+        (addFromParties)="addFromParties.emit()"
         (fitView)="fitView.emit()"
         (recalculateFog)="recalculateFog.emit()"
       />
@@ -663,6 +665,9 @@ export class BoardToolbar {
   readonly journeyMap = input<string | null>(null);
   /** GM: everyone is to go back to it. */
   readonly backToJourney = output<void>();
+  /** GM: whether somebody of the parties there is not on the map shown and can be added. */
+  readonly mayAddFromParties = input(false);
+  readonly addFromParties = output<void>();
   /** GM: what the land of a travel map is painted with. */
   readonly landBrush = model<Brush>(FIRST_BRUSH);
   /** The PC/NPC whose sheet the Sheet section shows; null until one is selected. */

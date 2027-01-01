@@ -72,6 +72,7 @@ import { TableCommands } from '../core/commands/table-commands';
 import { TokenCommands } from '../core/commands/token-commands';
 import { TravelCommands } from '../core/commands/travel-commands';
 import { HexCard } from '../travel/hex-card';
+import { AddFromPartiesDialog } from '../travel/add-from-parties-dialog';
 import { JourneyBar } from '../travel/journey-bar';
 import { MetBar } from '../travel/met-bar';
 import { SiteMovingBar } from '../travel/site-moving-bar';
@@ -179,6 +180,7 @@ interface SheetSource {
     ConfirmDialog,
     BoardHandouts,
     PastSessionsDialog,
+    AddFromPartiesDialog,
     BoardNotes,
     BoardSheetWindows,
     StateMenu,
@@ -300,6 +302,8 @@ interface SheetSource {
         [overPicture]="!!travel.travel()?.picture"
         [journeyMap]="journey.journeyMap()?.name ?? null"
         (backToJourney)="journey.backToJourney()"
+        [mayAddFromParties]="journey.mayAddHere()"
+        (addFromParties)="addingFromParties.set(true)"
         [shownToPlayers]="store.activeMap()?.revealed ?? true"
         [(landBrush)]="landBrush"
         [(tool)]="tools.tool"
@@ -721,6 +725,13 @@ interface SheetSource {
       />
     }
 
+    @if (addingFromParties() && journey.mayAddHere()) {
+      <app-add-from-parties-dialog
+        [mapId]="store.activeMapId()!"
+        (closed)="addingFromParties.set(false)"
+      />
+    }
+
     <app-confirm-dialog
       [open]="tools.confirmClear() !== null"
       [heading]="tools.clearTexts().heading"
@@ -895,6 +906,11 @@ export class BoardPage implements BoardView {
   /** The travel map shown: the hex picked, the party and the sites. */
   protected readonly travel = inject(BoardTravel);
   protected readonly journey = inject(BoardJourney);
+  /** GM: whether the dialog that adds those of the parties to the map shown is open; it closes with the map. */
+  protected readonly addingFromParties = linkedSignal({
+    source: () => this.store.activeMapId(),
+    computation: () => false,
+  });
   /** Whether what is met on the way is shown: not in the player view, which others at the table may be looking at. */
   protected readonly metShown = computed(
     () => this.journey.met() !== null && this.store.seesAsGm(),

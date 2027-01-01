@@ -123,6 +123,16 @@ const HEX_LINE_OF_FIRE_ENDS =
       >
         Back to the journey
       </button>
+      @if (mayAddFromParties()) {
+        <button
+          type="button"
+          class="small"
+          title="Add those of the parties who are not on this map"
+          (click)="addFromParties.emit()"
+        >
+          Add from the parties...
+        </button>
+      }
     }
     <div class="tools templates">
       @for (button of templateButtons(); track button.tool) {
@@ -198,6 +208,9 @@ export class PlayTools {
   readonly journeyMap = input<string | null>(null);
   /** GM: everyone is to go back to it. */
   readonly backToJourney = output<void>();
+  /** GM: whether somebody of the parties there is not on the map shown and can be added. */
+  readonly mayAddFromParties = input(false);
+  readonly addFromParties = output<void>();
   readonly fitView = output<void>();
   readonly recalculateFog = output<void>();
   protected readonly settings = inject(SettingsService);

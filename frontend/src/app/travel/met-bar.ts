@@ -3,6 +3,7 @@ import { BoardStore } from '../core/board.store';
 import { BoardJourney } from '../pages/board/board-journey';
 import { valueOf } from '../ui/dom-events';
 import { hexCount } from './travel-time';
+import { WhoComes } from './who-comes';
 
 /**
  * GM: something the party meets on its way, at the top of the board: first the question what to do about it, before
@@ -10,6 +11,7 @@ import { hexCount } from './travel-time';
  */
 @Component({
   selector: 'app-met-bar',
+  imports: [WhoComes],
   template: `
     @if (journey.met(); as met) {
       <section class="board-notice floating" aria-label="Something on the way">
@@ -52,11 +54,12 @@ import { hexCount } from './travel-time';
                   <option [value]="map.id" [selected]="map.id === mapId()">{{ map.name }}</option>
                 }
               </select>
+              <app-who-comes #who [mapId]="mapId()!" departure="MET" />
               <button
                 type="button"
                 class="small"
                 title="Shows the map to the players and takes their view there"
-                (click)="journey.takeEveryoneToMet(mapId()!)"
+                (click)="journey.takeEveryoneToMet(mapId()!, who.tokenIds())"
               >
                 Take everyone there
               </button>

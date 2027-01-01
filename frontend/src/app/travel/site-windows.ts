@@ -29,7 +29,7 @@ import { SiteWindow } from './site-window';
         (settled)="travel.settleUnsaved(site.id, $event)"
         (focused)="travel.bringToFront(site.id)"
         (mapRequested)="store.selectMap($event)"
-        (everyoneRequested)="journey.takeEveryone($event)"
+        (everyoneRequested)="journey.takeEveryone($event.mapId, $event.tokenIds)"
         (moveRequested)="travel.startPlacing(site.id)"
         (deleteRequested)="travel.deleteSite(site.id)"
         (closed)="travel.close(site.id)"

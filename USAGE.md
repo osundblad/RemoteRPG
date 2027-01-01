@@ -2783,8 +2783,17 @@ The GM finds it under **The players suggest**: **Show** brings it up, for the GM
 explored count as plain in it, as nobody has told them more.
 
 **To a map and back (GM):** **Take everyone there**, on the card of a site with a map of its own or after an encounter, shows
-that map to the players and takes everybody's view to it. PCs who are not on it yet can be added from the notice. **Back
-to the journey**, in **Play** on that map, takes everybody back to the travel map.
+that map to the players and takes everybody's view to it. Above the button, tick who is added to that map:
+
+- **Add Ari, Bo and Tor to the map** is the party itself, ticked to start with. Whoever is there already is left out.
+- **Add Orc patrol (4 of 6), hidden** is a party of NPCs in the same hex. Tick it when they are to be met there.
+
+NPCs arrive hidden from the players, where new NPCs do (see **Placement areas** under [Maps](#maps)). Those at 0 hit
+points or below stay behind, when the campaign keeps Total HP. A notice says how many were added, with **Undo**. They all stay in their
+parties too.
+
+**Back to the journey**, in **Play** on that map, takes everybody back to the travel map. Under it, **Add from the
+parties...** adds those you did not take along.
 
 **The players** see the explored hexes with their sites, the party, and how long a way takes. The rest is never sent to
 their browsers: not what is in an unexplored hex (but for the rivers and roads it shares with an explored one, and whether

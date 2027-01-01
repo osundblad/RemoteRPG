@@ -12,7 +12,6 @@ import { durationText } from '../../core/game-time';
 import { imageSize, imageSizeFromUrl } from '../../core/commands/map-commands';
 import { moveHides, SiteTexts, TravelCommands } from '../../core/commands/travel-commands';
 import { hexCenter, isHexes } from '../../core/hexes';
-import { NUMBERED_ORDER } from '../../core/name-order';
 import { namesText } from '../../board/pc-arrival';
 import {
   ImportableToken,
@@ -33,7 +32,15 @@ import { HexFacts, hexFacts } from '../../travel/hex-facts';
 import { Land } from '../../travel/land';
 import { LandGrid } from '../../travel/land-grid';
 import { pictureOver } from '../../travel/paint-over';
-import { firstParty, partyById, partyOf, peopleIn } from '../../travel/parties';
+import {
+  byLabel,
+  firstParty,
+  partyById,
+  partyOf,
+  pcsOf,
+  peopleIn,
+  whose,
+} from '../../travel/parties';
 import {
   LARGE_MAP_BYTES,
   PicturePlace,
@@ -104,21 +111,8 @@ export class BoardTravel {
    * players control, wherever they stand.
    */
   readonly pcs = computed<Token[]>(() => {
-    const characters = new Map<string, Token>();
-    const kept = this.kept();
-    const elsewhere = (this.store.board()?.maps ?? [])
-      .filter((map) => map.id !== this.store.activeMap()?.id || !map.travel)
-      .flatMap((map) => map.tokens ?? [])
-      .filter((token) => token.ownerParticipantId);
-    for (const token of [...kept, ...elsewhere].filter(({ type }) => type === 'PC')) {
-      // The players are not told which tokens are the same character: theirs of one name are taken to be
-      const { characterId, ownerParticipantId, label, id } = token;
-      const who = characterId ?? (ownerParticipantId ? `${ownerParticipantId} ${label}` : id);
-      if (!characters.has(who)) {
-        characters.set(who, token);
-      }
-    }
-    return [...characters.values()].sort(byLabel);
+    const map = this.store.activeMap();
+    return pcsOf(this.store.board()?.maps ?? [], map?.travel ? map : null);
   });
   /** Everybody in the parties, as far as the viewer knows: the PCs, and then the NPCs, each by name. */
   readonly people = computed<Token[]>(() => [
@@ -727,14 +721,4 @@ export class BoardTravel {
       act(map.id);
     }
   }
-}
-
-/** Whose token it is: tokens of one character on several maps are the same. */
-export function whose(token: Token): string {
-  return token.characterId ?? token.id;
-}
-
-/** As the PCs and NPCs are listed: Orc 2 before Orc 10. */
-function byLabel(a: Token, b: Token): number {
-  return NUMBERED_ORDER.compare(a.label, b.label);
 }

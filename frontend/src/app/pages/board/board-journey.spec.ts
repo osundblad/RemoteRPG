@@ -8,10 +8,11 @@ import { MapCommands } from '../../core/commands/map-commands';
 import { HOUR } from '../../core/game-time';
 import type { Token, TravelMap } from '../../core/models';
 import { LAKE, MOUNTAINS } from '../../travel/land-kinds';
+import { whose } from '../../travel/parties';
 import { NoticeService } from '../../ui/notices';
 import { BoardJourney } from './board-journey';
 import { BoardTokens } from './board-tokens';
-import { BoardTravel, whose } from './board-travel';
+import { BoardTravel } from './board-travel';
 import { BoardUndo } from './board-undo';
 
 const PARTY = travelParty({ hex: 0 });
@@ -236,7 +237,8 @@ describe('what is met on the way', () => {
   }
 
   it('is asked about before anybody moves, and Stop there ends the journey in its hex', async () => {
-    const { journey, commands, route, pickedHex, mapCommands, activeMapId } = underWayTo(3);
+    const { journey, commands, route, pickedHex, mapCommands, activeMapId, maps, tokenService } =
+      underWayTo(3);
     commands.encounters.mockResolvedValue([wolves, bear]);
     await journey.go(route);
     expect(commands.encounters).toHaveBeenCalledExactlyOnceWith('m1', [1, 2, 3], 'FOOT', 'm1');
@@ -251,7 +253,18 @@ describe('what is met on the way', () => {
     expect(commands.start).toHaveBeenCalledExactlyOnceWith('m1', [1, 2], 'FOOT', 'm1');
     expect(journey.met()).toMatchObject({ asked: false, what: '5 wolves' });
 
-    journey.takeEveryoneToMet('m3');
+    // Offered as the party is now, in the hex where it stopped, with whoever is there too.
+    const wolf = pc('Wolf', null, { type: 'NPC', characterId: 'wolf' });
+    const pack = travelParty({ id: 'pack', kind: 'NPC', hex: 2, members: ['wolf'] });
+    maps.update(([land, ...rest]) => {
+      const { travel } = land as { travel: TravelMap };
+      const parties = [{ ...PARTY, hex: 2 }, pack];
+      return [{ ...land, tokens: [wolf], travel: { ...travel, parties } }, ...rest];
+    });
+    expect(journey.goingAlong('m3', 'MET').map(({ party }) => party.id)).toEqual(['pack']);
+
+    journey.takeEveryoneToMet('m3', ['Wolf']);
+    expect(tokenService.importTokens).toHaveBeenCalledWith(['Wolf'], true);
     expect(journey.met()).toBeNull();
     expect(mapCommands.setMapRevealed).toHaveBeenCalledWith('m3', true);
     expect(activeMapId()).toBe('m3');
@@ -394,17 +407,34 @@ describe('the party', () => {
   ];
   const there = [pc('Tove', 'p1', { id: 't9', characterId: 'c1', x: 70, y: 80 })];
 
-  it('goes to a site’s map, which is shown, and tells who is not there', () => {
-    const { journey, store, mapCommands, notices, tokenService } = setup({}, { tokens, there });
-    const info = vi.spyOn(notices, 'info');
-    journey.takeEveryone('m3');
+  it('goes to a site’s map, which is shown, and those ticked are added to it', () => {
+    const { journey, store, mapCommands, tokenService } = setup({}, { tokens, there });
+    tokenService.importTokens.mockImplementation(() => expect(store.activeMapId()).toBe('m3'));
+    journey.takeEveryone('m3', ['Bosse']);
     expect(mapCommands.setMapRevealed).toHaveBeenCalledWith('m3', true);
     expect(store.sendToMap).toHaveBeenCalledWith('ping', { x: 70, y: 80, pull: true }, 'm3');
-    expect(store.activeMapId()).toBe('m3');
-    const [told, action] = info.mock.lastCall!;
-    expect(told).toBe('Bosse is not on The cave yet');
-    action!.run();
-    expect(tokenService.importTokens).toHaveBeenCalledWith(['Bosse']);
+    expect(tokenService.importTokens).toHaveBeenCalledExactlyOnceWith(['Bosse'], true);
+  });
+
+  it('goes there without anybody added when none is ticked', () => {
+    const { journey, activeMapId, tokenService } = setup({}, { tokens });
+    journey.takeEveryone('m3');
+    expect(activeMapId()).toBe('m3');
+    expect(tokenService.importTokens).not.toHaveBeenCalled();
+  });
+
+  it('can be added later, from the map itself, while somebody is missing', () => {
+    const sites = [travelSite({ hex: 0, localMapId: 'm3' })];
+    const { journey, activeMapId, maps } = setup({ sites }, { tokens, there });
+    expect(journey.mayAddHere()).toBe(false); // the travel map itself
+    const names = (when: 'SITE' | 'LATER') =>
+      journey.goingAlong('m3', when).flatMap(({ people }) => people.map(({ label }) => label));
+    expect(names('SITE')).toEqual(['Bosse']);
+    activeMapId.set('m3');
+    expect(journey.mayAddHere()).toBe(true);
+    expect(names('LATER')).toEqual(['Bosse']);
+    maps.update((all) => all.map((m) => ('travel' in m ? m : { ...m, tokens: tokens })));
+    expect(journey.mayAddHere()).toBe(false);
   });
 
   it('goes to where new PCs arrive while none is there', () => {
@@ -488,12 +518,14 @@ describe('several parties', () => {
     expect(journey.mayTravel()).toBe(false);
   });
 
-  it('takes the party at the site along, asking for its PCs alone, and goes back to it', () => {
+  it('takes the party at the site along, with its PCs alone, and goes back to it', () => {
     const sites = [travelSite({ hex: 3, localMapId: 'm3' })];
     const all = setup({ parties: [PARTY, scouts], sites }, { tokens });
-    const info = vi.spyOn(all.notices, 'info');
+    const [along, ...others] = all.journey.goingAlong('m3', 'SITE');
+    expect(others).toEqual([]);
+    expect(along.party).toBe(scouts);
+    expect(along.people.map(({ label }) => label)).toEqual(['Tove']);
     all.journey.takeEveryone('m3');
-    expect(info.mock.lastCall![0]).toBe('Tove is not on The cave yet');
     all.journey.backToJourney();
     expect(all.activeMapId()).toBe('m1');
     expect(all.boardTravel.party()).toBe(scouts);

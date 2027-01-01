@@ -757,6 +757,17 @@ describe('BoardUndo', () => {
       return made;
     }
 
+    it('tells how many were added once they are, with Undo', () => {
+      const { undo, store, map } = withOrcs();
+      const requestId = undo.adding('m1', false, (n) => `${n} added to Old mill`)('token');
+      expect(offer()).toBeUndefined(); // the server may still refuse it
+      map.update((m) => ({ ...m, tokens: [orc(4), orc(5)] }) as unknown as MapState);
+      store.waiting.get(requestId!)!([4, 5].map((n) => ({ id: `orc${n}`, x: 70 * n + 35, y: 35 })));
+      expect(offer()?.text).toBe('2 added to Old mill');
+      undoFromNotice();
+      expect(store.removeToken.mock.calls.map(([id]) => id)).toEqual(['orc4', 'orc5']);
+    });
+
     it('takes away PCs/NPCs added together as one step, saying so, and the notice puts them back', () => {
       const { undo, store } = withOrcs();
       expect(store.whenAdded).toHaveBeenCalledTimes(3);

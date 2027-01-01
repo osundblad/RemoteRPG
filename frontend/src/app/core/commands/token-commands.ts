@@ -36,7 +36,7 @@ export class TokenCommands {
    * ({@link BoardStore.whenAdded}), the server says what it added.
    */
   copyTokens(
-    tokenIds: string[],
+    tokenIds: readonly string[],
     x: number,
     y: number,
     positions: { x: number; y: number }[] | null = null,

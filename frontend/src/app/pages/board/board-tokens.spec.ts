@@ -2,6 +2,7 @@ import { WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MapState, Token } from '../../core/models';
+import { BoardPlacing } from './board-placing';
 import { ELEVATION_SEND_MS, importableTokens, tokenUpdate } from './board-tokens';
 import { base, newNpc, setupBoardCommands as setup } from '../../../testing/board-commands';
 import { TravelCommands } from '../../core/commands/travel-commands';
@@ -405,6 +406,21 @@ describe('BoardTokens', () => {
     tokens.importTokens(['rat']);
     const [copied] = store.copyTokens.mock.calls[0][3];
     expect(copied).toEqual(hexCenter('HEX_POINTY', hexAt('HEX_POINTY', copied.x, copied.y)));
+  });
+
+  it('copies those taken along, with one notice of how many in place of where they went', () => {
+    const { tokens, store, maps, undo } = setup();
+    const announce = vi.spyOn(TestBed.inject(BoardPlacing), 'announceArrivals');
+    maps.update((all) => [{ ...all[0], name: 'Old mill' }, ...all.slice(1)]);
+    tokens.importTokens(['rat'], true);
+    expect(store.copyTokens).toHaveBeenCalledOnce();
+    expect(announce).not.toHaveBeenCalled();
+    const [mapId, fresh, told] = undo.adding.mock.lastCall as unknown as [
+      string,
+      boolean,
+      (n: number) => string,
+    ];
+    expect([mapId, fresh, told(7)]).toEqual(['m1', false, '7 added to Old mill']);
   });
 
   it('copies a big token onto whole free squares, and the next beside it', () => {
