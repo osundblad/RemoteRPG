@@ -1,9 +1,6 @@
 import { inject, Injectable, InjectionToken } from '@angular/core';
 import { BoardStore } from '../core/board.store';
-import { CampaignImages } from '../core/commands/campaign-images';
-import { uploadFailure } from '../core/upload-failure';
-import { fileSize } from '../ui/file-size';
-import { NoticeService } from '../ui/notices';
+import { PictureUploads } from '../uploads/picture-uploads.service';
 import { shrinkPicture, tokenPictureSize } from './shrink-picture';
 
 /** What makes a picture smaller ({@link shrinkPicture}), which a spec stands in for, as it needs a real browser. */
@@ -22,8 +19,7 @@ export const MAX_ORIGINAL_BYTES = 2 * 1024 * 1024;
 @Injectable({ providedIn: 'root' })
 export class TokenUploads {
   private readonly store = inject(BoardStore);
-  private readonly images = inject(CampaignImages);
-  private readonly notices = inject(NoticeService);
+  private readonly pictures = inject(PictureUploads);
   private readonly shrink = inject(PICTURE_SHRINKER);
 
   /**
@@ -38,15 +34,14 @@ export class TokenUploads {
     const campaign = this.store.requireSessionId();
     const { imageId, bytes } = await this.uploadQuietly(file, campaign);
     if (bytes !== null) {
-      this.notices.info(
-        `Picture made smaller: ${fileSize(file.size)} to ${fileSize(bytes)}.`,
-        file.size > MAX_ORIGINAL_BYTES
-          ? undefined
-          : {
-              label: 'Use the original',
-              run: () =>
-                void this.putBack(file, campaign, (original) => useOriginal(original, imageId)),
-            },
+      this.pictures.tell(
+        file,
+        bytes,
+        () =>
+          this.pictures.putBack(file, 'TOKEN', campaign, (original) =>
+            useOriginal(original, imageId),
+          ),
+        { most: MAX_ORIGINAL_BYTES },
       );
     }
     return imageId;
@@ -60,37 +55,10 @@ export class TokenUploads {
     file: File,
     campaign: string,
   ): Promise<{ imageId: string; bytes: number | null }> {
-    this.requireStillIn(campaign);
+    this.pictures.requireStillIn(campaign);
     const size = tokenPictureSize(this.store.board()?.settings?.tokenPictureSize);
     const small = await this.shrink(file, size);
-    const imageId = await this.uploadTo(campaign, small ?? file);
+    const imageId = await this.pictures.send(small ?? file, 'TOKEN', campaign);
     return { imageId, bytes: small?.size ?? null };
-  }
-
-  private async putBack(
-    file: File,
-    campaign: string,
-    use: (original: string) => void,
-  ): Promise<void> {
-    try {
-      use(await this.uploadTo(campaign, file));
-    } catch (e) {
-      this.notices.error(uploadFailure('picture', e));
-    }
-  }
-
-  /** Uploads the file to the campaign, which has to be the one the tab is in, also once the picture is there. */
-  private async uploadTo(campaign: string, file: File): Promise<string> {
-    this.requireStillIn(campaign);
-    const imageId = await this.images.uploadImage(file, 'TOKEN');
-    this.requireStillIn(campaign);
-    return imageId;
-  }
-
-  /** Making a picture smaller takes a while, and a notice outlives its page: another campaign may be open by then. */
-  private requireStillIn(campaign: string): void {
-    if (this.store.me()?.sessionId !== campaign) {
-      throw new Error('the campaign it was chosen in is no longer open');
-    }
   }
 }

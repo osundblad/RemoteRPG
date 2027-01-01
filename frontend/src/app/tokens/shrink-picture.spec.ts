@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordingContext, RecordingContext } from '../../testing/recording-context';
 import { jpegOf } from '../../testing/jpeg';
-import { isStillPicture, shrinkPicture, tokenPictureSize } from './shrink-picture';
+import {
+  MAX_READ_BYTES,
+  isStillPicture,
+  lightenPicture,
+  shrinkPicture,
+  tokenPictureSize,
+} from './shrink-picture';
 
 const bytes = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
 const PNG = '\x89PNG\r\n\x1a\n';
@@ -45,7 +51,9 @@ describe('shrinkPicture', () => {
   let pixelsMade: number;
   /** The size of the picture read, and what the browser writes: how large, of which types, how see-through. */
   let picture: { width: number; height: number };
-  let writes: { bytes: number; types: string[]; alpha: number };
+  let writes: { bytes: number; types: string[]; alpha: number; firstAlpha: number };
+  /** The parts of the canvas whose pixels were looked at: x, y, width and height. */
+  let looked: number[][];
 
   const file = (size: number, name = 'My orc.v2.png', start = STILL_PNG) =>
     new File([bytes(start.padEnd(size, 'x'))], name, { type: 'image/png' });
@@ -54,7 +62,13 @@ describe('shrinkPicture', () => {
     drawn = [];
     pixelsMade = 0;
     picture = { width: 2000, height: 1000 };
-    writes = { bytes: 100, types: ['image/webp', 'image/jpeg', 'image/png'], alpha: 255 };
+    looked = [];
+    writes = {
+      bytes: 100,
+      types: ['image/webp', 'image/jpeg', 'image/png'],
+      alpha: 255,
+      firstAlpha: 255,
+    };
     vi.stubGlobal(
       'Image',
       class {
@@ -75,9 +89,10 @@ describe('shrinkPicture', () => {
       this: HTMLCanvasElement,
     ) {
       const made = recordingContext(this.width, this.height);
-      (made.ctx as unknown as Record<string, unknown>)['getImageData'] = () => ({
-        data: new Uint8ClampedArray([0, 0, 0, 255, 0, 0, 0, writes.alpha]),
-      });
+      (made.ctx as unknown as Record<string, unknown>)['getImageData'] = (...box: number[]) => {
+        looked.push(box);
+        return { data: new Uint8ClampedArray([0, 0, 0, writes.firstAlpha, 0, 0, 0, writes.alpha]) };
+      };
       drawn.push(made);
       return made.ctx as never;
     });
@@ -159,6 +174,74 @@ describe('shrinkPicture', () => {
     it('reads none without a size', async () => {
       expect(await shrinkPicture(file(5000, 'orc.jpg', '\xff\xd8'), 256)).toBeNull();
       expect(pixelsMade).toBe(0);
+    });
+  });
+
+  describe('lightenPicture', () => {
+    it('writes a large picture as a JPEG with as many pixels', async () => {
+      const light = await lightenPicture(file(5000), 4999);
+      expect(light).toMatchObject({ name: 'My orc.v2.jpg', type: 'image/jpeg', size: 100 });
+      expect(drawn).toHaveLength(1);
+      expect(drawn[0].ctx.canvas).toEqual({ width: 2000, height: 1000 });
+    });
+
+    it('does not read one so large that it could take all the memory', async () => {
+      const sized = (size: number) => Object.defineProperty(file(5000), 'size', { value: size });
+      const huge = sized(MAX_READ_BYTES + 1);
+      const reading = vi.spyOn(huge, 'arrayBuffer');
+      expect(await lightenPicture(huge, 1)).toBeNull();
+      expect(reading).not.toHaveBeenCalled();
+      expect(await lightenPicture(sized(MAX_READ_BYTES), 1)).not.toBeNull();
+    });
+
+    it('does not even read one that is not large', async () => {
+      expect(await lightenPicture(file(5000), 5000)).toBeNull();
+      expect(pixelsMade).toBe(0);
+    });
+
+    it('writes one that is partly see-through as a WebP, or leaves it where the browser cannot', async () => {
+      writes.alpha = 254;
+      expect(await lightenPicture(file(5000), 1)).toMatchObject({
+        name: 'My orc.v2.webp',
+        type: 'image/webp',
+      });
+      writes.types = ['image/jpeg', 'image/png'];
+      expect(await lightenPicture(file(5000), 1)).toBeNull();
+    });
+
+    it('leaves one of which nothing got on the canvas', async () => {
+      writes.alpha = 0;
+      writes.firstAlpha = 0;
+      expect(await lightenPicture(file(5000), 1)).toBeNull();
+    });
+
+    it('looks at a large one some rows at a time, to the last', async () => {
+      picture = { width: 8000, height: 1100 };
+      await lightenPicture(file(5000), 1);
+      const looks = looked.map(([, y, , rows]) => [y, rows]);
+      expect(looks).toEqual([
+        [0, 500],
+        [500, 500],
+        [1000, 100],
+      ]);
+    });
+
+    it('leaves one that would hardly get smaller, and what moves', async () => {
+      writes.bytes = 3500;
+      expect(await lightenPicture(file(5000), 1)).toBeNull();
+      writes.bytes = 3499;
+      expect(await lightenPicture(file(5000), 1)).not.toBeNull();
+      expect(await lightenPicture(file(5000, 'dance.gif', 'GIF89a'), 1)).toBeNull();
+    });
+
+    it('has the browser read the first picture of a JPEG alone, and no look for what is see-through', async () => {
+      const first = jpegOf({ width: 400, height: 400, passes: 1 });
+      const given = new File([first, jpegOf({ width: 9, height: 9, passes: 1 })], 'orc.jpg');
+      Object.defineProperty(given, 'size', { value: 5000 });
+      expect((await lightenPicture(given, 1))?.name).toBe('orc.jpg');
+      const [read] = vi.mocked(URL.createObjectURL).mock.calls[0] as [Blob];
+      expect(new Uint8Array(await read.arrayBuffer())).toEqual(first);
+      expect(looked).toEqual([]);
     });
   });
 

@@ -79,6 +79,8 @@ describe('ObjectCommands', () => {
 
     expect(shownMap().objects[0]).toMatchObject({ id: 'chest', name: 'Coffer', revealed: false });
     expect(last()).toEqual({ destination: 'map/m1/object/update', body: command });
+    TestBed.inject(ObjectCommands).updateObject(command, 'm2');
+    expect(last()).toEqual({ destination: 'map/m2/object/update', body: command });
   });
 
   it('puts only where an object ends up into the board', async () => {

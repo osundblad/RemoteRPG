@@ -57,6 +57,65 @@ describe('BoardObjects', () => {
     ]);
   });
 
+  it('gives an object its picture though another map is shown once that is uploaded', async () => {
+    const { objects, store, maps, shownMap, upload } = setup();
+    const inn = { id: 'inn', name: 'Inn', imageId: null, overheadImageId: null };
+    maps.update(([m1, m2]) => [{ ...m1, objects: [inn] } as unknown as MapState, m2]);
+    const done = objects.setObjectPicture({ objectId: 'inn', file: new File(['x'], 'inn.png') });
+    shownMap.set('m2');
+    await upload('img');
+    await done;
+    expect(store.updateObject).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ objectId: 'inn', imageId: 'img' }),
+      'm1',
+    );
+  });
+
+  it('sends no object as a board that is not loaded has it, and says to choose the picture again', async () => {
+    const { objects, store, maps, upload } = setup();
+    const inn = { id: 'inn', name: 'Inn', imageId: null, overheadImageId: null, revealed: true };
+    maps.update(([m1, m2]) => [{ ...m1, objects: [inn] } as unknown as MapState, m2]);
+    const done = objects.setObjectPicture({ objectId: 'inn', file: new File(['x'], 'inn.png') });
+    store.maySaveTexts.set(false);
+    await upload('img');
+    await done;
+    expect(store.updateObject).not.toHaveBeenCalled();
+    expect(store.latestError()?.text).toContain('Choose the picture again');
+  });
+
+  it('puts the original of a picture made smaller where that still is, when asked', async () => {
+    const { objects, store, maps, shownMap, upload, lighten } = setup();
+    const all = [
+      { id: 'inn', name: 'Inn', imageId: 'small', overheadImageId: 'roof' },
+      { id: 'barn', name: 'Barn', imageId: null, overheadImageId: 'small' },
+      { id: 'well', name: 'Well', imageId: 'stone', overheadImageId: null },
+    ];
+    maps.update(([m1, m2]) => [{ ...m1, objects: all } as unknown as MapState, m2]);
+    const small = new File(['x'], 'inn.jpg');
+    lighten.mockResolvedValueOnce(small);
+    const done = objects.setObjectPicture({ objectId: 'inn', file: new File(['xxx'], 'inn.png') });
+    await upload('small');
+    await done;
+    expect(store.uploadImage).toHaveBeenCalledWith(small, 'OBJECT');
+    store.updateObject.mockClear();
+
+    shownMap.set('m2'); // another map may be shown by then
+    const notices = TestBed.inject(NoticeService);
+    notices.act(notices.notices()[0].id);
+    await upload('original');
+    expect(
+      store.updateObject.mock.calls.map(([c, map]) => [
+        map,
+        c.objectId,
+        c.imageId,
+        c.overheadImageId,
+      ]),
+    ).toEqual([
+      ['m1', 'inn', 'original', 'roof'],
+      ['m1', 'barn', null, 'original'],
+    ]);
+  });
+
   it("imports a zip's objects in rows from the corner of the objects area", async () => {
     const { objects, store, undo } = setup();
     const file = new File(['x'], 'Forest.objects.zip');

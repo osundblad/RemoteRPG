@@ -17,6 +17,7 @@ import { HandoutReads } from '../core/handout-reads';
 import { Handout, ImageInfo, ImageUrlBuilder, Participant } from '../core/models';
 import { PictureSize, PictureSizes } from '../core/picture-sizes';
 import { uploadFailure } from '../core/upload-failure';
+import { PictureUploads } from '../uploads/picture-uploads.service';
 import { HandoutEdit, HandoutWindow } from './handout-window';
 import { NoticeService } from '../ui/notices';
 import { DiscordChannel } from '../core/discord-channel.service';
@@ -128,6 +129,7 @@ export class BoardHandouts {
   protected readonly commands = inject(HandoutCommands);
   protected readonly store = inject(BoardStore);
   private readonly images = inject(CampaignImages);
+  private readonly pictures = inject(PictureUploads);
   private readonly reads = inject(HandoutReads);
   private readonly sizes = inject(PictureSizes);
   private readonly discord = inject(DiscordChannel);
@@ -314,7 +316,15 @@ export class BoardHandouts {
 
   protected async upload(id: string, file: File): Promise<void> {
     try {
-      const imageId = await this.images.uploadImage(file, 'HANDOUT');
+      const imageId = await this.pictures.upload(file, 'HANDOUT', (original, small) => {
+        // As the board has it now: the notice outlives this page, and with it the handouts it was given.
+        const handouts = this.store.board()?.handouts;
+        const still = handouts?.find((h) => h.id === id)?.imageId === small;
+        if (still) {
+          this.save(id, { imageId: original });
+        }
+        return still;
+      });
       this.save(id, { imageId });
     } catch (e) {
       this.store.showError(uploadFailure('handout picture', e));

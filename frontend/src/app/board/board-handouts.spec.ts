@@ -4,6 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
+import { PICTURE_CHANGED_SINCE, PictureUploads } from '../uploads/picture-uploads.service';
 import { BoardStore } from '../core/board.store';
 import { CampaignImages } from '../core/commands/campaign-images';
 import { HandoutCommands, HandoutTexts } from '../core/commands/handout-commands';
@@ -64,6 +65,10 @@ describe('readerPlace', () => {
 describe('BoardHandouts', () => {
   function setup(handouts: Handout[], isGm = true) {
     const store = {
+      me: signal({ sessionId: 's1' }),
+      requireSessionId: () => 's1',
+      viewAsPlayers: signal(false),
+      board: signal({ handouts }),
       isGm: signal(isGm),
       imageUrl: (id: string) => `/img/${id}`,
       openedHandouts: new Subject<Handout>(),
@@ -311,6 +316,33 @@ describe('BoardHandouts', () => {
 
       expect(images.uploadImage).toHaveBeenCalledWith(file, 'HANDOUT');
       expect(commands.update).toHaveBeenCalledWith({ handoutId: 'a', imageId: 'img9' });
+    });
+
+    it.each([
+      ['still has the smaller one', 'img9', true],
+      ['has another picture since', 'other', false],
+    ])('gives back the original when asked, if the handout %s', async (_when, now, given) => {
+      const { fixture, store, manager, windows, images, commands, settle } = setup([
+        { ...handout('a', 'Altar'), imageId: 'img9' },
+      ]);
+      const small = new File(['x'], 'letter.jpg');
+      vi.spyOn(TestBed.inject(PictureUploads), 'lighter').mockResolvedValue(small);
+      manager.open('a');
+      windows()[0].fileChosen.emit(new File(['xxx'], 'letter.png'));
+      await settle();
+      expect(images.uploadImage).toHaveBeenCalledWith(small, 'HANDOUT');
+
+      // The board counts, not what this page was given last: the GM may have left it since.
+      fixture.destroy();
+      store.board.set({ handouts: [{ ...handout('a', 'Altar'), imageId: now }] });
+      images.uploadImage.mockResolvedValueOnce('original');
+      const notices = TestBed.inject(NoticeService);
+      notices.act(notices.notices()[0].id);
+      await new Promise((resolve) => setTimeout(resolve));
+      const update = expect(commands.update);
+      (given ? update : update.not).toHaveBeenCalledWith({ handoutId: 'a', imageId: 'original' });
+      const told = notices.notices().some((n) => n.text === PICTURE_CHANGED_SINCE);
+      expect(told).toBe(!given);
     });
 
     it('tells when the picture could not be uploaded', async () => {

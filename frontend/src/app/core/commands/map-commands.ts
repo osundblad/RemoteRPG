@@ -208,6 +208,28 @@ export class MapCommands {
   }
 
   /**
+   * Puts a stored picture on a map in place of one of the same size in pixels, which {@code width} and {@code height}
+   * are; with an undo id, as {@link setMapImage}. The picture and the board are placed as for any new picture.
+   */
+  async swapMapImage(
+    mapId: string,
+    imageId: string,
+    { width, height }: { width: number; height: number },
+    undoId: string,
+  ): Promise<void> {
+    await firstValueFrom(
+      this.campaignApi.setMapImage(
+        this.store.requireSessionId(),
+        mapId,
+        imageId,
+        width,
+        height,
+        undoId,
+      ),
+    );
+  }
+
+  /**
    * Makes a new map of a Universal VTT file (dd2vtt, or a zip with one) and shows it; says how much there was. A file
    * that cannot be used leaves no map behind.
    */
