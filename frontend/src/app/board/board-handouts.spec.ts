@@ -68,6 +68,7 @@ describe('BoardHandouts', () => {
       me: signal({ sessionId: 's1' }),
       requireSessionId: () => 's1',
       viewAsPlayers: signal(false),
+      board: signal({ handouts }),
       isGm: signal(isGm),
       imageUrl: (id: string) => `/img/${id}`,
       openedHandouts: new Subject<Handout>(),
@@ -321,8 +322,8 @@ describe('BoardHandouts', () => {
       ['still has the smaller one', 'img9', true],
       ['has another picture since', 'other', false],
     ])('gives back the original when asked, if the handout %s', async (_when, now, given) => {
-      const { fixture, manager, windows, images, commands, settle } = setup([
-        handout('a', 'Altar'),
+      const { fixture, store, manager, windows, images, commands, settle } = setup([
+        { ...handout('a', 'Altar'), imageId: 'img9' },
       ]);
       const small = new File(['x'], 'letter.jpg');
       vi.spyOn(TestBed.inject(PictureUploads), 'lighter').mockResolvedValue(small);
@@ -331,11 +332,13 @@ describe('BoardHandouts', () => {
       await settle();
       expect(images.uploadImage).toHaveBeenCalledWith(small, 'HANDOUT');
 
-      fixture.componentRef.setInput('handouts', [{ ...handout('a', 'Altar'), imageId: now }]);
+      // The board counts, not what this page was given last: the GM may have left it since.
+      fixture.destroy();
+      store.board.set({ handouts: [{ ...handout('a', 'Altar'), imageId: now }] });
       images.uploadImage.mockResolvedValueOnce('original');
       const notices = TestBed.inject(NoticeService);
       notices.act(notices.notices()[0].id);
-      await settle();
+      await new Promise((resolve) => setTimeout(resolve));
       const update = expect(commands.update);
       (given ? update : update.not).toHaveBeenCalledWith({ handoutId: 'a', imageId: 'original' });
       const told = notices.notices().some((n) => n.text === PICTURE_CHANGED_SINCE);

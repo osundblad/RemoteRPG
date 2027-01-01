@@ -135,7 +135,7 @@ describe('PictureUploads', () => {
   });
 
   it('uploads nothing once the campaign it was chosen in has been left', async () => {
-    const { uploads, notices, uploadImage, me, useOriginal } = setup();
+    const { uploads, notices, uploadImage, me, maySaveTexts, useOriginal } = setup();
     lighten.mockImplementationOnce(async () => {
       me.set({ sessionId: 'another' });
       return small;
@@ -145,8 +145,13 @@ describe('PictureUploads', () => {
 
     await uploads.upload(original, 'FLOOR', useOriginal);
     me.set(null);
+    maySaveTexts.set(false); // nor is there a board
     notices.act(notices.notices()[0].id);
-    await vi.waitFor(() => expect(notices.notices()[0]?.kind).toBe('error'));
+    await vi.waitFor(() =>
+      expect(notices.notices()).toMatchObject([
+        { kind: 'error', text: expect.stringContaining('no longer open'), action: null },
+      ]),
+    );
     expect(uploadImage).toHaveBeenCalledOnce();
     expect(useOriginal).not.toHaveBeenCalled();
   });

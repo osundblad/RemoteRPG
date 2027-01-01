@@ -337,17 +337,18 @@ describe('BoardMapFiles', () => {
       ]);
     });
 
-    it('counts again when the picture chosen after it could not be set', async () => {
-      const { mapFiles, pictures, lighten } = withPictures();
+    it('stays given up when the choice after it seems to fail', async () => {
+      const { mapFiles, pictures, lighten, store } = withPictures();
       let finish!: (small: File) => void;
       lighten.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
-      const first = mapFiles.uploadMap(new File(['x'], 'large.png'));
-      pictures.setMapImageFromExisting.mockRejectedValueOnce(new Error('gone'));
+      const first = mapFiles.uploadMap(new File(['x'], 'with secrets.png'));
+      // The server may have set it, and only its answer been lost.
+      pictures.setMapImageFromExisting.mockRejectedValueOnce(new Error('offline'));
       await mapFiles.chooseBackground('img-2');
-      const small = new File(['x'], 'small.jpg');
-      finish(small);
+      expect(store.latestError()?.text).toContain('Could not set the background');
+      finish(new File(['x'], 'small.jpg'));
       await first;
-      expect(pictures.setMapImage).toHaveBeenCalledExactlyOnceWith(small, 'm1', expect.any(String));
+      expect(pictures.setMapImage).not.toHaveBeenCalled();
     });
 
     it('is uploaded without an error when the campaign is left just then', async () => {

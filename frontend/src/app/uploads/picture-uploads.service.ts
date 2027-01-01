@@ -107,8 +107,11 @@ export class PictureUploads {
         text,
         offered ? { label: 'Use the original', run: () => void run() } : undefined,
       );
+    const campaign = this.store.me()?.sessionId;
     const run = async () => {
-      if ((onBoard && !this.store.maySaveTexts()) || !(await putBack())) {
+      // Once the campaign has been left there is no board to wait for: putBack says so.
+      const inCampaign = this.store.me()?.sessionId === campaign;
+      if ((onBoard && inCampaign && !this.store.maySaveTexts()) || !(await putBack())) {
         say(this.store.viewAsPlayers() ? LEAVE_PLAYER_VIEW : BOARD_NOT_LOADED);
       }
     };

@@ -317,7 +317,9 @@ export class BoardHandouts {
   protected async upload(id: string, file: File): Promise<void> {
     try {
       const imageId = await this.pictures.upload(file, 'HANDOUT', (original, small) => {
-        const still = this.handouts().find((h) => h.id === id)?.imageId === small;
+        // As the board has it now: the notice outlives this page, and with it the handouts it was given.
+        const handouts = this.store.board()?.handouts;
+        const still = handouts?.find((h) => h.id === id)?.imageId === small;
         if (still) {
           this.save(id, { imageId: original });
         }

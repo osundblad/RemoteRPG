@@ -51,25 +51,21 @@ export class BoardMapFiles {
   /** The latest choice of a picture for each map, or of none: one that takes long to make smaller gives way to it. */
   private readonly latestChoice = new Map<string | undefined, symbol>();
 
-  /** Notes a choice of a picture for the map, or of none: one that fails is withdrawn, for the one before to count. */
-  private choose(mapId: string | undefined): { isLatest: () => boolean; withdraw: () => void } {
-    const before = this.latestChoice.get(mapId);
+  /**
+   * Notes a choice of a picture for the map, or of none; what it gives tells whether it is still the latest. One that
+   * fails does not bring back the one before: the GM gave that up, and the server may have done what failed here.
+   */
+  private choose(mapId: string | undefined): () => boolean {
     const choice = Symbol();
     this.latestChoice.set(mapId, choice);
-    const isLatest = () => this.latestChoice.get(mapId) === choice;
-    const withdraw = () => {
-      if (isLatest() && before) {
-        this.latestChoice.set(mapId, before);
-      }
-    };
-    return { isLatest, withdraw };
+    return () => this.latestChoice.get(mapId) === choice;
   }
 
   /** Uploads a picture as the shown map's background, in a smaller file when its own is large, with Undo. */
   async uploadMap(file: File): Promise<void> {
     const map = this.store.activeMap();
     const campaign = this.store.requireSessionId();
-    const { isLatest, withdraw } = this.choose(map?.id);
+    const isLatest = this.choose(map?.id);
     const undoId = crypto.randomUUID();
     let small: File | null;
     let imageId: string;
@@ -84,7 +80,6 @@ export class BoardMapFiles {
       }
       imageId = await this.mapCommands.setMapImage(small ?? file, map?.id, undoId);
     } catch (e) {
-      withdraw();
       this.store.showError(uploadFailure('map', e));
       return;
     }
@@ -241,12 +236,11 @@ export class BoardMapFiles {
   /** Makes a picture the campaign has the shown map's background, with Undo. */
   async chooseBackground(imageId: string): Promise<void> {
     const map = this.store.activeMap();
-    const { withdraw } = this.choose(map?.id);
+    this.choose(map?.id);
     const undoId = crypto.randomUUID();
     try {
       await this.mapCommands.setMapImageFromExisting(imageId, undoId);
     } catch {
-      withdraw();
       this.store.showError('Could not set the background from the chosen image.');
       return;
     }
@@ -256,12 +250,11 @@ export class BoardMapFiles {
   /** Removes the shown map's picture, with Undo. */
   async clearBackground(): Promise<void> {
     const map = this.store.activeMap();
-    const { withdraw } = this.choose(map?.id);
+    this.choose(map?.id);
     const undoId = crypto.randomUUID();
     try {
       await this.mapCommands.clearMapImage(undoId);
     } catch {
-      withdraw();
       this.store.showError('Could not remove the background.');
       return;
     }
