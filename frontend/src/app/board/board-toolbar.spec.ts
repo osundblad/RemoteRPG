@@ -44,9 +44,9 @@ describe('section icons', () => {
   });
 
   it('does not draw the Walls section like one of its tools', () => {
-    const wallTools = (['wall', 'circle-wall', 'door', 'secret', 'window'] as const).map(
-      (tool) => toolDisplay(tool).icon,
-    );
+    const wallTools = (
+      ['wall', 'freehand-wall', 'circle-wall', 'door', 'secret', 'window'] as const
+    ).map((tool) => toolDisplay(tool).icon);
     expect(wallTools).not.toContain(TOOL_SECTIONS.Walls.icon);
   });
 
@@ -105,6 +105,7 @@ describe('toolDisplay', () => {
       'eraser',
       'part-eraser',
       'wall',
+      'freehand-wall',
       'circle-wall',
       'room-wall',
       'door',
@@ -1362,6 +1363,7 @@ describe('BoardToolbar', () => {
     expect(wallTools.map((b) => b.getAttribute('aria-label'))).toEqual([
       'Select walls',
       'Wall',
+      'Freehand wall',
       'Rectangle room',
       'Circle wall',
       'Door',
@@ -1370,10 +1372,12 @@ describe('BoardToolbar', () => {
       'Erase walls',
       'Erase wall parts',
     ]);
-    (wallTools[3] as HTMLButtonElement).click();
+    (wallTools[4] as HTMLButtonElement).click();
     expect(fixture.componentInstance.tool()).toBe('circle-wall');
-    (wallTools[2] as HTMLButtonElement).click();
+    (wallTools[3] as HTMLButtonElement).click();
     expect(fixture.componentInstance.tool()).toBe('room-wall');
+    (wallTools[2] as HTMLButtonElement).click();
+    expect(fixture.componentInstance.tool()).toBe('freehand-wall');
     (wallTools[0] as HTMLButtonElement).click();
     expect(fixture.componentInstance.tool()).toBe('wall-select');
 
@@ -1618,8 +1622,8 @@ describe('BoardToolbar', () => {
 
     it('move up and down the rows of wall tools', () => {
       const toolbar = create(true, true).fixture.componentInstance;
-      // Four a row: Select walls, Wall, Rectangle room, Circle wall; Door, Secret door, Window, Erase walls; Erase wall
-      // parts.
+      // Four a row: Select walls, Wall, Freehand wall, Rectangle room; Circle wall, Door, Secret door, Window; Erase
+      // walls, Erase wall parts.
       toolbar.tool.set('room-wall');
       toolbar.arrowKey(0, 1, false);
       expect(toolbar.tool()).toBe('window');
@@ -1633,7 +1637,7 @@ describe('BoardToolbar', () => {
       expect(toolbar.tool()).toBe('wall-part-eraser');
       toolbar.arrowKey(0, -1, false);
       toolbar.arrowKey(0, -1, false);
-      expect(toolbar.tool()).toBe('wall-select');
+      expect(toolbar.tool()).toBe('wall');
     });
 
     it('say with every eraser what Shift makes of it', () => {

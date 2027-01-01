@@ -107,6 +107,14 @@ export const WALL_BUTTONS: readonly ToolButton[] = [
     hint: 'click to drop connected wall segments; Escape ends the wall.',
   },
   {
+    tool: 'freehand-wall',
+    label: 'Freehand wall',
+    icon: 'freehand-wall',
+    title:
+      'Freehand wall: drag to draw a wall that bends as you like, for caves and ruins; let go to finish, press Escape to drop it. Only its ends catch, on the end of a wall, along a wall or on its own start, which closes it (hold Alt to leave them free). Its shaking is smoothed and its loops are taken away. It is one wall, selected and moved as one. Small rings mark the ends of walls that meet no other',
+    hint: 'drag to draw; an end near a wall or its own start joins it, Alt leaves it free. Small rings mark loose ends.',
+  },
+  {
     tool: 'room-wall',
     label: 'Rectangle room',
     icon: 'room-wall',

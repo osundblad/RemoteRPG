@@ -75,6 +75,73 @@ class FogBentWallTests {
         }
     }
 
+    /**
+     * The freehand tool takes an end that is somewhere along a wall half a pixel past it, kept to two decimals: too
+     * far for a gap, and too short to be seen from behind the wall.
+     */
+    @ParameterizedTest
+    @ValueSource(longs = {1, 2, 3, 4, 5, 6, 7, 8})
+    void aWallDrawnUpToAnotherLeavesNoGap_andIsNotSeenFromBehindIt(long seed) {
+        Random random = new Random(seed);
+        for (int round = 0; round < 25; round++) {
+            // A long wall through (700, 700) at any angle, one drawn up to it from its left, and one along the far side
+            double angle = random.nextDouble() * Math.PI;
+            double cos = Math.cos(angle);
+            double sin = Math.sin(angle);
+            WallDto straight = wall(700 - 2000 * cos, 700 - 2000 * sin, 700 + 2000 * cos, 700 + 2000 * sin);
+            double slant = Math.toRadians(20 + random.nextInt(140));
+            double dx = Math.cos(angle + slant);
+            double dy = Math.sin(angle + slant);
+            WallDto drawn = wall(hundredths(700 - 2000 * dx), hundredths(700 - 2000 * dy),
+                    hundredths(700 - 300 * dx), hundredths(700 - 300 * dy),
+                    hundredths(700 + 0.5 * dx), hundredths(700 + 0.5 * dy));
+            List<WallDto> walls = List.of(straight, drawn);
+
+            // Behind the long wall, near where the other meets it
+            double along = random.nextInt(200) - 100;
+            SeenWalls seenBehind = SeenWalls.none();
+            see(walls, 700 + along * cos - 80 * sin, 700 + along * sin + 80 * cos, seenBehind);
+            assertThat(context(seenBehind).playerView(drawn, walls)).isNull();
+
+            // In the corner between them: nothing past the wall drawn
+            double middle = angle + Math.PI + slant / 2;
+            double eyeX = 700 + 150 * Math.cos(middle);
+            double eyeY = 700 + 150 * Math.sin(middle);
+            FogGrid visible = see(walls, eyeX, eyeY, SeenWalls.none());
+            double side = side(drawn, eyeX, eyeY);
+            for (int x = 7; x < 1400; x += 14) {
+                for (int y = 7; y < 1400; y += 14) {
+                    if (visible.at(x, y)) {
+                        assertThat(side(straight, x, y) * side(straight, eyeX, eyeY)).isGreaterThan(-15);
+                        assertThat(Math.signum(side) * distance(drawn, x, y)).isGreaterThan(-15);
+                    }
+                }
+            }
+        }
+    }
+
+    private static FogGrid see(List<WallDto> walls, double x, double y, SeenWalls seen) {
+        FogGrid visible = FogGrid.empty(0, 0, 1400, 1400);
+        FogCalculator.see(walls, List.of(), List.of(new FogCalculator.Eye(x, y, 20, 0)), null, visible, seen);
+        return visible;
+    }
+
+    private static double hundredths(double value) {
+        return Math.round(value * 100) / 100.0;
+    }
+
+    /** On which side of the line between the wall's ends the point is: 1 or -1. */
+    private static double side(WallDto wall, double x, double y) {
+        return Math.signum(distance(wall, x, y));
+    }
+
+    /** How far the point is from the line between the wall's ends, negative on its one side. */
+    private static double distance(WallDto wall, double x, double y) {
+        double dx = wall.x2() - wall.x1();
+        double dy = wall.y2() - wall.y1();
+        return (dx * (y - wall.y1()) - dy * (x - wall.x1())) / Math.hypot(dx, dy);
+    }
+
     @Test
     void whatLiesBetweenTwoStretchesSeenIsNotTold() {
         // Down the left, a detour far to the right, and up again: seen at its first and last line only

@@ -1438,6 +1438,58 @@ describe('PixiBoard', () => {
     beforeEach(() => vi.stubGlobal('fetch', () => new Promise(() => undefined)));
     afterEach(() => vi.unstubAllGlobals());
 
+    describe('a freehand wall', () => {
+      /** A board with the tool in hand, a press at (70, 70) and the line drawn on to (280, 140). */
+      async function drawing() {
+        const made = await makeBoard();
+        made.board.render(renderState());
+        made.naturalSize();
+        made.board.setTool('freehand-wall');
+        made.app.stage.emit('pointerdown', pointer(70, 70));
+        for (let i = 1; i <= 20; i++) {
+          made.app.stage.emit('globalpointermove', pointer(70 + 10.5 * i, 70 + 3.5 * i));
+        }
+        return made;
+      }
+
+      it('is made as it is let go of, the tool kept while it is drawn', async () => {
+        const { board, app, callbacks } = await drawing();
+        expect(board.isBusy()).toBe(true);
+        expect(callbacks.addWalls).not.toHaveBeenCalled();
+        app.stage.emit('pointerup', pointer(280, 140));
+        expect(callbacks.addWalls).toHaveBeenCalledExactlyOnceWith('WALL', [
+          { x1: 70, y1: 70, x2: 280, y2: 140 },
+        ]);
+        expect(board.isBusy()).toBe(false);
+      });
+
+      it('is dropped with Escape, or as another tool is taken', async () => {
+        const { board, app, callbacks } = await drawing();
+        expect(board.endWallChain()).toBe(true);
+        expect(board.endWallChain()).toBe(false);
+        expect(board.isBusy()).toBe(false);
+        app.stage.emit('pointerup', pointer(280, 140));
+
+        const other = await drawing();
+        other.board.setTool('wall');
+        other.app.stage.emit('pointerup', pointer(280, 140));
+        expect(callbacks.addWalls).not.toHaveBeenCalled();
+        expect(other.callbacks.addWalls).not.toHaveBeenCalled();
+      });
+
+      it('is kept as far as it got when a second finger starts a pinch', async () => {
+        const { host, callbacks } = await drawing();
+        for (const pointerId of [1, 2]) {
+          host.dispatchEvent(
+            new PointerEvent('pointerdown', { pointerId, pointerType: 'touch', bubbles: true }),
+          );
+        }
+        expect(callbacks.addWalls).toHaveBeenCalledExactlyOnceWith('WALL', [
+          { x1: 70, y1: 70, x2: 280, y2: 140 },
+        ]);
+      });
+    });
+
     it('are drawn corner by corner, closed on request or dropped with Escape', async () => {
       const { board, callbacks, click, move } = await withTool('floor');
       click(210, 210);

@@ -32,9 +32,9 @@ export function lockAngle(from: Point, p: Point): Point {
 }
 
 /** How near the end of a line Ctrl snaps to it, in screen pixels. */
-const LINE_END_SNAP_PX = 12;
+export const LINE_END_SNAP_PX = 12;
 /** The farthest from a wall's end it catches a point with no key held, in board pixels: a quarter of a square. */
-const CATCH_REACH = GRID_SIZE / 4;
+export const CATCH_REACH = GRID_SIZE / 4;
 /** Rings what a point snaps to. */
 const SNAP_RING_COLOR = 0x4a90d9;
 
