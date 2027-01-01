@@ -841,6 +841,18 @@ describe('CampaignPicturesPage', () => {
       expect(page.button('Add pictures')).toBeUndefined();
     });
 
+    it('adds nothing more once the GM has become a player', async () => {
+      const page = await adding();
+      page.uploadImage.mockImplementationOnce(() => {
+        page.tab.set({ role: 'PLAYER', sessionId: 'c1' });
+        return Promise.resolve('x');
+      });
+      await page.choose(file('a'), file('b'));
+      expect(page.uploadImage).toHaveBeenCalledTimes(1);
+      expect(page.campaignPictures, 'not asked for again').toHaveBeenCalledTimes(1);
+      expect(told().map((t) => t.text)).toEqual([expect.stringContaining('1 was not tried.')]);
+    });
+
     it('adds nothing more once the tab has left the campaign', async () => {
       const page = await adding();
       page.uploadImage.mockImplementationOnce(() => {

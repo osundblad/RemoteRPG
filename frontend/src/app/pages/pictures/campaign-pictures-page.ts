@@ -979,8 +979,9 @@ export class CampaignPicturesPage {
     const untrack = this.unsaved.trackOpen(this.adding);
     this.stopping.set(false);
     for (const file of files) {
-      // Several in a row: the server is away, or the login has ended
-      if (this.stopping() || failedInARow === 3) {
+      // Several in a row: the server is away, or the login has ended. A GM made a player meanwhile adds no more: a
+      // player's pictures are all stored as tokens'
+      if (this.stopping() || !this.canAdd() || failedInARow === 3) {
         break;
       }
       this.progress.set({ done: tried++, of: files.length });
@@ -1009,7 +1010,9 @@ export class CampaignPicturesPage {
         failedInARow = [400, 413, 415].includes(apiError(e)?.status ?? 0) ? 0 : failedInARow + 1;
       }
     }
-    await this.load();
+    if (this.canAdd()) {
+      await this.load(); // else the server would refuse it
+    }
     this.progress.set(null);
     this.adding.set(false);
     untrack();
