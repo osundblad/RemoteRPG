@@ -234,6 +234,8 @@ test("a GM adds parts of a picture to the campaign from its Pictures page, and t
   await expect(gm.locator('.card').filter({ hasText: 'chest' })).toContainText('400 × 400');
 
   await gm.goto('/#/tokens');
+  // The Pictures page, shown until then, has a link of the same name that opens in this tab.
+  await expect(gm.getByRole('heading', { name: 'Token maker', level: 1 })).toBeVisible();
   const opening = gm.waitForEvent('popup');
   await gm.getByRole('link', { name: 'Picture tool' }).click();
   const tool = await opening;

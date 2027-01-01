@@ -52,6 +52,9 @@ const FORMAT_NAMES: Record<string, string> = {
   'image/png': 'PNG',
 };
 
+/** Said when what was to be added is no longer what is shown. */
+const CHANGED_MEANWHILE = 'The picture was changed meanwhile, so it was not added. Add it again.';
+
 /** How pictures are saved, as kept in this browser; the default for whatever of it is missing or cannot be used. */
 export function storedSaving(): { format: SaveFormat; quality: number; shape: CropShape } {
   const kept = readJson(PICTURE_TOOL_KEY, isRecord, {});
@@ -725,7 +728,12 @@ export class PictureToolPage implements HasUnsavedChanges {
     const given = this.name();
     this.adding.set(true);
     try {
+      const [picture, crop] = [this.work.picture(), this.work.crop()];
       await this.sizing; // a token's size may still be on its way
+      if (this.work.picture() !== picture || this.work.crop() !== crop) {
+        this.addProblem.set(CHANGED_MEANWHILE);
+        return;
+      }
       const last = this.lastAdded();
       // Unchanged since it was added, it is sent under the same name: the server has it once, or again once deleted.
       const same =
@@ -738,9 +746,7 @@ export class PictureToolPage implements HasUnsavedChanges {
       const written = await this.work.finish();
       if (!written) {
         if (!this.work.problem()) {
-          this.addProblem.set(
-            'The picture was changed meanwhile, so it was not added. Add it again.',
-          );
+          this.addProblem.set(CHANGED_MEANWHILE);
         }
         return;
       }

@@ -467,6 +467,32 @@ describe('PictureToolPage', () => {
       expect(page.fixture.componentInstance.hasUnsavedChanges()).toBe(false);
     });
 
+    it.each(['another picture', 'another crop'])(
+      "adds nothing, and says so, when %s was chosen while the campaign's size was awaited",
+      async (chosen) => {
+        const page = await render({ role: 'GM' });
+        vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+        const answer = new Subject<unknown>();
+        page.campaignApi.board.mockReturnValue(answer);
+        await page.add(cave());
+        await page.type('crop-width', '100');
+        await page.use('TOKEN');
+        await page.press('Add to Lost Mine');
+        if (chosen === 'another picture') {
+          await page.add(new File(['x'], 'secret.png'));
+        } else {
+          await page.press('Whole picture');
+        }
+        answer.next({ settings: { tokenPictureSize: 128 } });
+        answer.complete();
+        await page.settle(WRITE_DELAY_MS);
+        expect(page.store.uploadImage).not.toHaveBeenCalled();
+        expect(page.problem()).toBe(
+          'The picture was changed meanwhile, so it was not added. Add it again.',
+        );
+      },
+    );
+
     it("gives a token the campaign's size once it is known which one the tab is in", async () => {
       const page = await render({ role: 'GM', query: { kind: 'TOKEN' } });
       const me = page.store.me();
