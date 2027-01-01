@@ -557,9 +557,9 @@ public class LibraryService {
         if (!actor.isGm() && type != ImageType.TOKEN) {
             throw Errors.forbidden("Players may only use library pictures for tokens");
         }
-        var existing = images.findFirstBySessionIdAndLibraryImageIdAndType(sessionId, libraryImageId, type)
-                .filter(copy -> imageService.mayUse(actor, copy));
-        if (existing.isPresent()) {
+        var existing = images.findFirstBySessionIdAndLibraryImageIdAndType(sessionId, libraryImageId, type);
+        // A player's goes through the checks below first: that the campaign has a copy is not for them to know.
+        if (existing.isPresent() && actor.isGm()) {
             return existing.get().getId();
         }
         LibraryImage source = image(libraryImageId, false);
@@ -567,8 +567,11 @@ public class LibraryService {
         ImageService.requireSize(data, "The picture"); // it may be from before a limit
         if (!actor.isGm()) {
             limits.requirePictureSize(Limit.PLAYER_PICTURE_BYTES, data.length);
-            imageService.requirePlayerRoom(sessionId, data,
+            imageService.requirePlayerRoom(sessionId, data.length,
                     "The campaign's images are full; ask the game master to add the picture");
+            if (existing.isPresent() && imageService.mayUse(actor, existing.get())) {
+                return existing.get().getId();
+            }
         }
         StoredImage copy = new StoredImage(sessionId, source.getName(), type, source.getContentType());
         copy.setFolder(COPY_FOLDER);

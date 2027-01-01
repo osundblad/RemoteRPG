@@ -64,8 +64,10 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.EnumMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -578,9 +580,16 @@ class LimitsInForceTests {
             travelParties.setLook(gm, sessionId, travelId, new PartyLookCommand(name, null, null));
         }
 
+        /** The sites {@link #save} has added. */
+        private final Set<UUID> sites = new HashSet<>();
+
         private TravelSiteDto save(UUID id, int hex, String name, String playerText, String gmText) {
             TravelSiteDto site = new TravelSiteDto(id, hex, TravelSiteType.CAVE, name, playerText, gmText, false, null, 0);
-            travelMaps.saveSite(gm, sessionId, travelId, site);
+            if (sites.add(id)) {
+                travelMaps.addSite(gm, sessionId, travelId, site);
+            } else {
+                travelMaps.saveSite(gm, sessionId, travelId, site);
+            }
             return site;
         }
 
