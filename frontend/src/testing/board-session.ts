@@ -90,6 +90,9 @@ export async function boardSession(options: { me?: SessionInfo; api?: object } =
     connect: (_s: string, _p: string, _gm: boolean, h: SocketHandlers) => (handlers = h),
     disconnect: () => undefined,
     send(destination: string, body?: unknown) {
+      if (socket.state() !== 'connected') {
+        return false;
+      }
       sent.push({ destination, body });
       return true;
     },
@@ -115,6 +118,21 @@ export async function boardSession(options: { me?: SessionInfo; api?: object } =
     event,
     /** An event on the tab's own queues (a handout, a hidden roll), as the server sends it to this participant. */
     privately: (e: Partial<BoardEvent>) => handlers.onEvent(e as BoardEvent, 'private'),
+    /** The server refuses a command, saying why. */
+    refuse: (message: string) => handlers.onError({ status: 400, message }),
+    /** The server refuses the connection: the tab asks whether it is still in the campaign. */
+    turnAway: (message: string) => handlers.onRefused(message),
+    /** The connection is lost. */
+    lose: () => {
+      socket.state.set('connecting');
+      TestBed.tick(); // the store notes when
+    },
+    /** The connection is back, and the board loaded again. */
+    async reconnect() {
+      socket.state.set('connected');
+      handlers.onConnected();
+      await Promise.resolve();
+    },
     /** The shown map as the store has it now. */
     shownMap: () => store.activeMap()!,
   };

@@ -107,9 +107,13 @@ export function readerPlace(
         [focusTitle]="handout.id === addedId()"
         [zIndex]="zIndex(handout.id)"
         [flash]="flashes()[handout.id] ?? 0"
+        [unsaved]="commands.unsavedOf(handout.id)"
+        [maySave]="store.maySaveTexts()"
+        (settled)="commands.settleUnsaved(handout.id, $event)"
         (focused)="bringToFront(handout.id)"
+        (typed)="commands.type(handout.id, $event)"
         (changed)="save(handout.id, $event)"
-        (focusout)="commands.flush(handout.id)"
+        (focusout)="commands.leave(handout.id)"
         (fileChosen)="upload(handout.id, $event)"
         (openForPlayers)="openForPlayers(handout.id)"
         (deleteRequested)="delete(handout.id)"
@@ -120,7 +124,7 @@ export function readerPlace(
 })
 export class BoardHandouts {
   protected readonly commands = inject(HandoutCommands);
-  private readonly store = inject(BoardStore);
+  protected readonly store = inject(BoardStore);
   private readonly images = inject(CampaignImages);
   private readonly reads = inject(HandoutReads);
   private readonly sizes = inject(PictureSizes);
@@ -171,6 +175,9 @@ export class BoardHandouts {
   private readonly placing = new Set<string>();
 
   protected readonly openHandouts = computed<Handout[]>(() => {
+    if (this.isGm() && !this.store.boardOfGm()) {
+      return [];
+    }
     const handouts = this.handouts();
     return this.openIds()
       .map((id) => handouts.find((h) => h.id === id))
@@ -251,9 +258,8 @@ export class BoardHandouts {
 
   /** GM: reveals a handout to its players (in their Handouts, not opened on their screens) or hides it again. */
   setRevealed(id: string, revealed: boolean): void {
-    const handout = this.handouts().find((h) => h.id === id);
-    if (handout) {
-      this.save(id, { ...editOf(handout), revealed });
+    if (!revealed || this.commands.allSaved(id)) {
+      this.save(id, { revealed });
     }
   }
 
@@ -263,7 +269,9 @@ export class BoardHandouts {
     if (!handout) {
       return;
     }
-    this.commands.open(id);
+    if (!this.commands.open(id)) {
+      return;
+    }
     const name = handout.title.trim() || 'Handout';
     const here = this.players().filter(
       (p) => (handout.toAll || handout.players?.includes(p.id)) && p.presence !== 'DISCONNECTED',
@@ -294,18 +302,14 @@ export class BoardHandouts {
     });
   }
 
-  protected save(id: string, edit: HandoutEdit): void {
+  protected save(id: string, edit: Partial<HandoutEdit>): void {
     this.commands.update({ handoutId: id, ...edit });
   }
 
   protected async upload(id: string, file: File): Promise<void> {
     try {
       const imageId = await this.images.uploadImage(file, 'HANDOUT');
-      // Read the handout again after the upload: the GM may have typed meanwhile.
-      const handout = this.handouts().find((h) => h.id === id);
-      if (handout) {
-        this.save(id, { ...editOf(handout), imageId });
-      }
+      this.save(id, { imageId });
     } catch (e) {
       this.store.showError(uploadFailure('handout picture', e));
     }
@@ -422,17 +426,4 @@ export class BoardHandouts {
     }
     return title;
   }
-}
-
-/** The handout as the GM's editor sends it. */
-function editOf(handout: Handout): HandoutEdit {
-  return {
-    title: handout.title,
-    playerText: handout.playerText,
-    gmText: handout.gmText ?? '',
-    imageId: handout.imageId,
-    revealed: handout.revealed,
-    toAll: handout.toAll,
-    players: handout.players ?? [],
-  };
 }

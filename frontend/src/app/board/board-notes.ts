@@ -8,6 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { BoardStore } from '../core/board.store';
 import { NoteCommands } from '../core/commands/note-commands';
 import { Note } from '../core/models';
 import { NoteEdit, NoteWindow } from './note-window';
@@ -17,8 +18,8 @@ import { NoteEdit, NoteWindow } from './note-window';
  * Opening a note, placing one, revealing or hiding one and deleting one come from the board and the note list through
  * the public methods; a change of map closes every window. A note is deleted at once, as tokens and objects are: the
  * page is told, to offer Undo (and Ctrl+Z), which has the server put the whole note back.
- * NoteCommands sends a note being typed in every so often; what is still waiting goes at once when the GM leaves the
- * window, closes it or another map is shown.
+ * NoteCommands saves a note being typed in after a pause; it is saved when the GM leaves the field, and what
+ * is still waiting goes at once when they close it or another map is shown.
  */
 @Component({
   selector: 'app-board-notes',
@@ -32,9 +33,13 @@ import { NoteEdit, NoteWindow } from './note-window';
         [startY]="windowStart(note.id).y"
         [focusTitle]="note.id === placedNoteId()"
         [zIndex]="zIndex(note.id)"
+        [unsaved]="noteCommands.unsavedOf(note.id)"
+        [maySave]="store.maySaveTexts()"
+        (settled)="noteCommands.settleUnsaved(note.id, $event)"
         (focused)="bringToFront(note.id)"
+        (typed)="noteCommands.typeNote(note.id, $event)"
         (changed)="save(note.id, $event)"
-        (focusout)="flush(note.id)"
+        (focusout)="noteCommands.leaveNote(note.id)"
         (deleteRequested)="delete(note.id)"
         (closed)="close(note.id)"
       />
@@ -42,7 +47,8 @@ import { NoteEdit, NoteWindow } from './note-window';
   `,
 })
 export class BoardNotes {
-  private readonly noteCommands = inject(NoteCommands);
+  protected readonly noteCommands = inject(NoteCommands);
+  protected readonly store = inject(BoardStore);
 
   /** The notes of the map shown. */
   readonly notes = input.required<readonly Note[]>();
@@ -60,6 +66,9 @@ export class BoardNotes {
 
   /** The notes to show windows for: the open ids resolved against the notes, dropping any that are gone. */
   protected readonly openNotes = computed<Note[]>(() => {
+    if (this.isGm() && !this.store.boardOfGm()) {
+      return [];
+    }
     const notes = this.notes();
     return this.openIds()
       .map((id) => notes.find((n) => n.id === id))
@@ -92,15 +101,8 @@ export class BoardNotes {
 
   /** GM: publishes a note to the players, or hides it again, keeping what it says. */
   setRevealed(id: string, revealed: boolean): void {
-    const note = this.notes().find((n) => n.id === id);
-    if (note) {
-      this.noteCommands.updateNote({
-        noteId: id,
-        title: note.title,
-        playerText: note.playerText,
-        gmText: note.gmText ?? '',
-        revealed,
-      });
+    if (!revealed || this.noteCommands.allSaved(id)) {
+      this.noteCommands.updateNote({ noteId: id, revealed });
     }
   }
 
@@ -131,7 +133,7 @@ export class BoardNotes {
     this.noteCommands.updateNote({ noteId: id, ...edit });
   }
 
-  /** Sends the note's last change at once, rather than when the pause between sends is over. */
+  /** Saves what was typed last in the note at once, rather than after a pause. */
   protected flush(id: string): void {
     this.noteCommands.flushNoteUpdate(id);
   }

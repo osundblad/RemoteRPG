@@ -6,7 +6,7 @@ import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { BoardStore } from '../core/board.store';
 import { CampaignImages } from '../core/commands/campaign-images';
-import { HandoutCommands } from '../core/commands/handout-commands';
+import { HandoutCommands, HandoutTexts } from '../core/commands/handout-commands';
 import { HandoutReads } from '../core/handout-reads';
 import { DiscordChannel } from '../core/discord-channel.service';
 import { DiscordSettings, Handout, Participant } from '../core/models';
@@ -67,13 +67,19 @@ describe('BoardHandouts', () => {
       isGm: signal(isGm),
       imageUrl: (id: string) => `/img/${id}`,
       openedHandouts: new Subject<Handout>(),
+      maySaveTexts: () => true,
+      boardOfGm: signal(isGm),
       ...boardErrors(),
     };
     const commands = {
       add: vi.fn(),
       update: vi.fn(),
       flush: vi.fn(),
-      open: vi.fn(),
+      leave: vi.fn(),
+      unsavedOf: vi.fn((): HandoutTexts | null => null),
+      settleUnsaved: vi.fn(),
+      allSaved: vi.fn(() => true),
+      open: vi.fn(() => true),
       remove: vi.fn(),
     };
     const images = {
@@ -185,21 +191,71 @@ describe('BoardHandouts', () => {
       expect(editor.focusTitle()).toBe(true);
     });
 
+    it('shows an editor anew as the board of the GM is loaded, with what it says there', () => {
+      const { fixture, manager, windows, store } = setup([handout('h1', 'Letter', { gmText: '' })]);
+      store.boardOfGm.set(false);
+      manager.open('h1');
+      expect(windows()).toEqual([]);
+      fixture.componentRef.setInput('handouts', [handout('h1', 'Letter', { gmText: 'Forged' })]);
+      store.boardOfGm.set(true);
+      windows();
+      const texts = (fixture.nativeElement as HTMLElement).querySelectorAll('textarea');
+      expect([...texts].map((t) => t.value)).toContain('Forged');
+    });
+
+    it('reveals no handout from the list with a text that is not saved, but hides it', () => {
+      const { manager, commands } = setup([handout('h1', 'Letter')]);
+      commands.allSaved.mockReturnValue(false);
+      manager.setRevealed('h1', true);
+      expect(commands.update).not.toHaveBeenCalled();
+      manager.setRevealed('h1', false);
+      expect(commands.update).toHaveBeenCalledWith({ handoutId: 'h1', revealed: false });
+    });
+
+    it('has the GM save or discard what could not be saved', () => {
+      const { fixture, manager, windows, commands } = setup([handout('h1', 'Letter')]);
+      commands.unsavedOf.mockReturnValue({ playerText: 'Dear Sir' });
+      manager.open('h1');
+      windows();
+      const host = fixture.nativeElement as HTMLElement;
+      expect(host.querySelector('textarea')!.value).toBe('Dear Sir');
+      host.querySelectorAll<HTMLButtonElement>('app-unsaved-text button').forEach((b) => b.click());
+      expect(commands.settleUnsaved.mock.calls).toEqual([
+        ['h1', 'save'],
+        ['h1', 'discard'],
+      ]);
+    });
+
+    it('saves what was typed as a field is left, and has what waits go at once as the window is closed', () => {
+      const { fixture, manager, windows, commands } = setup([handout('h1', 'Letter')]);
+      manager.open('h1');
+      const [window] = windows();
+
+      (fixture.nativeElement as HTMLElement)
+        .querySelector('app-handout-window textarea')!
+        .dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      expect(commands.leave.mock.calls).toEqual([['h1']]);
+      expect(commands.flush).not.toHaveBeenCalled();
+
+      window.closed.emit();
+      expect(commands.flush.mock.calls).toEqual([['h1']]);
+    });
+
+    it('tells of no players a handout was opened for when it was not', () => {
+      const { manager, windows, commands } = setup([handout('h1', 'Letter')]);
+      const told = vi.spyOn(TestBed.inject(NoticeService), 'info');
+      commands.open.mockReturnValue(false);
+      manager.open('h1');
+      windows()[0].openForPlayers.emit();
+      expect(told).not.toHaveBeenCalled();
+    });
+
     it('reveals and hides a handout as it is', () => {
       const { manager, commands } = setup([handout('a', 'Altar', { players: ['p-ann'] })]);
 
       manager.setRevealed('a', true);
 
-      expect(commands.update).toHaveBeenCalledExactlyOnceWith({
-        handoutId: 'a',
-        title: 'Altar',
-        playerText: 'for players',
-        gmText: 'for the GM',
-        imageId: null,
-        revealed: true,
-        toAll: true,
-        players: ['p-ann'],
-      });
+      expect(commands.update).toHaveBeenCalledExactlyOnceWith({ handoutId: 'a', revealed: true });
     });
 
     it('opens a handout for the players and tells how many of those it is for are here', () => {
@@ -252,9 +308,7 @@ describe('BoardHandouts', () => {
       await settle();
 
       expect(images.uploadImage).toHaveBeenCalledWith(file, 'HANDOUT');
-      expect(commands.update).toHaveBeenCalledWith(
-        expect.objectContaining({ handoutId: 'a', imageId: 'img9' }),
-      );
+      expect(commands.update).toHaveBeenCalledWith({ handoutId: 'a', imageId: 'img9' });
     });
 
     it('tells when the picture could not be uploaded', async () => {

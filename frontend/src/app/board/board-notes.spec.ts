@@ -1,3 +1,4 @@
+import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideBoardStore } from '../../testing/board-store';
 import { By } from '@angular/platform-browser';
@@ -20,16 +21,32 @@ describe('BoardNotes', () => {
   let updateNote: ReturnType<typeof vi.fn>;
   let removeNote: ReturnType<typeof vi.fn>;
   let flushNoteUpdate: ReturnType<typeof vi.fn>;
+  let typeNote: ReturnType<typeof vi.fn>;
+  let leaveNote: ReturnType<typeof vi.fn>;
+  let settleUnsaved: ReturnType<typeof vi.fn>;
+  let boardOfGm: WritableSignal<boolean>;
 
   beforeEach(() => {
     updateNote = vi.fn();
     removeNote = vi.fn();
     flushNoteUpdate = vi.fn();
+    typeNote = vi.fn();
+    leaveNote = vi.fn();
+    settleUnsaved = vi.fn();
+    boardOfGm = signal(true);
   });
 
   function create(notes: Note[] = [note('a', 'Altar'), note('b', 'Bridge', true)]) {
     TestBed.configureTestingModule({
-      providers: [...provideBoardStore({ updateNote, removeNote, flushNoteUpdate })],
+      providers: [
+        ...provideBoardStore({
+          ...{ updateNote, removeNote, flushNoteUpdate, typeNote, leaveNote, settleUnsaved },
+          unsavedOf: (id: string) => (id === 'b' ? { title: 'Brid' } : null),
+          allSaved: (id: string) => id !== 'b',
+          maySaveTexts: () => true,
+          boardOfGm,
+        }),
+      ],
     });
     const fixture = TestBed.createComponent(BoardNotes);
     fixture.componentRef.setInput('notes', notes);
@@ -92,14 +109,10 @@ describe('BoardNotes', () => {
     notesOf.open('a');
     const [a] = windows();
 
-    a.changed.emit({ title: 'Altar of bones', playerText: 'p', gmText: 'g', revealed: true });
-    expect(updateNote).toHaveBeenCalledWith({
-      noteId: 'a',
-      title: 'Altar of bones',
-      playerText: 'p',
-      gmText: 'g',
-      revealed: true,
-    });
+    a.typed.emit({ title: 'Altar of bones' });
+    expect(typeNote).toHaveBeenCalledWith('a', { title: 'Altar of bones' });
+    a.changed.emit({ revealed: true });
+    expect(updateNote).toHaveBeenCalledWith({ noteId: 'a', revealed: true });
 
     a.deleteRequested.emit();
     expect(removeNote).toHaveBeenCalledWith('a', expect.any(String));
@@ -109,7 +122,42 @@ describe('BoardNotes', () => {
     expect(windows()).toEqual([]);
   });
 
-  it('has a change still waiting to be sent go at once when the GM leaves a window, closes it or changes map', () => {
+  it('reveals no note from the list with a text that is not saved, but hides it', () => {
+    const { notesOf } = create();
+    notesOf.setRevealed('b', true);
+    expect(updateNote).not.toHaveBeenCalled();
+    notesOf.setRevealed('b', false);
+    notesOf.setRevealed('a', true);
+    expect(updateNote.mock.calls).toEqual([
+      [{ noteId: 'b', revealed: false }],
+      [{ noteId: 'a', revealed: true }],
+    ]);
+  });
+
+  it('shows no editor on the board of the players, until that of the GM is loaded', () => {
+    const { fixture, notesOf, windows } = create();
+    notesOf.open('a');
+    boardOfGm.set(false);
+    expect(windows()).toEqual([]);
+    fixture.componentRef.setInput('isGm', false); // the Player view has its readers
+    expect(windows()).toHaveLength(1);
+    fixture.componentRef.setInput('isGm', true);
+    boardOfGm.set(true);
+    expect(windows()).toHaveLength(1);
+  });
+
+  it('has the GM save what could not be saved, in the window of its note only', () => {
+    const { notesOf, windows, root } = create();
+    notesOf.open('a');
+    notesOf.open('b');
+    windows();
+    const save = root.querySelectorAll<HTMLButtonElement>('app-unsaved-text button:first-of-type');
+    expect(save).toHaveLength(1);
+    save[0].click();
+    expect(settleUnsaved.mock.calls).toEqual([['b', 'save']]);
+  });
+
+  it('saves a note as the GM leaves its field, and has what waits go at once as they close it or change map', () => {
     const { fixture, notesOf, windows, root } = create();
     notesOf.open('a');
     notesOf.open('b');
@@ -117,14 +165,15 @@ describe('BoardNotes', () => {
     root
       .querySelector('app-note-window textarea')!
       .dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
-    expect(flushNoteUpdate.mock.calls).toEqual([['a']]);
+    expect(leaveNote.mock.calls).toEqual([['a']]);
+    expect(flushNoteUpdate).not.toHaveBeenCalled();
 
     windows()[0].closed.emit();
-    expect(flushNoteUpdate.mock.calls).toEqual([['a'], ['a']]);
+    expect(flushNoteUpdate.mock.calls).toEqual([['a']]);
 
     fixture.componentRef.setInput('mapId', 'm2');
     expect(windows()).toEqual([]);
-    expect(flushNoteUpdate.mock.calls).toEqual([['a'], ['a'], ['b']]);
+    expect(flushNoteUpdate.mock.calls).toEqual([['a'], ['b']]);
   });
 
   it('deletes a note from the list at once, under an undo id the page is told of, and closes its window', () => {
@@ -161,15 +210,7 @@ describe('BoardNotes', () => {
   it('reveals and hides a note keeping what it says', () => {
     const { notesOf } = create();
     notesOf.setRevealed('a', true);
-    notesOf.setRevealed('missing', true);
 
-    expect(updateNote).toHaveBeenCalledTimes(1);
-    expect(updateNote).toHaveBeenCalledWith({
-      noteId: 'a',
-      title: 'Altar',
-      playerText: 'for players',
-      gmText: 'for the GM',
-      revealed: true,
-    });
+    expect(updateNote).toHaveBeenCalledExactlyOnceWith({ noteId: 'a', revealed: true });
   });
 });

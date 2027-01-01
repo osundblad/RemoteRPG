@@ -39,7 +39,13 @@ function setup(
   };
   const commands = {
     saveSite: vi.fn(),
+    editSite: vi.fn(),
     flushSite: vi.fn(),
+    flushSites: vi.fn(),
+    typeSite: vi.fn(),
+    unsavedOf: vi.fn(() => ({ gmText: 'Wolves' })),
+    settleUnsaved: vi.fn(),
+    allSaved: vi.fn(() => true),
     setSiteHidden: vi.fn(),
     setRules: vi.fn(),
     setPartyLook: vi.fn(),
@@ -201,13 +207,30 @@ describe('BoardTravel', () => {
     expect(travel.openSites().map((s) => s.id)).toEqual(['weis', 'cave']); // the windows stay put
   });
 
-  it('changes a site as it is now, and deletes it with Undo', () => {
-    const { travel, commands, undo, change } = setup({ sites: [travelSite()] });
-    change({ sites: [travelSite({ hex: 11 })] });
+  it('hands on what is typed in a site, and has it saved when another map is shown', () => {
+    const { travel, commands, activeMapId } = setup({ sites: [travelSite()] });
+    travel.typeSite('weis', { gmText: 'Wolves' });
+    expect(commands.typeSite).toHaveBeenCalledWith('m1', 'weis', { gmText: 'Wolves' });
+    expect(travel.unsavedOf('weis')).toEqual({ gmText: 'Wolves' });
+    expect(commands.unsavedOf).toHaveBeenCalledWith('m1', 'weis');
+    commands.allSaved.mockReturnValueOnce(false);
+    travel.setSiteHidden('weis', false);
+    expect(commands.setSiteHidden).not.toHaveBeenCalled();
+    travel.settleUnsaved('weis', 'save');
+    expect(commands.settleUnsaved).toHaveBeenCalledWith('m1', 'weis', 'save');
+    TestBed.tick();
+    commands.flushSites.mockClear();
+    activeMapId.set('m2');
+    TestBed.tick();
+    expect(commands.flushSites).toHaveBeenCalledOnce();
+  });
+
+  it('hands on what is changed of a site, and deletes it with Undo', () => {
+    const { travel, commands, undo } = setup({ sites: [travelSite()] });
     travel.editSite('weis', { name: 'Weiss' });
-    expect(commands.saveSite).toHaveBeenCalledWith('m1', travelSite({ hex: 11, name: 'Weiss' }));
+    expect(commands.editSite).toHaveBeenCalledWith('m1', 'weis', { name: 'Weiss' });
     travel.setSiteHidden('weis', true);
-    expect(commands.setSiteHidden).toHaveBeenCalledWith('m1', travelSite({ hex: 11 }), true);
+    expect(commands.setSiteHidden).toHaveBeenCalledWith('m1', 'weis', true);
     travel.deleteSite('weis');
     const step = { does: 'site', id: 'weis', site: null };
     expect(undo.travel).toHaveBeenCalledWith('m1', step, 'Weis deleted');
