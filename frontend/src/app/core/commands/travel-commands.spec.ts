@@ -26,6 +26,7 @@ describe('TravelCommands', () => {
       board: () => board,
       sendThrottled: vi.fn(),
       flushThrottled: vi.fn(),
+      dropTyped: vi.fn(),
       expectNewMap: vi.fn(),
       send: vi.fn(),
       sendToMap: vi.fn(),

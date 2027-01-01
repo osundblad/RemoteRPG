@@ -201,6 +201,7 @@ export class TravelCommands {
         }
         this.flushSite(step.id); // so that what waits is not sent after the site is gone
         if (!step.site) {
+          this.store.dropTyped(this.siteKey(mapId, step.id));
           this.change(mapId, { sitesGone: [step.id] });
           this.store.sendToMap('travel/site/remove', { siteId: step.id }, mapId);
         }

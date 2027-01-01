@@ -139,11 +139,9 @@ export class NoteCommands {
       return;
     }
     this.flushNoteUpdate(noteId); // so it is not sent after the note is gone, and comes back with it on undo
-    this.store.whenSaved(this.keyOf(mapId, noteId), () => {
-      this.flushNoteUpdate(noteId);
-      this.updateNotes(mapId, (notes) => notes.filter((n) => n.id !== noteId));
-      this.store.sendToMap('note/remove', { noteId, undoId }, mapId);
-    });
+    this.store.dropTyped(this.keyOf(mapId, noteId));
+    this.updateNotes(mapId, (notes) => notes.filter((n) => n.id !== noteId));
+    this.store.sendToMap('note/remove', { noteId, undoId });
   }
 
   private updateNotes(mapId: string, change: (notes: Note[]) => Note[]): void {

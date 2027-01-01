@@ -74,7 +74,7 @@ describe('BoardHandouts', () => {
       update: vi.fn(),
       flush: vi.fn(),
       leave: vi.fn(),
-      open: vi.fn(),
+      open: vi.fn(() => true),
       remove: vi.fn(),
     };
     const images = {
@@ -199,6 +199,15 @@ describe('BoardHandouts', () => {
 
       window.closed.emit();
       expect(commands.flush.mock.calls).toEqual([['h1']]);
+    });
+
+    it('tells of no players a handout was opened for when it was not', () => {
+      const { manager, windows, commands } = setup([handout('h1', 'Letter')]);
+      const told = vi.spyOn(TestBed.inject(NoticeService), 'info');
+      commands.open.mockReturnValue(false);
+      manager.open('h1');
+      windows()[0].openForPlayers.emit();
+      expect(told).not.toHaveBeenCalled();
     });
 
     it('reveals and hides a handout as it is', () => {

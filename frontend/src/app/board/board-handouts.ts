@@ -261,7 +261,9 @@ export class BoardHandouts {
     if (!handout) {
       return;
     }
-    this.commands.open(id);
+    if (!this.commands.open(id)) {
+      return;
+    }
     const name = handout.title.trim() || 'Handout';
     const here = this.players().filter(
       (p) => (handout.toAll || handout.players?.includes(p.id)) && p.presence !== 'DISCONNECTED',

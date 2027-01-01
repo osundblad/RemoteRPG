@@ -97,26 +97,28 @@ export class HandoutCommands {
     this.store.flushThrottled((key) => key === this.keyOf(handoutId));
   }
 
-  /** Opens a handout on the screens of the players it is for, revealing it first if it is hidden. */
-  open(handoutId: string): void {
+  /**
+   * Opens a handout on the screens of the players it is for, revealing it first if it is hidden. Not while what was
+   * typed in it waits for the board, as they would see what was there before; whether it did.
+   */
+  open(handoutId: string): boolean {
     this.flush(handoutId); // what they see is what was typed last
-    this.store.whenSaved(this.keyOf(handoutId), () => {
-      this.flush(handoutId);
-      this.updateHandouts((all) =>
-        all.map((h) => (h.id === handoutId ? { ...h, revealed: true } : h)),
-      );
-      this.store.send('handout/open', { handoutId });
-    });
+    if (!this.store.isSaved(this.keyOf(handoutId))) {
+      return false;
+    }
+    this.updateHandouts((all) =>
+      all.map((h) => (h.id === handoutId ? { ...h, revealed: true } : h)),
+    );
+    this.store.send('handout/open', { handoutId });
+    return true;
   }
 
   /** Deletes a handout; with an {@code undoId} the GM can put it back (see {@code UndoHistory}). */
   remove(handoutId: string, undoId: string | null = null): void {
     this.flush(handoutId); // so it is not sent after the handout is gone, and comes back with it on undo
-    this.store.whenSaved(this.keyOf(handoutId), () => {
-      this.flush(handoutId);
-      this.updateHandouts((all) => all.filter((h) => h.id !== handoutId));
-      this.store.send('handout/remove', { handoutId, undoId });
-    });
+    this.store.dropTyped(this.keyOf(handoutId));
+    this.updateHandouts((all) => all.filter((h) => h.id !== handoutId));
+    this.store.send('handout/remove', { handoutId, undoId });
   }
 
   private updateHandouts(change: (handouts: Handout[]) => Handout[]): void {

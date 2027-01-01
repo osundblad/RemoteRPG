@@ -118,6 +118,8 @@ export async function boardSession(options: { me?: SessionInfo; api?: object } =
     event,
     /** An event on the tab's own queues (a handout, a hidden roll), as the server sends it to this participant. */
     privately: (e: Partial<BoardEvent>) => handlers.onEvent(e as BoardEvent, 'private'),
+    /** The server refuses a command, saying why. */
+    refuse: (message: string) => handlers.onError({ status: 400, message }),
     /** The connection is lost. */
     lose: () => {
       socket.state.set('connecting');

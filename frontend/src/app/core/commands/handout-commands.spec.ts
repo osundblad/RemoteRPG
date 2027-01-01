@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { Observable, of, Subject } from 'rxjs';
+import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { boardSession, campaignSnapshot } from '../../../testing/board-session';
-import { BoardSnapshot, Handout, UpdateHandoutCommand } from '../models';
+import { Handout, UpdateHandoutCommand } from '../models';
 import { HandoutCommands } from './handout-commands';
 
 /** A change of handout {@code handoutId} to {@code title}, revealed to every player. */
@@ -145,31 +145,48 @@ describe('HandoutCommands', () => {
     ]);
   });
 
-  it('opens a handout for the players after the text that waits for the board, never before', async () => {
+  it('opens no handout for the players while the text typed in it waits for the board', async () => {
     const letter = { ...campaignSnapshot(), handouts: [handout({ playerText: 'The duke lies' })] };
-    let load: Observable<BoardSnapshot> = of(letter);
-    const { sent, lose, reconnect } = await boardSession({ api: { board: () => load } });
+    const { store, sent, lose, reconnect } = await boardSession({
+      api: { board: () => of(letter) },
+    });
     const handouts = TestBed.inject(HandoutCommands);
-    const loading = new Subject<BoardSnapshot>();
-    load = loading;
+    const told = vi.spyOn(store, 'showError');
     lose();
-    await reconnect();
     sent.length = 0;
-
     handouts.type('h1', { playerText: 'Dear Sir' });
-    handouts.open('h1');
-    expect(sent.filter((c) => c.destination.startsWith('handout'))).toEqual([]);
-    loading.next(letter);
-    loading.complete();
-    await vi.advanceTimersByTimeAsync(0);
+    expect(handouts.open('h1')).toBe(false);
+    expect(told).toHaveBeenLastCalledWith(expect.stringContaining('the players are not shown it'));
 
-    expect(sent.filter((c) => c.destination.startsWith('handout'))).toEqual([
+    await reconnect();
+    const sentOfIt = () => sent.filter((c) => c.destination.startsWith('handout'));
+    expect(sentOfIt()).toEqual([
       {
         destination: 'handout/update',
-        body: expect.objectContaining({ playerText: 'Dear Sir' }) as unknown,
+        body: expect.objectContaining({ playerText: 'Dear Sir', revealed: false }) as unknown,
       },
-      { destination: 'handout/open', body: { handoutId: 'h1' } },
     ]);
+    expect(handouts.open('h1')).toBe(true);
+    expect(sentOfIt().at(-1)?.destination).toBe('handout/open');
+  });
+
+  it('sends again the players taken off a handout, but none added to it', async () => {
+    const letter = handout({ toAll: false, players: ['a', 'b'] });
+    const { sent, lose, reconnect } = await boardSession({
+      api: { board: () => of({ ...campaignSnapshot(), handouts: [letter] }) },
+    });
+    const handouts = TestBed.inject(HandoutCommands);
+    const again = async (players: string[]) => {
+      handouts.update({ handoutId: 'h1', players });
+      vi.advanceTimersByTime(400);
+      lose();
+      sent.length = 0;
+      await reconnect();
+      return sent.filter((c) => c.destination === 'handout/update').length;
+    };
+    expect(await again(['a'])).toBe(1);
+    vi.advanceTimersByTime(400);
+    expect(await again(['a', 'b', 'c'])).toBe(0);
   });
 
   it('keeps whether a recap is posted in Discord, and lets go of a handout that is gone', async () => {
