@@ -795,13 +795,7 @@ class ImageSharingTests {
             UUID cave = upload("cave.png", png(400, 300, 900), ImageType.OBJECT);
             maps.setImage(gm, sessionId, maps.addMap(gm, sessionId, null).mapId(), cave, 400, 300);
             List<Boolean> loaded = new ArrayList<>();
-            Runnable ask = () -> loaded.add(CompletableFuture.supplyAsync(() -> {
-                try {
-                    return images.bytes(player, sessionId, cave).length > 0;
-                } catch (ResponseStatusException e) {
-                    return false;
-                }
-            }).join());
+            Runnable ask = asking(player, cave, loaded);
             ask.run(); // also so that its type is known
 
             UUID small = transactions.execute(_ -> {
@@ -816,6 +810,88 @@ class ImageSharingTests {
             ask.run();
 
             assertThat(loaded).hasSize(6).containsOnly(false);
+        }
+
+        /** The other one of the two is the picture that goes: memory has the map on the original before that is known. */
+        @Test
+        void theSmallerPictureOfAHiddenMapStaysHidden_alsoWhileItIsTakenBack() {
+            ParticipantPrincipal player = new TestCampaign(sessionId, gm, null, mapId,
+                    sessionRepository.findById(sessionId).orElseThrow().getJoinCode()).join(members, "Ann");
+            UUID cave = upload("cave.png", png(400, 300, 900), ImageType.OBJECT);
+            maps.setImage(gm, sessionId, maps.addMap(gm, sessionId, null).mapId(), cave, 400, 300);
+            UUID small = makeSmaller(cave, png(400, 300, 90)).imageId();
+            List<Boolean> loaded = new ArrayList<>();
+            Runnable ask = asking(player, small, loaded);
+            images.contentType(gm, sessionId, small); // so that it is known
+            ask.run();
+
+            transactions.executeWithoutResult(_ -> {
+                askAsThisCommits(ask);
+                images.putOriginalBack(sessionId, cave, small);
+            });
+            ask.run();
+
+            assertThat(loaded).hasSize(4).containsOnly(false);
+        }
+
+        @Test
+        void theDuplicateOfAHiddenMapsPictureStaysHidden_alsoWhileItIsMerged() {
+            ParticipantPrincipal player = new TestCampaign(sessionId, gm, null, mapId,
+                    sessionRepository.findById(sessionId).orElseThrow().getJoinCode()).join(members, "Ann");
+            UUID cave = upload("cave.png", png(400, 300, 900), ImageType.OBJECT);
+            UUID again = upload("again.png", png(400, 300, 900), ImageType.OBJECT);
+            images.rename(sessionId, again, described(cave).name());
+            maps.setImage(gm, sessionId, maps.addMap(gm, sessionId, null).mapId(), again, 400, 300);
+            List<Boolean> loaded = new ArrayList<>();
+            Runnable ask = asking(player, again, loaded);
+            images.contentType(gm, sessionId, again); // so that it is known
+            ask.run();
+
+            transactions.executeWithoutResult(_ -> {
+                askAsThisCommits(ask);
+                assertThat(images.mergeDuplicates(sessionId).merged()).isEqualTo(1);
+            });
+            ask.run();
+
+            assertThat(loaded).hasSize(4).containsOnly(false);
+        }
+
+        /** Until memory has the smaller one in its place, the players see it as before. */
+        @Test
+        void aPictureThePlayersSeeIsTheirsUntilAnotherHasItsPlace() {
+            ParticipantPrincipal player = new TestCampaign(sessionId, gm, null, mapId,
+                    sessionRepository.findById(sessionId).orElseThrow().getJoinCode()).join(members, "Ann");
+            UUID face = upload("face.png", png(400, 300, 900), ImageType.TOKEN);
+            tokens.addToken(gm, sessionId, mapId,
+                    Dtos.addToken(TokenType.PC, "Hero", "", 10, 10, "#0000ff", null, face));
+            List<Boolean> loaded = new ArrayList<>();
+            Runnable ask = asking(player, face, loaded);
+
+            transactions.executeWithoutResult(status -> {
+                makeSmaller(face, png(400, 300, 90));
+                ask.run();
+                status.setRollbackOnly();
+            });
+            ask.run();
+            UUID small = transactions.execute(_ -> {
+                UUID id = makeSmaller(face, png(400, 300, 90)).imageId();
+                ask.run();
+                return id;
+            });
+            asking(player, small, loaded).run();
+
+            assertThat(loaded).hasSize(4).containsOnly(true);
+        }
+
+        /** Has the player load the picture, in a thread of its own as a request is, and notes whether they got it. */
+        private Runnable asking(ParticipantPrincipal player, UUID imageId, List<Boolean> loaded) {
+            return () -> loaded.add(CompletableFuture.supplyAsync(() -> {
+                try {
+                    return !images.contentType(player, sessionId, imageId).isEmpty();
+                } catch (ResponseStatusException e) {
+                    return false;
+                }
+            }).join());
         }
 
         /** Runs it when the database has committed, and again when memory has the new state too. */

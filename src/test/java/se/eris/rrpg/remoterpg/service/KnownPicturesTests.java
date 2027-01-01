@@ -125,20 +125,20 @@ class KnownPicturesTests {
     /** One that ends does not speak for the other. */
     @Test
     void aPicturesTypeIsChangingUntilTheLastThatChangesItHasEnded() {
-        assertThat(known.typeChange(picture)).isZero();
-        known.changingType(picture, true);
-        known.changingType(picture, true);
+        assertThat(known.lastChange(picture)).isZero();
+        known.changing(picture, true);
+        known.changing(picture, true);
 
-        known.changingType(picture, false);
-        assertThat(known.typeChange(picture)).isEqualTo(-1);
+        known.changing(picture, false);
+        assertThat(known.lastChange(picture)).isEqualTo(-1);
 
-        known.changingType(picture, false);
-        long changed = known.typeChange(picture);
+        known.changing(picture, false);
+        long changed = known.lastChange(picture);
         assertThat(changed).isPositive();
-        known.changingType(picture, true);
-        known.changingType(picture, false);
-        assertThat(known.typeChange(picture)).as("changed again").isGreaterThan(changed);
-        assertThat(known.typeChange(UUID.randomUUID())).as("another").isZero();
+        known.changing(picture, true);
+        known.changing(picture, false);
+        assertThat(known.lastChange(picture)).as("changed again").isGreaterThan(changed);
+        assertThat(known.lastChange(UUID.randomUUID())).as("another").isZero();
     }
 
     /** Else each campaign ever opened would keep its pictures' types until the server stops. */
