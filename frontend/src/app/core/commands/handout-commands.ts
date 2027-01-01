@@ -58,6 +58,11 @@ export class HandoutCommands {
     return this.store.unsavedOf(this.keyOf(handoutId));
   }
 
+  /** What was typed in it that is not saved yet, or was refused (see {@link BoardStore.heldOf}). */
+  heldOf(handoutId: string): HandoutTexts | null {
+    return this.store.heldOf(this.keyOf(handoutId));
+  }
+
   unsavedWhy(handoutId: string): UnsavedWhy {
     return this.store.unsavedWhy(this.keyOf(handoutId));
   }

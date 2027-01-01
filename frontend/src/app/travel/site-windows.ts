@@ -23,6 +23,7 @@ import { SiteWindow } from './site-window';
         (hiddenChanged)="travel.setSiteHidden(site.id, $event)"
         (focusout)="travel.flush(site.id)"
         [unsaved]="travel.unsavedOf(site.id)"
+        [held]="travel.heldOf(site.id)"
         [why]="travel.unsavedWhy(site.id)"
         [maySave]="store.maySaveTexts()"
         (settled)="travel.settleUnsaved(site.id, $event)"

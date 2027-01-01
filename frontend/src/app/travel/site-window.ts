@@ -240,6 +240,8 @@ export class SiteWindow {
 
   /** What was typed in it and could not be saved, and whether it can be now. */
   readonly unsaved = input<SiteTexts | null>(null);
+  /** What was typed in it that is not saved yet, or was refused. */
+  readonly held = input<SiteTexts | null>(null);
   readonly maySave = input(false);
   /** Why it is not saved. */
   readonly why = input<UnsavedWhy>('away');
@@ -294,7 +296,7 @@ export class SiteWindow {
   }
 
   constructor() {
-    seedTexts(this.site, this.unsaved, {
+    seedTexts(this.site, this.unsaved, this.held, {
       name: this.name,
       playerText: this.playerText,
       gmText: this.gmText,

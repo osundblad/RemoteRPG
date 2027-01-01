@@ -57,7 +57,13 @@ describe('SentTexts', () => {
     texts.add('l', { gmText: 'B' }, {}, NOTE);
     texts.refused();
     texts.add('l', { gmText: 'C' }, {}, NOTE);
-    texts.dropRefused();
+    texts.dropRefused(() => ({ gmText: '' }));
+    expect(texts.held()).toEqual(
+      new Map([
+        ['k', { gmText: 'A' }],
+        ['l', { gmText: 'C' }],
+      ]),
+    );
     expect(missing(texts, {}).map((m) => m.key)).toEqual(['l']);
   });
 

@@ -532,6 +532,12 @@ export class BoardTravel {
     return mapId ? this.commands.unsavedOf(mapId, id) : null;
   }
 
+  /** What was typed in it that is not saved yet, or was refused (see {@link BoardStore.heldOf}). */
+  heldOf(id: string): SiteTexts | null {
+    const mapId = this.store.activeMapId();
+    return mapId ? this.commands.heldOf(mapId, id) : null;
+  }
+
   unsavedWhy(id: string): UnsavedWhy {
     return this.commands.unsavedWhy(this.store.activeMapId() ?? '', id);
   }

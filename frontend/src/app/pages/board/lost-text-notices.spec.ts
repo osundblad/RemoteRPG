@@ -14,12 +14,20 @@ describe('LostTextNotices', () => {
 
   function setup(openId?: string) {
     const lostTexts = new Subject<readonly LostText[]>();
+    const lateTexts = new Subject<LostText>();
     const activeMapId = signal('m1');
     const seesAsGm = signal(true);
     const selectMap = vi.fn((id: string) => activeMapId.set(id));
     const board = signal({ maps: [{ id: 'm2', name: 'Cave' }] });
     TestBed.configureTestingModule({
-      providers: provideBoardStore({ lostTexts, activeMapId, selectMap, board, seesAsGm }),
+      providers: provideBoardStore({
+        lostTexts,
+        lateTexts,
+        activeMapId,
+        selectMap,
+        board,
+        seesAsGm,
+      }),
     });
     const open = vi.fn();
     const windows = { isOpen: (id: string) => id === openId, open };
@@ -28,7 +36,14 @@ describe('LostTextNotices', () => {
       TestBed.inject(EnvironmentInjector),
       () => new LostTextNotices({ note: of, handout: of, site: of }),
     );
-    return { lostTexts, seesAsGm, selectMap, open, notices: TestBed.inject(NoticeService) };
+    return {
+      lostTexts,
+      lateTexts,
+      seesAsGm,
+      selectMap,
+      open,
+      notices: TestBed.inject(NoticeService),
+    };
   }
 
   it('offers to open the one thing whose text was lost, on its map', () => {
@@ -50,6 +65,18 @@ describe('LostTextNotices', () => {
     TestBed.tick();
     expect(selectMap).not.toHaveBeenCalled();
     expect(open).toHaveBeenCalledExactlyOnceWith('h1');
+  });
+
+  it('says that a discarded text was saved after all, without its name on the board of the players', () => {
+    const { lateTexts, seesAsGm, notices } = setup('n1');
+    const says = () => notices.notices().map((notice) => notice.text);
+    lateTexts.next(CRYPT);
+    expect(says()).toEqual([expect.stringContaining('discarded in Crypt (on Cave) was saved')]);
+    seesAsGm.set(false);
+    TestBed.tick();
+    expect(says()).toEqual([]);
+    lateTexts.next(CRYPT);
+    expect(says()).toEqual([expect.stringContaining('discarded was saved after all')]);
   });
 
   it('names only the first of many', () => {

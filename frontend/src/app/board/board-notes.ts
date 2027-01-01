@@ -34,6 +34,7 @@ import { NoteEdit, NoteWindow } from './note-window';
         [focusTitle]="note.id === placedNoteId()"
         [zIndex]="zIndex(note.id)"
         [unsaved]="noteCommands.unsavedOf(note.id)"
+        [held]="noteCommands.heldOf(note.id)"
         [why]="noteCommands.unsavedWhy(note.id)"
         [maySave]="store.maySaveTexts()"
         (settled)="noteCommands.settleUnsaved(note.id, $event)"

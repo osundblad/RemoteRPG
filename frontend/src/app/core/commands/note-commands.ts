@@ -88,6 +88,11 @@ export class NoteCommands {
     return this.store.unsavedOf(this.keyOf(this.store.activeMap()?.id, noteId));
   }
 
+  /** What was typed in it that is not saved yet, or was refused (see {@link BoardStore.heldOf}). */
+  heldOf(noteId: string): NoteTexts | null {
+    return this.store.heldOf(this.keyOf(this.store.activeMap()?.id, noteId));
+  }
+
   unsavedWhy(noteId: string): UnsavedWhy {
     return this.store.unsavedWhy(this.keyOf(this.store.activeMap()?.id, noteId));
   }

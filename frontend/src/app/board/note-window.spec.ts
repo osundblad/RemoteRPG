@@ -72,6 +72,7 @@ describe('NoteWindow', () => {
     const text = el.querySelector('textarea')!;
     text.value = 'Dark. Cold.';
     text.dispatchEvent(new Event('input'));
+    fixture.componentRef.setInput('held', { playerText: 'Dark. Cold.' });
     fixture.componentRef.setInput('note', {
       ...fixture.componentInstance.note(),
       title: 'Tomb',
@@ -100,7 +101,7 @@ describe('NoteWindow', () => {
 
     fixture.componentRef.setInput('unsaved', { title: 'Tomb' });
     fixture.detectChanges();
-    expect(title()).toBe('Altar'); // typed in the window itself, it has it already
+    expect(title()).toBe('Tomb'); // what Save saves
     expect(button('Save').disabled).toBe(true);
     const revealed = el.querySelector('input[type=checkbox]') as HTMLInputElement;
     expect(revealed.disabled).toBe(true); // the players would get the text that is saved

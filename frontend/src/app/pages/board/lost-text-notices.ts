@@ -14,7 +14,7 @@ const MOST_NAMED = 3;
 
 /**
  * Tells the GM which texts a dropped connection lost of the things whose windows are closed: an open window says so
- * itself. One has a button that opens it, on its map; several are marked in their lists. Made by the board page, in its
+ * itself; and that a text they discarded was only late. One has a button that opens it, on its map; several are marked in their lists. Made by the board page, in its
  * injection context, and stopped with it.
  */
 export class LostTextNotices {
@@ -28,6 +28,9 @@ export class LostTextNotices {
     this.store.lostTexts
       .pipe(takeUntilDestroyed(inject(DestroyRef)))
       .subscribe((lost) => this.tell(lost));
+    this.store.lateTexts
+      .pipe(takeUntilDestroyed(inject(DestroyRef)))
+      .subscribe((late) => this.tellLate(late));
     // It may name what the players do not know of, and its button needs the GM's board
     effect(() => {
       if (!this.store.seesAsGm()) {
@@ -62,6 +65,17 @@ export class LostTextNotices {
         `The connection dropped before ${closed.length} texts were saved: ${names}. They are marked in their lists.`,
       );
     }
+  }
+
+  private tellLate(text: LostText): void {
+    this.dismiss();
+    const gm = this.store.seesAsGm();
+    const where = gm ? `in ${this.placed(text)} ` : '';
+    this.shown = this.notices.show(
+      'warning',
+      `What you discarded ${where}was saved after all: it was only late.`,
+      gm ? { label: 'Open', run: () => this.open(text) } : undefined,
+    );
   }
 
   /** What the thing is called, and its map when that is not the one shown. */

@@ -152,9 +152,10 @@ describe('HandoutWindow', () => {
   });
 
   it('keeps what the GM typed when an older copy of the handout comes back', () => {
-    const { el, set, type } = setup({});
+    const { fixture, el, set, type } = setup({});
     const title = el.querySelector<HTMLInputElement>('input[type=text]')!;
     type(title, 'Letter from the duke');
+    fixture.componentRef.setInput('held', { title: 'Letter from the duke' });
 
     set({ title: 'Letter from' });
 

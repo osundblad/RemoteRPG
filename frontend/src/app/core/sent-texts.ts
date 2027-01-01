@@ -95,6 +95,8 @@ export function changedByOthers(edit: object, ours: OwnTexts, thing: object, of:
  */
 export class SentTexts<T extends Unnamed> {
   private readonly texts = new Map<string, SentText<T>>();
+  /** What the server refused, which the windows still show, to be shortened say. */
+  private readonly notTaken = new Map<string, Fields>();
   /** How many times texts were sent, and how many of those a refusal may have been about. */
   private count = 0;
   private refusedOf = 0;
@@ -102,6 +104,8 @@ export class SentTexts<T extends Unnamed> {
   /** The fields of {@code edit} are being sent; {@code ours} is what they said before. */
   add(key: string, edit: object, ours: OwnTexts, of: T): void {
     const before = this.texts.get(key);
+    const notTaken = Object.entries(this.notTaken.get(key) ?? {});
+    this.keepNotTaken(key, Object.fromEntries(notTaken.filter(([field]) => !(field in edit))));
     ours = { ...ours, ...before?.ours };
     let unheard = before?.unheard ?? {};
     for (const [field, text] of Object.entries(edit)) {
@@ -172,12 +176,24 @@ export class SentTexts<T extends Unnamed> {
   }
 
   /** The board is loaded after a refusal: what was sent before it is there, or was told to be refused. */
-  dropRefused(): void {
-    for (const [key, { sentAs }] of this.texts) {
-      if (sentAs <= this.refusedOf) {
+  dropRefused(on: (of: T) => object | undefined): void {
+    for (const [key, text] of this.texts) {
+      if (text.sentAs <= this.refusedOf) {
+        const thing = on(text.of);
+        const left = thing ? Object.fromEntries(this.notOn(thing, text)) : {};
+        this.keepNotTaken(key, { ...this.notTaken.get(key), ...left });
         this.texts.delete(key);
       }
     }
+  }
+
+  /** The texts sent that the board may not have, or not for long, by the keys of their things. */
+  held(): Map<string, Fields> {
+    const held = new Map(this.notTaken);
+    for (const [key, { edit }] of this.texts) {
+      held.set(key, { ...held.get(key), ...edit });
+    }
+    return held;
   }
 
   get size(): number {
@@ -186,6 +202,15 @@ export class SentTexts<T extends Unnamed> {
 
   clear(): void {
     this.texts.clear();
+    this.notTaken.clear();
+  }
+
+  private keepNotTaken(key: string, texts: Fields): void {
+    if (Object.keys(texts).length) {
+      this.notTaken.set(key, texts);
+    } else {
+      this.notTaken.delete(key);
+    }
   }
 
   private notOn(thing: object, { edit, of }: SentText<T>): [string, unknown][] {

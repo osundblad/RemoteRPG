@@ -265,11 +265,24 @@ export class BoardStore {
   private readonly sentTexts = new SentTexts<EditOf<object>>();
   /** The connection is a new one, and {@link sentTexts} not yet compared with the board loaded over it. */
   private sentUnchecked = false;
+  /** Counts the changes of {@link typed} and {@link sentTexts}. */
+  private readonly heldVersion = signal(0);
+  private readonly held = computed(() => {
+    this.heldVersion();
+    const held: Map<string, object> = this.sentTexts.held();
+    for (const [key, { edit }] of this.typed) {
+      held.set(key, { ...held.get(key), ...edit });
+    }
+    return held;
+  });
   /** Lost texts the GM discarded, which may have been only late. */
   private readonly discarded = new Map<string, Unsaved>();
   private readonly lost = new Subject<readonly LostText[]>();
   /** The texts a dropped connection lost, as the board is back; each is {@link unsavedOf} its thing. */
   readonly lostTexts = this.lost.asObservable();
+  private readonly late = new Subject<LostText>();
+  /** A lost text the GM discarded was only late, and is saved after all. */
+  readonly lateTexts = this.late.asObservable();
   /** The board is the one of this connection and this view, rather than one from before. */
   private readonly boardFresh = signal(false);
   private readonly loadedAsGm = signal(false);
@@ -894,8 +907,9 @@ export class BoardStore {
       this.board.set(board);
       this.boardFresh.set(true);
       this.loadedAsGm.set(asGm);
-      if (asGm) {
-        this.sentTexts.dropRefused();
+      if (asGm && !this.sentUnchecked) {
+        this.sentTexts.dropRefused((of) => of.on(board));
+        this.heldChanged();
       }
       if (asGm && this.sentUnchecked) {
         this.sentUnchecked = false;
@@ -1428,6 +1442,7 @@ export class BoardStore {
     } else {
       const timer = setTimeout(() => this.saveTyped(key), TYPING_PAUSE_MS);
       this.typed.set(key, { ...typed, timer });
+      this.heldChanged();
     }
   }
 
@@ -1470,8 +1485,22 @@ export class BoardStore {
   private takeTyped(key: string): Typed | undefined {
     const typed = this.typed.get(key);
     clearTimeout(typed?.timer);
-    this.typed.delete(key);
+    if (this.typed.delete(key)) {
+      this.heldChanged();
+    }
     return typed;
+  }
+
+  private heldChanged(): void {
+    this.heldVersion.update((version) => version + 1);
+  }
+
+  /**
+   * What was typed in the thing of the key and is not saved yet, or is on its way, or was refused: its window goes on
+   * showing that, whatever the board has.
+   */
+  heldOf(key: string): object | null {
+    return this.held().get(key) ?? null;
   }
 
   /** What was typed in the thing of the key and could not be saved; nothing when all of it was. */
@@ -1536,6 +1565,7 @@ export class BoardStore {
     const board = this.board();
     if (board && of.on(board)) {
       this.sentTexts.add(key, edit, ours, of);
+      this.heldChanged();
     }
   }
 
@@ -1543,11 +1573,11 @@ export class BoardStore {
   private hearTexts(event: BoardEvent): void {
     for (const [key, thing] of textsIn(event)) {
       this.sentTexts.heard(key, thing);
+      this.heldChanged();
       const discarded = this.discarded.get(key);
       if (discarded && isOn(thing, discarded.edit)) {
         this.discarded.delete(key);
-        const name = discarded.of.name(thing);
-        this.notices.error(`What you discarded in ${name} was saved after all: it was only late.`);
+        this.late.next({ ...discarded.of.what, name: discarded.of.name(thing) });
       }
     }
   }
@@ -1558,6 +1588,7 @@ export class BoardStore {
    */
   private findLost(board: BoardState): void {
     const missing = this.sentTexts.takeMissing((of) => of.on(board));
+    this.heldChanged();
     if (missing.some(({ gone }) => gone)) {
       this.notices.error(TEXT_GONE);
     }
@@ -1614,8 +1645,10 @@ export class BoardStore {
    */
   dropTyped(key: string): void {
     if (this.connection() === 'connected') {
-      const texts = [this.takeTyped(key), this.unsaved().get(key)];
-      texts.forEach((text) => text && this.noteSent(key, text));
+      const typed = this.takeTyped(key);
+      if (typed) {
+        this.noteSent(key, typed);
+      }
       this.sentTexts.deleting(key);
       this.letGo(key);
     }
@@ -1634,6 +1667,7 @@ export class BoardStore {
     }
     [...this.typed.keys()].forEach((key) => this.takeTyped(key));
     this.sentTexts.clear();
+    this.heldChanged();
     this.discarded.clear();
     this.unsaved.set(new Map());
   }

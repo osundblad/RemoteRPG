@@ -108,6 +108,7 @@ export function readerPlace(
         [zIndex]="zIndex(handout.id)"
         [flash]="flashes()[handout.id] ?? 0"
         [unsaved]="commands.unsavedOf(handout.id)"
+        [held]="commands.heldOf(handout.id)"
         [why]="commands.unsavedWhy(handout.id)"
         [maySave]="store.maySaveTexts()"
         (settled)="commands.settleUnsaved(handout.id, $event)"

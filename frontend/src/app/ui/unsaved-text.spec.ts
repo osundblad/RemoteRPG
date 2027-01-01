@@ -62,80 +62,81 @@ describe('seedTexts', () => {
   function setup() {
     const thing = signal<Thing>({ id: 'n1', title: 'Tomb', gmText: 'A' });
     const unsaved = signal<Partial<Thing> | null>(null);
+    const held = signal<Partial<Thing> | null>(null);
     const title = signal('');
     const gmText = signal('');
-    TestBed.runInInjectionContext(() => seedTexts(thing, unsaved, { title, gmText }));
+    TestBed.runInInjectionContext(() => seedTexts(thing, unsaved, held, { title, gmText }));
     TestBed.tick();
     /** The board has the texts now. */
     const board = (texts: Partial<Thing>) => {
       thing.update((before) => ({ ...before, ...texts }));
       TestBed.tick();
     };
-    /** The GM types, and what was typed is saved. */
-    const save = (text: string) => {
-      gmText.set(text);
-      board({ gmText: text });
-    };
-    return { thing, unsaved, title, gmText, board, save };
+    return { thing, unsaved, held, title, gmText, board };
   }
 
-  it('follows another GM in a text that was not touched, and not in one that was', () => {
-    const { title, gmText, board } = setup();
+  it('follows another GM in a text that was not touched, and not in one that is held', () => {
+    const { held, title, gmText, board } = setup();
     gmText.set('AB');
+    held.set({ gmText: 'AB' });
     board({ title: 'Crypt', gmText: 'Theirs' });
     expect([title(), gmText()]).toEqual(['Crypt', 'AB']);
   });
 
-  it('keeps the text typed last as the echoes of those before it come, and then follows again', () => {
-    const { gmText, board, save } = setup();
-    save('AB');
-    save('ABC');
+  it('keeps a text typed back to the one that is saved while it is held, as it will be sent', () => {
+    const { held, gmText, board } = setup();
+    held.set({ gmText: 'A' });
+    board({ gmText: 'Theirs' });
+    expect(gmText()).toBe('A');
+  });
+
+  it('follows another GM who puts back the text of before, once the new one is saved', () => {
+    const { held, gmText, board } = setup();
+    gmText.set('AB');
+    held.set({ gmText: 'AB' });
     board({ gmText: 'AB' });
-    expect(gmText()).toBe('ABC');
-    board({ gmText: 'ABC' });
+    held.set(null);
+    board({ gmText: 'A' });
+    expect(gmText()).toBe('A');
+  });
+
+  it('shows the board in a window opened again after a text was refused', () => {
+    const { thing, held, gmText, board } = setup();
+    held.set({ gmText: 'Too long' });
+    thing.set({ id: 'n2', title: 'Inn', gmText: 'B' });
+    TestBed.tick();
+    expect(gmText()).toBe('B');
     board({ gmText: 'Theirs' });
     expect(gmText()).toBe('Theirs');
   });
 
-  it('keeps a text the server refused, also when another GM writes', () => {
-    const { gmText, board, save } = setup();
-    save('Too long');
-    board({ gmText: 'A' });
-    board({ gmText: 'Theirs' });
-    expect(gmText()).toBe('Too long');
-  });
-
-  it('leaves a name as it is typed when the server only tidies it, or names what has none', () => {
+  it.each([
+    ['The ', 'The'],
+    ['', 'Note'],
+  ])('leaves a name as it is typed when the server tidies it or puts one: "%s"', (typed, name) => {
     const { title, board } = setup();
-    for (const [typed, tidied] of [
-      ['The ', 'The'],
-      ['', 'Note'],
-    ]) {
-      title.set(typed);
-      board({ title: typed });
-      board({ title: tidied });
-      expect(title()).toBe(typed);
-    }
+    title.set(typed);
+    board({ title: typed });
+    board({ title: name });
+    expect(title()).toBe(typed);
   });
 
-  it('follows the board in what is saved while another field is not', () => {
+  it('shows what is not saved, also when that turns up later, and the board once it is discarded', () => {
     const { unsaved, title, gmText, board } = setup();
     unsaved.set({ gmText: 'Mine' });
-    gmText.set('Mine');
     board({ title: 'Crypt', gmText: 'Theirs' });
     expect([title(), gmText()]).toEqual(['Crypt', 'Mine']);
-    unsaved.set(null); // discarded
+    unsaved.set(null);
     TestBed.tick();
     expect(gmText()).toBe('Theirs');
     board({ gmText: 'Mine' }); // only late
     expect(gmText()).toBe('Mine');
   });
 
-  it('shows the texts of another thing, with what was not saved of them', () => {
-    const { thing, unsaved, title, gmText } = setup();
-    unsaved.set({ gmText: 'Mine' });
+  it('shows the texts of another thing', () => {
+    const { thing, title, gmText } = setup();
     thing.set({ id: 'n2', title: 'Inn', gmText: null });
     TestBed.tick();
-    expect([title(), gmText()]).toEqual(['Inn', 'Mine']);
+    expect([title(), gmText()]).toEqual(['Inn', '']);
   });
 });

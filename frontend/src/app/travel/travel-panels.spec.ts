@@ -90,6 +90,7 @@ function setup(
     editSite: vi.fn(),
     typeSite: vi.fn(),
     unsavedOf: () => ({ gmText: 'Four bears' }),
+    heldOf: () => null,
     unsavedWhy: () => 'away',
     settleUnsaved: vi.fn(),
     setSiteHidden: vi.fn(),
@@ -373,6 +374,7 @@ describe('SiteWindow', () => {
     const name = host.querySelector<HTMLInputElement>('input[type=text]')!;
     name.value = 'Wolf';
     name.dispatchEvent(new Event('input'));
+    fixture.componentRef.setInput('held', { name: 'Wolf' });
     fixture.componentRef.setInput('site', { ...cave, name: 'Wo' });
     fixture.detectChanges();
     expect(name.value).toBe('Wolf');

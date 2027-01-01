@@ -185,6 +185,8 @@ export class NoteWindow {
 
   /** What was typed in it and could not be saved, and whether it can be now. */
   readonly unsaved = input<NoteTexts | null>(null);
+  /** What was typed in it that is not saved yet, or was refused. */
+  readonly held = input<NoteTexts | null>(null);
   readonly maySave = input(false);
   /** Why it is not saved. */
   readonly why = input<UnsavedWhy>('away');
@@ -222,7 +224,7 @@ export class NoteWindow {
       }
     });
 
-    seedTexts(this.note, this.unsaved, {
+    seedTexts(this.note, this.unsaved, this.held, {
       title: this.title,
       playerText: this.playerText,
       gmText: this.gmText,

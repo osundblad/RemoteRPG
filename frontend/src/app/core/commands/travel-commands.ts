@@ -250,6 +250,11 @@ export class TravelCommands {
     return this.store.unsavedOf(this.siteKey(mapId, id));
   }
 
+  /** What was typed in it that is not saved yet, or was refused (see {@link BoardStore.heldOf}). */
+  heldOf(mapId: string, id: string): SiteTexts | null {
+    return this.store.heldOf(this.siteKey(mapId, id));
+  }
+
   unsavedWhy(mapId: string, id: string): UnsavedWhy {
     return this.store.unsavedWhy(this.siteKey(mapId, id));
   }

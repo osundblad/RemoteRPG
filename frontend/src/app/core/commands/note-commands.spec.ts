@@ -493,14 +493,16 @@ describe('NoteCommands', () => {
     });
 
     it('says when a text the GM discarded was saved after all', async () => {
-      const { notes, told, event, reconnect } = await typedInSilence();
+      const { store, notes, event, reconnect } = await typedInSilence();
+      const said = vi.fn();
+      store.lateTexts.subscribe(said);
       await reconnect();
       notes.settleUnsaved('n1', 'discard');
       const late = withNote({ playerText: 'The butler did it.' }).maps[0].notes[0];
       event({ type: 'NOTE_UPDATED', mapId: 'm1', note: late });
       event({ type: 'NOTE_UPDATED', mapId: 'm1', note: late });
-      const said = told.mock.calls.filter(([text]) => text.includes('saved after all'));
-      expect(said).toEqual([[expect.stringContaining('What you discarded in Crypt')]]);
+      const note = { kind: 'note', id: 'n1', mapId: 'm1', name: 'Crypt' };
+      expect(said).toHaveBeenCalledExactlyOnceWith(note);
     });
 
     it('tells of the text of a note whose deletion was lost too, and of none that is deleted', async () => {
@@ -546,6 +548,34 @@ describe('NoteCommands', () => {
       told.mockClear();
       store.goHome();
       expect(told).toHaveBeenCalledWith(expect.stringContaining('was not saved'));
+    });
+
+    it('holds what is typed until the server has it, and what it refused', async () => {
+      const { notes, event, refuse } = await away();
+      const gmText = 'A ghoul.';
+      notes.typeNote('n1', { gmText });
+      expect(notes.heldOf('n1')).toEqual({ gmText });
+      notes.leaveNote('n1');
+      expect(notes.heldOf('n1')).toEqual({ gmText });
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: withNote({ gmText }).maps[0].notes[0] });
+      expect(notes.heldOf('n1')).toBeNull();
+      notes.typeNote('n1', { gmText: 'Too long' });
+      notes.leaveNote('n1');
+      refuse('Note text is too long');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(notes.heldOf('n1')).toEqual({ gmText: 'Too long' });
+    });
+
+    it('finds a lost text though something was refused just before the connection dropped', async () => {
+      const { notes, refuse, lose, reconnect, serve } = await away();
+      notes.typeNote('n1', { playerText: 'The butler did it.' });
+      notes.leaveNote('n1');
+      serve(new Subject<BoardSnapshot>());
+      refuse('No');
+      lose();
+      serve(of(withNote({})));
+      await reconnect();
+      expect(notes.unsavedOf('n1')).toEqual({ playerText: 'The butler did it.' });
     });
 
     it('finds a lost text though a command was refused before the board of the GM was here', async () => {
