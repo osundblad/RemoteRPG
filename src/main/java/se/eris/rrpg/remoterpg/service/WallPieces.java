@@ -90,6 +90,9 @@ final class WallPieces {
                 continue;
             }
             for (Segment other : others) {
+                if (apart(line, other)) {
+                    continue;
+                }
                 for (double t : cutsBy(line, other, length)) {
                     double cut = (start + t * length) / whole;
                     // A cut beyond the line's own end is of no spot of the wall; at a bend it is the bend
@@ -114,6 +117,15 @@ final class WallPieces {
             }
         }
         return new double[]{from, to};
+    }
+
+    /** Whether the boxes round the two lines are too far apart for one to touch the other; much cheaper than the cuts. */
+    private static boolean apart(Segment a, Segment b) {
+        double slack = 4 * TOLERANCE;
+        return Math.max(a.x1(), a.x2()) + slack < Math.min(b.x1(), b.x2())
+                || Math.max(b.x1(), b.x2()) + slack < Math.min(a.x1(), a.x2())
+                || Math.max(a.y1(), a.y2()) + slack < Math.min(b.y1(), b.y2())
+                || Math.max(b.y1(), b.y2()) + slack < Math.min(a.y1(), a.y2());
     }
 
     /** What is left of a straight wall: see {@link #left(Polyline, List)}. */
@@ -240,27 +252,43 @@ final class WallPieces {
 
     /**
      * What is left of a wall with a door in the place of {@code stretches}. The pieces of one that bends end right
-     * where the door does, which rounding would else put a hair beside it.
+     * where the door does, which may be a little beside the wall: between the two one could see through.
      */
     static List<Polyline> leftBeside(Segment door, Polyline wall, List<double[]> stretches) {
         List<Polyline> left = left(wall, stretches);
         if (wall.lines().size() == 1) {
             return left;
         }
-        return left.stream().map(piece -> {
-            double[] start = atDoor(door, piece.lines().getFirst().x1(), piece.lines().getFirst().y1());
-            double[] end = atDoor(door, piece.lines().getLast().x2(), piece.lines().getLast().y2());
-            return Polyline.of(start[0], start[1], piece.bends(), end[0], end[1]);
-        }).toList();
+        Segment first = wall.lines().getFirst();
+        Segment last = wall.lines().getLast();
+        List<Polyline> beside = new ArrayList<>();
+        for (Polyline piece : left) {
+            Segment start = piece.lines().getFirst();
+            Segment end = piece.lines().getLast();
+            double[] from = new double[]{start.x1(), start.y1()};
+            double[] to = new double[]{end.x2(), end.y2()};
+            if (Math.hypot(from[0] - first.x1(), from[1] - first.y1()) > SAME_POINT) {
+                from = atDoor(door, from[0], from[1]);
+            }
+            if (Math.hypot(to[0] - last.x2(), to[1] - last.y2()) > SAME_POINT) {
+                to = atDoor(door, to[0], to[1]);
+            }
+            Polyline moved = Polyline.of(from[0], from[1], piece.bends(), to[0], to[1]);
+            if (moved.length() >= MIN_LENGTH) {
+                beside.add(moved);
+            }
+        }
+        return beside;
     }
 
-    /** The end of the door that is right at the point, or else the point. */
+    /** The door's end nearest to where the wall was cut, or that point when the door ends farther from it. */
     private static double @NonNull [] atDoor(Segment door, double x, double y) {
-        if (Math.hypot(door.x1() - x, door.y1() - y) <= SAME_POINT) {
-            return new double[]{door.x1(), door.y1()};
+        double one = Math.hypot(door.x1() - x, door.y1() - y);
+        double other = Math.hypot(door.x2() - x, door.y2() - y);
+        if (Math.min(one, other) > ALONG_TOLERANCE + SAME_POINT) {
+            return new double[]{x, y};
         }
-        return Math.hypot(door.x2() - x, door.y2() - y) <= SAME_POINT ? new double[]{door.x2(), door.y2()}
-                : new double[]{x, y};
+        return one <= other ? new double[]{door.x1(), door.y1()} : new double[]{door.x2(), door.y2()};
     }
 
     /**

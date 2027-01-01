@@ -5,7 +5,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
+import se.eris.rrpg.remoterpg.domain.WallCap;
 import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.domain.WallThickness;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
@@ -23,6 +25,7 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.service.WallCommands;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
@@ -187,6 +190,29 @@ class BentWallTests {
         refused(() -> wallCommands.addWall(gm, sessionId, mapId,
                 command(WallKind.WALL, 0, 0, List.of(70.0, 1e12), 70, 70, null)), HttpStatus.BAD_REQUEST,
                 "Coordinate out of range");
+        List<Double> zigzag = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            zigzag.addAll(List.of(i % 2 == 0 ? 90_000.0 : -90_000.0, 10.0 * i));
+        }
+        refused(() -> wallCommands.addWall(gm, sessionId, mapId,
+                command(WallKind.WALL, 0, 0, zigzag, 70, 70, null)), HttpStatus.BAD_REQUEST, "too long");
+    }
+
+    @Test
+    void aSecretDoorInACurveGetsTheLookOfTheWallItIsPutIn_notThatOfAPassageDrawnBefore() {
+        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(60, 0, 60, -200, WallKind.WALL, "#aa0000", null,
+                null, WallThickness.THICK, null, null));
+        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(0, 0, 300, 100, WallKind.WALL, "#123456", null,
+                null, WallThickness.MEDIUM, WallCap.SQUARE, List.of(100.0, 0.0, 100.0, 100.0)));
+
+        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(60, 0, 100, 30, WallKind.SECRET_DOOR, "#00ff00",
+                null, UUID.randomUUID(), null, null, null));
+
+        WallDto secret = walls().stream().filter(w -> w.kind() == WallKind.SECRET_DOOR).findFirst().orElseThrow();
+        WallDto shown = secret.asPlainWallAmong(walls());
+        assertThat(shown.color()).isEqualTo("#123456");
+        assertThat(shown.thickness()).isEqualTo(WallThickness.MEDIUM);
+        assertThat(shown.cap()).isEqualTo(WallCap.SQUARE);
     }
 
     @Test

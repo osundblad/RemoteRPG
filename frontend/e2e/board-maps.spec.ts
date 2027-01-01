@@ -1207,7 +1207,7 @@ test('the GM draws a cave freehand: one wall, closed and without its loops, that
     await page.mouse.move(middle.x + points[0][0], middle.y + points[0][1]);
     await page.mouse.down();
     for (const [x, y] of points) {
-      await page.mouse.move(middle.x + x, middle.y + y, { steps: 3 });
+      await page.mouse.move(middle.x + x, middle.y + y);
     }
     if (letGo) {
       await page.mouse.up();

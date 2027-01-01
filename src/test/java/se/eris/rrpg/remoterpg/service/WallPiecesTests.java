@@ -4,7 +4,9 @@ import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.fog.Polyline;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Random;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
@@ -93,6 +95,28 @@ class WallPiecesTests {
     }
 
     @Test
+    void aBentWallIsCutWhereItsLinesAre_asStraightWallsInTheirPlaceWouldBe() {
+        Random random = new Random(7);
+        for (int round = 0; round < 300; round++) {
+            List<Segment> others = new ArrayList<>();
+            for (int i = 0; i < 8; i++) {
+                others.add(new Segment(random.nextInt(31) * 10, random.nextInt(11) * 10, random.nextInt(31) * 10,
+                        random.nextInt(11) * 10));
+            }
+            // In the middle of its last line, 200 to 400 along it
+            double x = 100 + random.nextInt(200) + 0.37;
+            double[] alone = WallPieces.pieceAt(BENT.lines().getLast(), others, x, 100);
+            double[] piece = WallPieces.pieceAt(BENT, others, x, 100);
+            if (alone[0] > 0) {
+                assertThat(piece[0]).isCloseTo(0.5 + alone[0] / 2, within(1e-9));
+            }
+            if (alone[1] < 1) {
+                assertThat(piece[1]).isCloseTo(0.5 + alone[1] / 2, within(1e-9));
+            }
+        }
+    }
+
+    @Test
     void whatIsLeftOfABentWallKeepsItsBends() {
         assertThat(WallPieces.left(BENT, List.<double[]>of(new double[]{0.625, 0.75}))).containsExactly(
                 Polyline.of(0, 0, new double[]{100, 0, 100, 100}, 150, 100),
@@ -173,6 +197,18 @@ class WallPiecesTests {
         assertThat(WallPieces.leftBeside(door, BENT, WallPieces.stretchesUnder(BENT, door))).satisfiesExactly(
                 before -> assertThat(before.lines().getLast()).isEqualTo(new Segment(0, 0, 60.02, 0.01)),
                 after -> assertThat(after.lines().getFirst()).isEqualTo(new Segment(99.99, 30.03, 100, 100)));
+    }
+
+    @Test
+    void whatIsLeftOfABentWallMeetsADoorThatEndsALittleBesideIt() {
+        Segment door = new Segment(60, 0.5, 98.4, 30);
+        assertThat(WallPieces.leftBeside(door, BENT, WallPieces.stretchesUnder(BENT, door))).satisfiesExactly(
+                before -> assertThat(before.lines().getLast()).isEqualTo(new Segment(0, 0, 60, 0.5)),
+                after -> assertThat(after.lines().getFirst()).isEqualTo(new Segment(98.4, 30, 100, 100)));
+        // Its own start stays where it is, though the door is near it
+        Segment atStart = new Segment(1.5, 0, 40, 0);
+        assertThat(WallPieces.leftBeside(atStart, BENT, WallPieces.stretchesUnder(BENT, atStart)))
+                .extracting(piece -> piece.lines().getFirst().x1()).containsExactly(0.0, 40.0);
     }
 
     @Test

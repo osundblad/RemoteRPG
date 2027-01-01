@@ -79,6 +79,9 @@ public final class BoardValidation {
     /** How many points a wall may have between its ends. */
     static final int MAX_BENDS = 500;
 
+    /** The longest a wall that bends may be along its lines, in board pixels: 70 times across the largest picture. */
+    static final double MAX_BENT_LENGTH = 1_000_000;
+
     static final int MAX_WALLS_PER_COMMAND = 128;
 
     /** The most stretches of one wall that can be erased at once. */
@@ -236,8 +239,8 @@ public final class BoardValidation {
 
     /**
      * Checks a wall that may bend: {@code bends} are the points between its ends (x, y, x, y, ...), null or none for a
-     * straight one. Only a plain wall bends, at most {@link #MAX_BENDS} times, and no two points next to each other are
-     * the same as they are kept; its ends may be, which makes it a ring.
+     * straight one. Only a plain wall bends, at most {@link #MAX_BENDS} times and as long as {@link #MAX_BENT_LENGTH}, and no
+     * two points next to each other are the same as they are kept; its ends may be, which makes it a ring.
      */
     static void requireWallLine(WallKind kind, double x1, double y1, @Nullable List<Double> bends, double x2,
                                 double y2) {
@@ -256,6 +259,9 @@ public final class BoardValidation {
         Polyline line = Polyline.of(round(x1), round(y1), rounded(bends), round(x2), round(y2));
         if (line.lines().stream().anyMatch(s -> s.length() == 0) || line.length() < 1) {
             throw Errors.badRequest("Wall is too short");
+        }
+        if (line.length() > MAX_BENT_LENGTH) {
+            throw Errors.badRequest("Wall is too long");
         }
     }
 

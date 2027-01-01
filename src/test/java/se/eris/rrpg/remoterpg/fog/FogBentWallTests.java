@@ -190,16 +190,23 @@ class FogBentWallTests {
     }
 
     @Test
-    void aSecretDoorInACurveLooksLikeTheWallItIsIn_thoughInLineWithNone() {
-        WallDto wall = new WallDto(UUID.randomUUID(), 0, 0, 100, 100, WallKind.WALL, false, false, "#123456", null,
+    void aSecretDoorInACurveLooksLikeTheCurve_notLikeAPassageBehindIt() {
+        WallDto cave = new WallDto(UUID.randomUUID(), 0, 0, 100, 100, WallKind.WALL, false, false, "#123456", null,
                 null, List.of(100.0, 0.0), null);
-        WallDto secret = new WallDto(UUID.randomUUID(), 100, 100, 60, 150, WallKind.SECRET_DOOR, false, false,
-                "#ff0000");
-        WallDto apart = new WallDto(UUID.randomUUID(), 400, 100, 460, 150, WallKind.SECRET_DOOR, false, false,
-                "#ff0000");
+        WallDto passage = new WallDto(UUID.randomUUID(), 100, 100, 300, 120, WallKind.WALL, false, false, "#aa0000");
+        WallDto other = new WallDto(UUID.randomUUID(), 60, 150, 260, 170, WallKind.WALL, false, false, "#aa0000");
 
-        assertThat(secret.asPlainWallAmong(List.of(secret, wall)).color()).isEqualTo("#123456");
-        assertThat(apart.asPlainWallAmong(List.of(apart, wall)).color()).isEqualTo("#ff0000");
+        for (List<WallDto> walls : List.of(List.of(passage, other, cave), List.of(cave, other, passage))) {
+            assertThat(secretIn("#123456").asPlainWallAmong(walls).color()).isEqualTo("#123456");
+            // The cave was given another color since
+            assertThat(secretIn("#00ff00").asPlainWallAmong(walls).color()).isEqualTo("#123456");
+        }
+        assertThat(secretIn("#00ff00").asPlainWallAmong(List.of(wall(400, 100, 460, 150))).color())
+                .isEqualTo("#00ff00");
+    }
+
+    private static WallDto secretIn(String color) {
+        return new WallDto(UUID.randomUUID(), 100, 100, 60, 150, WallKind.SECRET_DOOR, false, false, color);
     }
 
     @Test

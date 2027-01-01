@@ -13,6 +13,7 @@ import se.eris.rrpg.remoterpg.fog.Segment;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -79,23 +80,61 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
      * This secret door as the players see it until they find it: a plain wall that looks like the plain wall it lies in
      * (one of {@code walls} in line with it that touches it or runs over it): its color, thickness and ends, so neither
      * the wall nor the hatching along it tells it from the rest of that wall, whatever it was drawn in. In line with
-     * none, as in a wall that curves, it looks like one that ends where it does; its own look when it lies in no wall.
+     * none, as in a wall that curves, it looks like the wall it took the place of ({@link #lookInCurve}); its own look
+     * when it lies in no wall.
      */
     public @NonNull WallDto asPlainWallAmong(Collection<WallDto> walls) {
         WallDto look = walls.stream()
                 .filter(w -> w.kind() == WallKind.WALL && !w.id().equals(id)
                         && w.segments().stream().anyMatch(this::inLineWith))
-                .findFirst().or(() -> walls.stream()
-                        .filter(w -> w.kind() == WallKind.WALL && !w.id().equals(id)
-                                && (endsAt(w.x1, w.y1) || endsAt(w.x2, w.y2)))
-                        .findFirst())
-                .orElse(this);
+                .findFirst().orElseGet(() -> lookInCurve(walls));
         return new WallDto(id, x1, y1, x2, y2, WallKind.WALL, false, false, look.color, look.thickness, look.cap, bends, gaps);
     }
 
-    /** Whether either end of this wall is at the point (within a pixel). */
-    private boolean endsAt(double x, double y) {
-        return Math.hypot(x1 - x, y1 - y) <= IN_LINE || Math.hypot(x2 - x, y2 - y) <= IN_LINE;
+    /**
+     * The wall whose look this one has when it is in line with none: itself when a wall that ends where it does looks
+     * the same (a secret door gets the look of the curve it is put in, see {@code WallCommands}), or when none ends
+     * there. Else the curve was given another look since, and it is the wall that goes on the straightest from it: the
+     * walls of a passage behind it end there too, and must not show.
+     */
+    private WallDto lookInCurve(Collection<WallDto> walls) {
+        WallDto straightest = this;
+        double least = Double.POSITIVE_INFINITY;
+        for (WallDto wall : walls) {
+            double turn = wall.kind() == WallKind.WALL && !wall.id().equals(id) ? turnTo(wall) : Double.POSITIVE_INFINITY;
+            if (turn == Double.POSITIVE_INFINITY) {
+                continue;
+            }
+            if (Objects.equals(wall.color, color) && wall.thickness == thickness && wall.cap == cap) {
+                return this;
+            }
+            if (turn < least) {
+                least = turn;
+                straightest = wall;
+            }
+        }
+        return straightest;
+    }
+
+    /**
+     * How sharply the line turns where the wall goes on from one of its ends (within a pixel): -1 for straight on, 1 for
+     * right back; infinite when the wall ends at neither.
+     */
+    private double turnTo(WallDto wall) {
+        List<Segment> lines = wall.segments();
+        Segment first = lines.getFirst();
+        Segment last = lines.getLast();
+        double least = Double.POSITIVE_INFINITY;
+        for (Segment door : List.of(new Segment(x1, y1, x2, y2), new Segment(x2, y2, x1, y1))) {
+            for (Segment away : List.of(first, new Segment(last.x2(), last.y2(), last.x1(), last.y1()))) {
+                double lengths = door.length() * away.length();
+                if (lengths > 0 && Math.hypot(door.x1() - away.x1(), door.y1() - away.y1()) <= IN_LINE) {
+                    least = Math.min(least, ((door.x2() - door.x1()) * (away.x2() - away.x1())
+                            + (door.y2() - door.y1()) * (away.y2() - away.y1())) / lengths);
+                }
+            }
+        }
+        return least;
     }
 
     /** Whether the line lies on this straight wall's (within a pixel) and touches or overlaps it along it. */

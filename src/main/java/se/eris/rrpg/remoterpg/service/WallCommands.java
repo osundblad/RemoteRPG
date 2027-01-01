@@ -74,7 +74,7 @@ public class WallCommands {
      * Adds a wall, door, secret door or window. A door, secret door or window placed along plain walls takes their
      * place: the stretch of each it lies along is erased, and what is left on either side stays as walls of their own
      * (put back with the command's undo id, which is kept for a door, secret door or window even when it cut nothing).
-     * The wall added comes first, then the walls it cut.
+     * The wall added comes first, then the walls it cut. A secret door put in a wall that bends gets that wall's look.
      */
     public List<BoardEvent> addWall(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AddWallCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
@@ -93,6 +93,14 @@ public class WallCommands {
                     cut.put(under, WallPieces.leftBeside(door, under.line(), stretches));
                 }
             }
+        }
+        if (cmd.kind() == WallKind.SECRET_DOOR) {
+            // In a curve it is in line with no wall the players could be shown it as: it keeps the look of the one it is in
+            cut.keySet().stream().filter(under -> under.getBends() != null).findFirst().ifPresent(under -> {
+                wall.setColor(under.getColor());
+                wall.setThickness(under.getThickness());
+                wall.setCap(under.getCap());
+            });
         }
         room.requireWallRoom(mapId, wall.lineCount()
                 + cut.entrySet().stream().mapToLong(e -> moreLines(e.getKey(), e.getValue())).sum());
