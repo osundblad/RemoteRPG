@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageHandler;
 import org.springframework.messaging.simp.annotation.support.SimpAnnotationMethodMessageHandler;
@@ -52,8 +53,11 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /** One campaign's changes are handled one at a time, each with its events; other campaigns do not wait. */
@@ -61,6 +65,7 @@ class CampaignOrderTests {
 
     private final CampaignOrder order = new CampaignOrder();
     private final InboundGuard guard = mock(InboundGuard.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
     /** Who is signed in on each request: nobody, unless a test says so. */
     private final UserAccess users = mock(UserAccess.class);
     private final UUID campaign = UUID.randomUUID();
@@ -127,6 +132,7 @@ class CampaignOrderTests {
     private static Message<byte[]> stomp(StompCommand command, String destination) {
         StompHeaderAccessor accessor = StompHeaderAccessor.create(command);
         accessor.setDestination(destination);
+        accessor.setSessionId("connection");
         return MessageBuilder.createMessage(new byte[0], accessor.getMessageHeaders());
     }
 
@@ -150,7 +156,7 @@ class CampaignOrderTests {
 
     @Test
     void aCommandIsHandledInItsCampaignsTurn() throws Exception {
-        CampaignOrderInterceptor interceptor = new CampaignOrderInterceptor(order, guard);
+        CampaignOrderInterceptor interceptor = new CampaignOrderInterceptor(order, guard, events);
         MessageHandler app = mock(SimpAnnotationMethodMessageHandler.class);
         Message<byte[]> command = stomp(StompCommand.SEND, "/app/session/" + campaign + "/map/m/token/move");
         when(guard.stillHolds(command)).thenReturn(true);
@@ -168,11 +174,11 @@ class CampaignOrderTests {
 
     /**
      * The sender is checked in the turn, not before it. A command whose sender's login holds no more is dropped, and
-     * so is one whose check fails; the turn ends then, as Spring tells the interceptor of no end of such a command.
+     * so is one whose check fails, which its sender is told; the turn ends then, as Spring tells the interceptor of no end of such a command.
      */
     @Test
     void aCommandWhoseSenderNoLongerHoldsInTheTurnIsDropped_andTheTurnEnded() throws Exception {
-        CampaignOrderInterceptor interceptor = new CampaignOrderInterceptor(order, guard);
+        CampaignOrderInterceptor interceptor = new CampaignOrderInterceptor(order, guard, events);
         MessageHandler app = mock(SimpAnnotationMethodMessageHandler.class);
         Message<byte[]> command = stomp(StompCommand.SEND, "/app/session/" + campaign + "/roll");
         AtomicBoolean checkedInTurn = new AtomicBoolean();
@@ -192,8 +198,11 @@ class CampaignOrderTests {
         assertThat(order.remembered()).isZero();
 
         Message<byte[]> failing = stomp(StompCommand.SEND, "/app/session/" + campaign + "/roll");
-        when(guard.stillHolds(failing)).thenThrow(new IllegalStateException("no answer"));
-        assertThatThrownBy(() -> interceptor.beforeHandle(failing, null, app)).hasMessage("no answer");
+        IllegalStateException noAnswer = new IllegalStateException("no answer");
+        when(guard.stillHolds(failing)).thenThrow(noAnswer);
+        verify(events, never()).publishEvent(any(Object.class));
+        assertThat(interceptor.beforeHandle(failing, null, app)).as("dropped").isNull();
+        verify(events).publishEvent(new CampaignOrderInterceptor.NotChecked("connection", noAnswer));
         assertThat(order.remembered()).isZero();
     }
 
@@ -203,7 +212,7 @@ class CampaignOrderTests {
      */
     @Test
     void aCommandTakesTheTurnForTheAppsHandlerAlone() throws Exception {
-        CampaignOrderInterceptor interceptor = new CampaignOrderInterceptor(order, guard);
+        CampaignOrderInterceptor interceptor = new CampaignOrderInterceptor(order, guard, events);
         Message<byte[]> command = stomp(StompCommand.SEND, "/app/session/" + campaign + "/map/m/token/move");
 
         for (MessageHandler other : List.of(mock(SimpleBrokerMessageHandler.class),

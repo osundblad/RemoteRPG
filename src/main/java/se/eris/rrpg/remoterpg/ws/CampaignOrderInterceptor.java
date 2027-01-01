@@ -1,9 +1,11 @@
 package se.eris.rrpg.remoterpg.ws;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.MessageHandler;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.annotation.support.SimpAnnotationMethodMessageHandler;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
@@ -20,7 +22,8 @@ import java.util.UUID;
  * events have been sent.
  * <p>
  * The turn may be long in coming, so the sender is checked again in it ({@link InboundGuard#stillHolds}): a command of
- * somebody who was removed, blocked or made a player while it waited is dropped.
+ * somebody who was removed, blocked or made a player while it waited is dropped. One whose check fails is too, and its
+ * sender told, as of a command that fails ({@link NotChecked}).
  * <p>
  * Each command is handed to every handler of the channel, one after the other: the app's (the annotated methods), the
  * broker's and the one of the users' destinations. Only the app's handles a command to {@code /app/...}; the others
@@ -29,10 +32,19 @@ import java.util.UUID;
 @Component
 public class CampaignOrderInterceptor implements ExecutorChannelInterceptor {
 
+    /**
+     * A command was dropped as its sender could not be checked: for {@link BoardEventPublisher}, which cannot be asked
+     * here, as it needs the channels this is made for.
+     */
+    record NotChecked(String connection, Exception cause) {
+    }
+
     private final CampaignOrder order;
     private final InboundGuard guard;
+    private final ApplicationEventPublisher events;
 
-    public CampaignOrderInterceptor(CampaignOrder order, InboundGuard guard) {
+    public CampaignOrderInterceptor(CampaignOrder order, InboundGuard guard, ApplicationEventPublisher events) {
+        this.events = events;
         this.order = order;
         this.guard = guard;
     }
@@ -44,6 +56,22 @@ public class CampaignOrderInterceptor implements ExecutorChannelInterceptor {
         if (campaign == null) {
             return message;
         }
+        try {
+            if (holdsInTurn(campaign, message)) {
+                return message;
+            }
+            guard.closeEnded(message);
+        } catch (RuntimeException e) {
+            String connection = SimpMessageHeaderAccessor.getSessionId(message.getHeaders());
+            if (connection != null) {
+                events.publishEvent(new NotChecked(connection, e));
+            }
+        }
+        return null;
+    }
+
+    /** Takes the campaign's turn for the command, and keeps it only when its sender still holds. */
+    private boolean holdsInTurn(UUID campaign, Message<?> message) {
         order.lock(campaign);
         boolean holds = false;
         try {
@@ -53,11 +81,7 @@ public class CampaignOrderInterceptor implements ExecutorChannelInterceptor {
                 order.unlock(campaign);
             }
         }
-        if (!holds) {
-            guard.closeEnded(message);
-            return null;
-        }
-        return message;
+        return holds;
     }
 
     @Override

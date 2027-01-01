@@ -11,11 +11,13 @@ import org.springframework.security.oauth2.core.oidc.user.DefaultOidcUser;
 import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.GameSession;
 import se.eris.rrpg.remoterpg.domain.Participant;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.SignInProvider;
 import se.eris.rrpg.remoterpg.repository.ParticipantRepository;
 import se.eris.rrpg.remoterpg.service.Users;
+import se.eris.rrpg.remoterpg.store.TestPlayState;
 
 import java.time.Instant;
 import java.util.List;
@@ -178,6 +180,25 @@ class UserAccessTests {
             assertThat(access.activeParticipant(login(member), new UserAccess.KeptWith(userId, 2))).contains(member);
             assertThat(access.participantNow(member.getId())).contains(new UserAccess.ParticipantNow(member, 2));
             assertThat(access.participantNow(guest.getId())).contains(new UserAccess.ParticipantNow(guest, null));
+        }
+
+        /** Looked up in the campaign the login names, whoever's place its id is in another. */
+        @Test
+        void ofAnotherCampaignThanItsPlacesWorksNowhere() {
+            GameSession theirs = new GameSession("Theirs", "THEIRS");
+            GameSession mine = new GameSession("Mine", "MINE");
+            Participant master = new Participant(theirs.getId(), "Master", Role.GM);
+            Participant player = new Participant(mine.getId(), "Player", Role.PLAYER);
+            TestPlayState play = new TestPlayState().campaign(theirs.getId(), theirs, master)
+                    .campaign(mine.getId(), mine, player);
+            UserAccess access = new UserAccess(users, new ParticipantRepository(play.state()));
+
+            assertThat(access.activeParticipant(login(master), UserAccess.KeptWith.GUEST))
+                    .map(Participant::getId).contains(master.getId());
+            assertThat(access.activeParticipant(new ParticipantPrincipal(master.getId(), mine.getId(), Role.GM),
+                    UserAccess.KeptWith.GUEST)).isEmpty();
+            assertThat(access.activeParticipant(new ParticipantPrincipal(player.getId(), theirs.getId(), Role.PLAYER),
+                    UserAccess.KeptWith.GUEST)).isEmpty();
         }
 
         @Test

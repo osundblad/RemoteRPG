@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -11,10 +12,12 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
@@ -32,6 +35,7 @@ import java.util.function.UnaryOperator;
  * turn, which the players' commands need too. It never waits long for a place while it has the turn, and for the turn
  * while it has a place only where that is waited for all the time (see {@link #inTurn}).
  */
+@Slf4j
 @Component
 public class FogThreads {
 
@@ -68,6 +72,13 @@ public class FogThreads {
     static final Duration MOST_FOR_THE_TURN = Duration.ofSeconds(3);
     /** The longest anything waits for a place with the turn, as the whole campaign waits with it. */
     static final Duration MOST_WITH_THE_TURN = Duration.ofSeconds(1);
+    /**
+     * As {@link #MOST_WITH_THE_TURN}, for what nobody works out later: somewhat more than a heavy map may take, so that
+     * one of others' ends meanwhile.
+     */
+    static final Duration MOST_WHEN_NOT_LATER = Duration.ofMillis(2500);
+    /** How long a run tries before it is logged that the fog of its campaign is late. */
+    private static final Duration LATE = Duration.ofSeconds(30);
 
     /** Who the campaigns without an owner count for, together. */
     private static final UUID NOBODY = new UUID(0, 0);
@@ -78,6 +89,9 @@ public class FogThreads {
     private final Places heavy;
     private final CampaignOrder turns;
     private final Duration mostOrdinary;
+    private final Duration late;
+    /** Those with a run that waits longer than a moment for the turn with a place: one at a time for each. */
+    private final Set<UUID> patient = ConcurrentHashMap.newKeySet();
     /** Who the time that a campaign has a thread is counted for (see {@link SharedPlaces}). */
     private final UnaryOperator<UUID> payer;
 
@@ -91,6 +105,13 @@ public class FogThreads {
 
     FogThreads(Executor runs, Executor background, Executor requests, Executor heavy, CampaignOrder turns,
                Duration mostOrdinary, UnaryOperator<UUID> payer) {
+        this(runs, background, requests, heavy, turns, mostOrdinary, payer, LATE);
+    }
+
+    /** {@code late}: {@link #LATE}. */
+    FogThreads(Executor runs, Executor background, Executor requests, Executor heavy, CampaignOrder turns,
+               Duration mostOrdinary, UnaryOperator<UUID> payer, Duration late) {
+        this.late = late;
         this.payer = payer;
         this.runs = runs;
         this.background = new Places(background, AT_ONCE);
@@ -164,7 +185,8 @@ public class FogThreads {
      * When neither has come it waits longer each time, for the turn more than for a place: up to
      * {@link #MOST_FOR_THE_TURN}, in which the longest line there is for a turn goes by, and {@link #MOST_WITH_THE_TURN}.
      * So the table does not stand still for its fog, which comes however busy it is, unless the line for the turn stays
-     * longer than that and others want every place all the time.
+     * longer than that and others want every place all the time, which is logged. Of the runs of one owner's campaigns
+     * only one at a time waits longer than a moment for the turn with a place, so that they keep few from others.
      *
      * @throws CancellationException when the thread is interrupted, as the server stops: the run is not done
      */
@@ -183,6 +205,8 @@ public class FogThreads {
         try {
             Duration turnWait = MOMENT;
             Duration placeWait = MOMENT;
+            long began = System.nanoTime();
+            boolean said = false;
             while (!Thread.currentThread().isInterrupted()) {
                 Outcome outcome = placeFirst(places, campaignId, waiting, turnWait, run, isHeavy);
                 if (outcome == Outcome.NOT_YET) {
@@ -190,6 +214,11 @@ public class FogThreads {
                 }
                 if (outcome != Outcome.NOT_YET) {
                     return outcome == Outcome.DONE;
+                }
+                if (!said && System.nanoTime() - began >= late.toNanos()) {
+                    said = true;
+                    log.warn("The fog of war of campaign {} is late: its turn and a thread have not come together for"
+                            + " {} s", campaignId, late.toSeconds());
                 }
                 turnWait = longer(turnWait, LONGER_FOR_THE_TURN, MOST_FOR_THE_TURN);
                 placeWait = longer(placeWait, LONGER_WITH_THE_TURN, MOST_WITH_THE_TURN);
@@ -209,7 +238,7 @@ public class FogThreads {
                                boolean isHeavy) {
         SharedPlaces.Place place = places.free.take(share);
         try {
-            if (!turns.tryLock(campaignId, moment)) {
+            if (!turnWithin(campaignId, share.payer(), moment)) {
                 return Outcome.NOT_YET;
             }
             try {
@@ -219,6 +248,18 @@ public class FogThreads {
             }
         } finally {
             places.free.giveBack(place);
+        }
+    }
+
+    /** Whether the campaign's turn came within {@code most}, or a moment when another of the payer's waits longer. */
+    boolean turnWithin(UUID campaignId, UUID payer, Duration most) {
+        if (most.compareTo(MOMENT) <= 0 || !patient.add(payer)) {
+            return turns.tryLock(campaignId, MOMENT);
+        }
+        try {
+            return turns.tryLock(campaignId, most);
+        } finally {
+            patient.remove(payer);
         }
     }
 
@@ -291,12 +332,13 @@ public class FogThreads {
     /**
      * As {@link #onRequest(UUID, boolean, Duration, Function)}, for a request that has its campaign's turn, for which
      * the campaign's commands wait: so it is not behind what else of the campaign waits for a place, and gives up after
-     * waiting for {@link #MOST_WITH_THE_TURN} in all. Null then: it is to be done later.
+     * waiting for {@link #MOST_WITH_THE_TURN} in all, when it {@code canBeLater}, or else for
+     * {@link #MOST_WHEN_NOT_LATER}. Null then.
      */
-    <T> @Nullable Result<T> onRequestInTurn(UUID campaignId, boolean looksHeavy, Duration most,
+    <T> @Nullable Result<T> onRequestInTurn(UUID campaignId, boolean looksHeavy, boolean canBeLater, Duration most,
                                             Function<Duration, Result<T>> work) {
         Share share = share(campaignId, true);
-        AtomicLong left = new AtomicLong(MOST_WITH_THE_TURN.toNanos());
+        AtomicLong left = new AtomicLong((canBeLater ? MOST_WITH_THE_TURN : MOST_WHEN_NOT_LATER).toNanos());
         if (!looksHeavy) {
             Result<T> result = inPlaceSoon(requests, share, left, () -> work.apply(mostOrdinary));
             if (result == null || result.whole()) {

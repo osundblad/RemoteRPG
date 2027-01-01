@@ -39,7 +39,10 @@ import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * Where the lights of a dark map shine is worked out once per committed state of its campaign, so the board as each
@@ -106,6 +109,30 @@ class LightViewTests {
         assertThat(slow.shone(cave).cells()).singleElement()
                 .satisfies(cells -> assertThat(cells.bits().isEmpty()).isFalse());
         assertThat(slow.glows(cave, FogContext.disabled())).hasSize(1);
+    }
+
+    /** Whoever asked first has what there was time for, and it is worked out further by itself, a few times in all. */
+    @Test
+    void lightThatTheTimeWasNotEnoughForIsWorkedOutFurther() {
+        AtomicInteger tasks = new AtomicInteger();
+        FogService fog = mock(FogService.class);
+        when(fog.context(any())).thenReturn(FogContext.disabled());
+        LightService slow = new LightService(new GameMapRepository(play.state(), mock(JdbcTemplate.class)), fog,
+                caches, mock(ApplicationEventPublisher.class), play.transactions(),
+                new FogThreads(Runnable::run, Runnable::run, Runnable::run, work -> {
+                    tasks.incrementAndGet();
+                    work.run();
+                }, play.order(), Duration.ofNanos(1), UnaryOperator.identity()), play.state(), Duration.ofNanos(2));
+
+        assertThat(slow.shone(cave).whole()).isFalse();
+        assertThat(tasks).as("the one asked for, and those after it").hasValue(1 + 1 + LightService.MOST_AGAIN);
+
+        slow.shone(cave);
+        slow.onChanged(new LightChanges.Changed(cave.getId()));
+        assertThat(tasks).as("no more until something changes").hasValue(1 + 1 + LightService.MOST_AGAIN);
+
+        slow.forget(List.of(cave.getId()));
+        verify(fog).forget(List.of(cave.getId()));
     }
 
     /** The first of them has the one place for its campaign until what it worked out is kept. */

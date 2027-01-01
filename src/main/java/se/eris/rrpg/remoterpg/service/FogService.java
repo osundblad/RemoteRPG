@@ -467,6 +467,19 @@ public class FogService {
         return true;
     }
 
+    /** Forgets what is kept of the maps for their recalculations: they are gone, deleted or with their campaign. */
+    void forget(Collection<UUID> mapIds) {
+        mapIds.forEach(mapId -> {
+            cutShort.remove(mapId);
+            passed.take(mapId);
+        });
+    }
+
+    /** Of how many maps it is kept that the time was not enough, for tests. */
+    int cutShort() {
+        return cutShort.size();
+    }
+
     /**
      * Has a map that the time was not enough for worked out again by itself, if the GM has it so. A few times in all
      * until the time is enough: on a map it never is, each move would otherwise cost as many.
@@ -725,11 +738,13 @@ public class FogService {
     private void recalculate(GameMap map, FogContext before, boolean stands) {
         UUID id = map.getId();
         Scene scene = scene(map);
-        FogThreads.Result<Seen> seen = threads.onRequestInTurn(map.getSessionId(), scene.heavy(), mostSeeing,
-                most -> see(map, scene, most));
+        FogThreads.Result<Seen> seen = threads.onRequestInTurn(map.getSessionId(), scene.heavy(),
+                map.isAutoRecalculateFog(), mostSeeing, most -> see(map, scene, most));
         if (seen != null) {
             keep(map, before, scene, seen.value(), false);
-            againIfCutShort(id, seen.whole());
+            if (map.isAutoRecalculateFog()) {
+                againIfCutShort(id, seen.whole());
+            }
             return;
         }
         if (!map.isAutoRecalculateFog()) {
