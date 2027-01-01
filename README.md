@@ -244,7 +244,8 @@ and the older never while the later could still be, or cannot be read. One file 
 was still under way as the app stopped: once for each way that save can have ended. The database fits only one of them,
 which is put back, and the other is dropped.
 The play state is saved first, and then, in its place, the same with the dice and fight logs of as many campaigns as the
-memory has room for. The app's log says of how many it left them out.
+next start has the memory to read, those with the fewest first. The app's log says when they are saved too, and of how
+many campaigns they are left out.
 To look at the files that are left: `docker compose --env-file .env.prod cp app:/var/lib/rrpg ~/rrpg-unwritten` (after
 `down`, start the app first), outside the checkout, as they hold what only the GMs may see, and invitation codes; delete
 the copy afterwards. Putting one back by hand may bring back what somebody has deleted since.
@@ -770,7 +771,7 @@ Environment variables used by the app:
 | `RRPG_STORE_LOCKWAIT`                      | `2s`                                         | How long a write of the play state waits for a row something else has locked in the database, before it gives up: what waited in memory is tried again later, and a change saved at once is refused. With its unit, from `1ms` to less than `4s`, or the app does not start |
 | `RRPG_STORE_CAMPAIGNIDLE`                  | `30m`                                        | How long a campaign nobody uses stays in memory, once everything of it is written |
 | `RRPG_STORE_UNWRITTENDIR`                  | (the temporary folder; Compose: `/var/lib/rrpg`) | Where what could not be written when the app stopped is saved, as JSON, for 60 days |
-| `RRPG_STORE_LOGSINMEMORY`                  | `32MB`                                       | About how much of all campaigns' dice and fight logs waits to be written before what comes is no longer kept in them (at most twice this, when many campaigns have a little each); it fills while the database is away. `4MB` to `256MB`, and more than the default only up to a sixteenth of the memory the app may use |
+| `RRPG_STORE_LOGSINMEMORY`                  | `32MB`                                       | About how much of all campaigns' dice and fight logs waits to be written before what comes is no longer kept in them (at most twice this, when many campaigns have a little each, and always 50 KB of each); it fills while the database is away. `16MB` to `256MB`, and more than the default only up to a sixteenth of the memory the app may use |
 | `RRPG_FOG_THREADS`                         | `2`                                          | Threads that work out what is in view and lit in the background, and as many more for the maps that take long. More suit a server with many processors and many campaigns played at once. `2` to `256` |
 | `RRPG_FOG_REQUESTTHREADS`                  | (half the processors, at least `2`)          | Threads that do it for what requests ask for. `2` to `256` |
 | `RRPG_WEBSOCKET_READPACE`                  | `2MB`                                        | How much one board connection may send at once, and how much a second after that; the rest waits. `256KB` to `1GB` |

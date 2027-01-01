@@ -6,6 +6,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.io.OutputStream;
 import java.nio.channels.FileChannel;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
@@ -47,6 +48,12 @@ class UnwrittenFiles {
     private static final Pattern NAME = Pattern.compile(PREFIX + "\\d+" + Pattern.quote(SUFFIX) + "("
             + Pattern.quote(LEFT) + ")?(" + Pattern.quote(PART) + ")?");
 
+    /** What a file is to hold, written a piece at a time, as all of it may be more than there is memory for. */
+    @FunctionalInterface
+    interface Content {
+        void writeTo(OutputStream out) throws IOException;
+    }
+
     private final Path dir;
     private final Clock clock;
 
@@ -70,14 +77,16 @@ class UnwrittenFiles {
      * that ends in the middle. What is in it is for the game's players only, or for its GMs: no other user of the
      * machine may read it.
      */
-    static void save(Path file, String text) throws IOException {
+    static void save(Path file, Content content) throws IOException {
         Files.createDirectories(file.getParent());
         Path part = file.resolveSibling(file.getFileName() + PART);
         if (Files.getFileStore(file.getParent()).supportsFileAttributeView(PosixFileAttributeView.class)) {
             Files.createFile(part, PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------")));
         }
         try {
-            Files.writeString(part, text);
+            try (OutputStream out = Files.newOutputStream(part)) {
+                content.writeTo(out);
+            }
             // On the disk before it has its name, also should the machine itself go down just after
             try (FileChannel written = FileChannel.open(part, StandardOpenOption.WRITE)) {
                 written.force(true);
@@ -124,18 +133,18 @@ class UnwrittenFiles {
     }
 
     /** Writes what is left of the file in its place, as old as it was: it is deleted when it would have been. */
-    void replace(Path file, String text) throws IOException {
-        putInPlaceOf(file, text);
+    void replace(Path file, Content content) throws IOException {
+        putInPlaceOf(file, content);
     }
 
-    /** The file has all of the one text or all of the other, also when this fails or the server is killed meanwhile. */
-    static void putInPlaceOf(Path file, String text) throws IOException {
+    /** The file has all of the one or all of the other, also when this fails or the server is killed meanwhile. */
+    static void putInPlaceOf(Path file, Content content) throws IOException {
         FileTime saved = Files.getLastModifiedTime(file);
         Path left = file.resolveSibling(file.getFileName() + LEFT);
         // Either may be there from a start that was killed
         Files.deleteIfExists(left);
         Files.deleteIfExists(left.resolveSibling(left.getFileName() + PART));
-        save(left, text);
+        save(left, content);
         Files.setLastModifiedTime(left, saved);
         Files.move(left, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     }

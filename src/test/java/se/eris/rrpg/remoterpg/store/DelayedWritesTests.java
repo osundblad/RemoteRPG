@@ -1483,7 +1483,7 @@ class DelayedWritesTests {
 
     @Test
     void howMuchTheLogsOfAllMayTakeIsAsTheServerIsTold() {
-        long room = 8L * 1024 * 1024;
+        long room = 16L * 1024 * 1024;
         DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order, new StoreProperties(
                 Duration.ofSeconds(30), null, unwrittenDir, null, DataSize.ofBytes(room)), now::get);
         ScheduledExecutorService thread = mock(ScheduledExecutorService.class);

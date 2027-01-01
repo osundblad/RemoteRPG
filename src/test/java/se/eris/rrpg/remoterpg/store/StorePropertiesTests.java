@@ -64,11 +64,11 @@ class StorePropertiesTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"0", "-1MB", "3MB", "257MB", "16GB"})
+    @ValueSource(strings = {"0", "-1MB", "15MB", "257MB", "16GB"})
     void theAppDoesNotStartWithLessRoomForAllLogsThanOneCampaignsMayTake(String room) {
         app.withPropertyValues("rrpg.store.logs-in-memory=" + room)
                 .run(context -> assertThat(context).getFailure().rootCause()
-                        .hasMessage("rrpg.store.logs-in-memory must be from 4MB to 256MB"));
+                        .hasMessage("rrpg.store.logs-in-memory must be from 16MB to 256MB"));
     }
 
     /** The play state that waits beside the logs has to outlast an outage, and is saved with them at a stop. */
