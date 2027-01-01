@@ -106,7 +106,7 @@ class UndoForgettingTests {
                 new TravelMapRepository(play.state()), new KnownPictures(images));
         ImageService imageService = new ImageService(images, mock(ImageDataRepository.class), references, stash,
                 play.state(), maps, sessions, DataSize.ofGigabytes(1), mock(EntityManager.class),
-                new KnownPictures(images), TestLimits.asBuilt());
+                new KnownPictures(images), TestLimits.asBuilt(), new PicturesGiven());
         FloorCommands floors = new FloorCommands(mock(BoardAccess.class), new MapFloorRepository(play.state()), images,
                 imageService, stash, room(), mock(FogService.class), TestLimits.asBuilt());
 
@@ -165,6 +165,6 @@ class UndoForgettingTests {
                 mock(CharacterSheets.class), new CampaignStateRepository(play.state()),
                 new ParticipantRepository(play.state()), stash, new TokenCache(play.state()), play.state(), room(),
                 mock(HandoutCommands.class), mock(ClockCommands.class),
-                mock(StairsCommands.class), mock(StairsTags.class), partyPlayers, new PicturesTakenOff());
+                mock(StairsCommands.class), mock(StairsTags.class), partyPlayers);
     }
 }

@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -20,7 +21,6 @@ import se.eris.rrpg.remoterpg.domain.TravelTerrain;
 import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
-import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.ExploreHexesCommand;
@@ -31,8 +31,6 @@ import se.eris.rrpg.remoterpg.dto.MoveSiteCommand;
 import se.eris.rrpg.remoterpg.dto.NewTravelMap;
 import se.eris.rrpg.remoterpg.dto.PartyLookCommand;
 import se.eris.rrpg.remoterpg.dto.PictureUse;
-import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
-import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.TravelDto;
@@ -57,7 +55,6 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TravelMaps;
 import se.eris.rrpg.remoterpg.service.TravelParties;
-import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -114,8 +111,6 @@ class TravelShoreTests {
     @Autowired
     ImageReferences references;
     @Autowired
-    UndoService undo;
-    @Autowired
     SamplePictures samples;
     @Autowired
     TokenCommands tokens;
@@ -130,6 +125,7 @@ class TravelShoreTests {
     @Autowired
     TransactionTemplate transactions;
 
+    TestCampaign campaign;
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
     UUID sessionId;
@@ -142,7 +138,7 @@ class TravelShoreTests {
 
     @BeforeEach
     void setUp() {
-        TestCampaign campaign = TestCampaign.create(sessions, members, snapshots, "Shore", "Alice");
+        campaign = TestCampaign.create(sessions, members, snapshots, "Shore", "Alice");
         sessionId = campaign.sessionId();
         gm = campaign.gm();
         player = campaign.player();
@@ -254,47 +250,51 @@ class TravelShoreTests {
         assertShown(scan);
     }
 
-    /** Undo of a player's own change: they saw the picture on their token, though nothing shows it now. */
+    /** What a GM gave their token is the GM's to give again, also right after the player took it off. */
     @Test
-    void aPlayerPutsBackThePictureTheyTookOffTheirToken_andNoOneElseDoes() {
+    void aPlayerDoesNotPutBackAPictureThatIsNotForTokens() {
         UUID hero = pc("Hero", scan);
-        UUID other = pc("Other", null);
-        UUID own = upload(player, "own", ImageType.TOKEN);
-        look(player, hero, own);
         look(player, hero, null);
         assertHidden(scan);
 
-        refused(() -> look(player, other, scan), HttpStatus.BAD_REQUEST, "Unknown image");
-        look(player, hero, scan);
+        refused(() -> look(player, hero, scan), HttpStatus.BAD_REQUEST, "Unknown image");
+        look(gm, hero, scan);
         assertShown(scan);
-
-        // Taken off by the GM, it is not the player's to put back
-        UUID third = pc("Third", scan);
-        look(gm, third, null);
-        look(gm, hero, null);
-        refused(() -> look(player, third, scan), HttpStatus.BAD_REQUEST, "Unknown image");
-        refused(() -> look(player, hero, scan), HttpStatus.BAD_REQUEST, "Unknown image");
     }
 
+    /** Nor while they see it: it is shown with its map, and when the map is hidden again, nothing of theirs shows it. */
     @Test
-    void aPlayerDoesNotPutBackAPictureFromBeforeTheTokenWasGivenToThem() {
-        UUID hero = pc("Hero", scan);
-        look(player, hero, null);
-        tokens.assignOwner(gm, sessionId, boardId, new AssignOwnerCommand(hero, null));
-        tokens.assignOwner(gm, sessionId, boardId, new AssignOwnerCommand(hero, player.participantId()));
+    void aPlayerDoesNotGiveTheirTokenABackground_whateverShowsIt() {
+        UUID hero = pc("Hero", null);
+        UUID floor = upload(gm, "floor", ImageType.BACKGROUND);
+        UUID face = upload(gm, "face", ImageType.TOKEN);
+        maps.setImage(gm, sessionId, boardId, floor, 1000, 800);
+        assertShown(floor);
+        refused(() -> look(player, hero, floor), HttpStatus.BAD_REQUEST, "Unknown image");
 
+        UUID letter = UUID.randomUUID();
+        handouts.add(gm, sessionId, new AddHandoutCommand(letter, "Letter", null, null));
+        handouts.update(gm, sessionId, new UpdateHandoutCommand(letter, "Letter", "", "", scan, true, true, null));
+        assertShown(scan);
         refused(() -> look(player, hero, scan), HttpStatus.BAD_REQUEST, "Unknown image");
+
+        maps.setImage(gm, sessionId, boardId, face, 1000, 800);
+        refused(() -> look(player, hero, face), HttpStatus.BAD_REQUEST, "Unknown image");
+        maps.setImage(gm, sessionId, boardId, floor, 1000, 800);
+        look(player, hero, face);
     }
 
-    @Test
-    void aPlayerDoesNotPutBackAPictureOnATokenThatWasDeleted() {
-        UUID hero = pc("Hero", scan);
-        look(player, hero, null);
-        UUID undoId = UUID.randomUUID();
-        tokens.removeToken(gm, sessionId, boardId, new RemoveTokenCommand(hero, undoId));
-        undo.restore(gm, sessionId, new RestoreCommand(undoId));
+    /** Nor a picture the GM has for something else: what it was brought for says who is to show it. */
+    @ParameterizedTest
+    @EnumSource(value = ImageType.class, names = {"OBJECT", "HANDOUT", "FLOOR"})
+    void aPlayerGivesTheirTokenOnlyPicturesForTokens_butKeepsWhatItHas(ImageType type) {
+        UUID chest = upload(gm, "chest", type);
+        refused(() -> look(player, pc("Other", null), chest), HttpStatus.BAD_REQUEST, "Unknown image");
 
-        refused(() -> look(player, hero, scan), HttpStatus.BAD_REQUEST, "Unknown image");
+        UUID hero = pc("Hero", chest);
+        tokens.updateToken(player, sessionId, boardId, new UpdateTokenCommand(hero, "Sir", "#00ff00", chest, null));
+        look(player, hero, null);
+        refused(() -> look(player, hero, chest), HttpStatus.BAD_REQUEST, "Unknown image");
     }
 
     /** The picture of a map that was shown for a while is not kept open by a player who gave it to their token. */
@@ -304,8 +304,7 @@ class TravelShoreTests {
         UUID hiddenMap = maps.addMap(gm, sessionId, new AddMapCommand("Lair", null)).mapId();
         maps.setImage(gm, sessionId, hiddenMap, lair, 1000, 800);
         maps.setRevealed(gm, sessionId, hiddenMap, new RevealMapCommand(true));
-        UUID hero = pc("Hero", null);
-        look(player, hero, lair);
+        UUID hero = pc("Hero", lair);
         assertShown(lair);
 
         maps.setRevealed(gm, sessionId, hiddenMap, new RevealMapCommand(false));
@@ -336,6 +335,21 @@ class TravelShoreTests {
 
     private void look(ParticipantPrincipal actor, UUID token, UUID picture) {
         tokens.updateToken(actor, sessionId, boardId, new UpdateTokenCommand(token, "Hero", "#0000ff", picture, null));
+    }
+
+    /** What the campaign has of the same is theirs to get only when a PC they all see has it. */
+    @Test
+    void aPlayerIsNotGivenTheGmsPicture_untilAPcOnAShownMapHasIt() {
+        UUID face = upload(gm, "face", ImageType.TOKEN);
+        tokens.addToken(gm, sessionId, boardId,
+                Dtos.addToken(TokenType.NPC, "Orc", "", 10, 10, "#00ff00", null, face));
+        UUID hiddenMap = maps.addMap(gm, sessionId, new AddMapCommand("Lair", null)).mapId();
+        tokens.addToken(gm, sessionId, hiddenMap, Dtos.addToken(TokenType.PC, "Hero", "", 10, 10, "#0000ff", null, face));
+        UUID theirs = upload(player, "face", ImageType.TOKEN);
+        assertThat(theirs).isNotEqualTo(face);
+
+        pc("Hero", face);
+        assertThat(upload(campaign.join(members, "Bo"), "face", ImageType.TOKEN)).isEqualTo(face);
     }
 
     /** A picture that a player gets is one they may use. */

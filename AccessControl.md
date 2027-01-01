@@ -314,17 +314,17 @@ the answer does not tell which.
   such a PC on any map, also in a roll from its sheet and a change of a resource everybody sees. They are never
   sent a hidden site, the GMs' notes on a site, that a site has a map of its own, or how far around the party is
   explored. Nor are they sent the picture a GM paints the map over, not even its id, or which hexes are painted (who
-  knows the id is refused it, also for their token, unless something they may see shows the picture too:
-  `ImageReferences.hiddenFrom`, where a PC does not show them the background of a hidden map; or they took it off that
-  token themselves in the last half hour and no GM has changed its picture or whose it is, or put it back after it was
-  deleted, since: `PicturesTakenOff`); a road along a hex's sides they are sent with that hex. A site put back is
-  hidden when the server does not know any more whether it was.
+  knows the id is refused it unless something they may see shows the picture too: `ImageReferences.hiddenFrom`, where
+  a PC does not show them the background of a hidden map); nor may they give their token that or any other picture not
+  stored for tokens or lying under a map, whatever shows it (`ImageReferences.isForTokens`), but for the one it
+  has; a road along a hex's sides they are sent with that hex. A
+  site put back is hidden when the server does not know any more whether it was.
   They are told how long hexes take, and each may suggest one way for one of the players' parties on a map they see,
   drawn for everybody there, and take it away; a GM takes away anybody's. A way
   over land the players do not know is never refused for what is there, as that would tell them.
 - **Campaign images:** per campaign. GMs manage them; players can upload a picture for their own token, within limits,
-  and get one of their own when the campaign's same one is the GMs' alone. A background they see nowhere they are
-  refused, used or not. In a campaign as full as players may make it they are refused every picture but
+  and get one of their own rather than the campaign's same one, unless they got that before, lately, or a PC on a shown
+  map has it. A background they see nowhere they are refused, used or not. In a campaign as full as players may make it they are refused every picture but
   a sample, also one it has already.
   A GM makes one of them the campaign's picture. The home page lists the campaigns with their pictures, which it is
   in none of, so each comes from `GET /api/me/logins/{participantId}/picture`: only for one of the browser's own
@@ -370,12 +370,15 @@ the answer does not tell which.
   upload puts on labels only as its uploader may, and one of a picture the library has already adds none and only puts
   the labels on it. A deleted picture waits in the trash for 7 days (unless the server is set otherwise), where only those who may change the library see it,
   get it served and restore it or delete it for good; then it is deleted. Using a picture in a campaign copies it among
-  the campaign's images (reused when used again): a GM for objects, tokens and backgrounds, a player for their token,
-  within the player limits; a picture in the trash cannot be used. Deleting a library picture leaves the copies. The
+  the campaign's images (reused when used again; for a player only when they got it before, lately, or a PC on a shown
+  map has it, and it lies under no map, else they get one of their own, as for an upload, so that the room left does
+  not tell them that the campaign had it; `ImageService.saveFor`): a GM for objects, tokens and backgrounds, a player
+  for their token, within the player limits; a picture in the trash cannot be used. Deleting a library picture leaves
+  the copies. The
   sample pictures that come with the app are shown with it to the same people, labeled by those who may label its
   pictures, downloaded and copied by the same rules, and never renamed or deleted; except that a player takes only the
-  token samples, and a player's copy of one is not counted against the player limits (the samples are few and small, and
-  each is stored once).
+  token samples, and a player's copy of one is never refused for lack of room (the samples are few and small, and each is
+  stored once; so the room left may tell that the campaign had one).
 - **Random-table projects:** owned by an approved user; private or public (read-only for every other approved user).
   A campaign that uses a project can roll on it regardless. Linking one to a campaign takes a GM who can read it, and
   then gives every GM of the campaign the use of it, whoever owns it: they list its tables and forms and fill in its

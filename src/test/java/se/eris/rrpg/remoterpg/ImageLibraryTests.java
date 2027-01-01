@@ -131,6 +131,18 @@ class ImageLibraryTests {
         images.store(player, sessionId, upload(picture(6, 4)), ImageType.TOKEN);
     }
 
+    /** Also of a picture of the GM's for tokens, under the same name: the player gets one of their own. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void aPlayersPictureTakesItsRoom_whetherAGmHasItForATokenOrNot(int which) {
+        UUID gms = images.store(gm, sessionId, upload(picture(9, 1)), ImageType.TOKEN);
+        assertThat(images.store(player, sessionId, upload(picture(9, which)), ImageType.TOKEN)).isNotEqualTo(gms);
+
+        refused(() -> images.store(player, sessionId, upload(picture(8, 3)), ImageType.TOKEN),
+                HttpStatus.BAD_REQUEST, "images are full");
+        images.store(player, sessionId, upload(picture(6, 4)), ImageType.TOKEN);
+    }
+
     /** A full campaign refuses a player's picture whether it has the same or not. */
     @Test
     void whenFull_aPictureTheCampaignHasIsRefusedAPlayerToo() {
@@ -151,7 +163,6 @@ class ImageLibraryTests {
         UUID copied = libraryImages.save(new LibraryImage("Lion", "image/png", picture(9, 1), 1, 1, null)).getId();
         UUID other = libraryImages.save(new LibraryImage("Bear", "image/png", picture(9, 2), 1, 1, null)).getId();
         UUID copy = library.copyToCampaign(gm, sessionId, copied, ImageType.TOKEN);
-        assertThat(library.copyToCampaign(player, sessionId, copied, ImageType.TOKEN)).isEqualTo(copy);
         images.store(gm, sessionId, upload(picture(9, 3)), ImageType.TOKEN); // 18 MB of the 25 MB
 
         for (UUID picture : List.of(copied, other)) {

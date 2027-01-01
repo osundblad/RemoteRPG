@@ -89,18 +89,14 @@ public class TokenCommands {
     private final PlayState state;
     /** Whose the PCs in the parties of the travel maps are. */
     private final PartyPlayers partyPlayers;
-    /** Which pictures are the GMs' alone, and so not for a player's token. */
+    /** Which pictures a player may give their token. */
     private final ImageReferences references;
-    /** The pictures players took off their tokens, which they may put back. */
-    private final PicturesTakenOff takenOff;
 
     public TokenCommands(BoardAccess access, TokenRepository tokens, GameSessionRepository sessions, FogService fog,
                          CharacterSheets sheets, UndoStash undo, DragSnapshots drags, TokenCache tokenCache,
                          MapRoom room, CombatTracker combats, TimeKeeper time, WallCache walls,
                          TokenApproaches approaches, WallStopPace pace, Limits limits,
-                         PlayState state, PartyPlayers partyPlayers, ImageReferences references,
-                         PicturesTakenOff takenOff) {
-        this.takenOff = takenOff;
+                         PlayState state, PartyPlayers partyPlayers, ImageReferences references) {
         this.references = references;
         this.state = state;
         this.partyPlayers = partyPlayers;
@@ -409,14 +405,12 @@ public class TokenCommands {
         UUID owner = access.requireOwner(sessionId, cmd.ownerParticipantId());
         Runnable partyNews = partyPlayers.news(sessionId);
         token.setOwnerParticipantId(owner);
-        state.afterCommit(() -> takenOff.forget(token.getId()));
         List<BoardEvent> events = new ArrayList<>();
         events.add(BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token))));
         for (Token copy : tokens.findByCharacterId(sessionId, token.getCharacterId())) {
             if (!copy.getId().equals(token.getId()) && copy.getSessionId().equals(sessionId)
                     && copy.getType() == TokenType.PC && !Objects.equals(copy.getOwnerParticipantId(), owner)) {
                 copy.setOwnerParticipantId(owner);
-                state.afterCommit(() -> takenOff.forget(copy.getId()));
                 events.add(BoardEvent.tokenUpdated(copy.getMapId(), tokenCache.dto(tokens.save(copy))));
             }
         }
@@ -440,25 +434,14 @@ public class TokenCommands {
         requireColor(cmd.color());
         access.requireImageOrNone(sessionId, cmd.imageId());
         if (!actor.isGm() && cmd.imageId() != null && !cmd.imageId().equals(token.getImageId())
-                && !takenOff.contains(token.getId(), actor.participantId(), cmd.imageId())
-                && references.hiddenFrom(actor.participantId(), sessionId, cmd.imageId())) {
+                && !references.isForTokens(sessionId, cmd.imageId())) {
             throw Errors.badRequest(BoardAccess.UNKNOWN_IMAGE); // as one there is none of
         }
         double size = tokenSize(cmd.size(), token.getSize());
         boolean knew = fog.playersKnow(map, token);
         token.setLabel(label);
         token.setColor(cmd.color());
-        UUID before = token.getImageId();
         token.setImageId(cmd.imageId());
-        if (!Objects.equals(before, cmd.imageId())) {
-            state.afterCommit(() -> {
-                if (actor.isGm()) {
-                    takenOff.forget(token.getId());
-                } else if (before != null) {
-                    takenOff.add(token.getId(), actor.participantId(), before);
-                }
-            });
-        }
         boolean resized = size != token.getSize();
         if (resized) {
             // A new size moves its footprint and where its vision starts, which the players may not while frozen.

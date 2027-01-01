@@ -61,6 +61,9 @@ class KnownPicturesTests {
 
         assertThat(known.isBackground(campaign, scan)).isTrue();
         assertThat(known.isBackground(campaign, picture)).isFalse();
+        assertThat(known.isForTokens(campaign, picture)).isTrue();
+        assertThat(known.isForTokens(campaign, scan)).isFalse();
+        assertThat(known.isForTokens(campaign, UUID.randomUUID())).as("none there is").isFalse();
         assertThat(known.isBackground(campaign, UUID.randomUUID())).as("none there is").isFalse();
         verify(images, times(1)).kindOf(scan, campaign);
     }

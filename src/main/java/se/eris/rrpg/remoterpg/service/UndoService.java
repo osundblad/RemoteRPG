@@ -72,8 +72,6 @@ public class UndoService {
     private final StairsTags tags;
     /** Whose the PCs in the parties of the travel maps are. */
     private final PartyPlayers partyPlayers;
-    /** The pictures players took off their tokens, which are not put back on one that was deleted. */
-    private final PicturesTakenOff takenOff;
 
     public UndoService(BoardAccess access, TokenRepository tokens, StrokeRepository strokes,
                        WallRepository walls, NoteRepository notes,
@@ -81,9 +79,7 @@ public class UndoService {
                        CharacterSheets sheets,
                        CampaignStateRepository states, ParticipantRepository participants, UndoStash undo,
                        TokenCache tokenCache, PlayState state, MapRoom room, HandoutCommands handouts,
-                       ClockCommands clocks, StairsCommands stairs, StairsTags tags, PartyPlayers partyPlayers,
-                       PicturesTakenOff takenOff) {
-        this.takenOff = takenOff;
+                       ClockCommands clocks, StairsCommands stairs, StairsTags tags, PartyPlayers partyPlayers) {
         this.partyPlayers = partyPlayers;
         this.stairs = stairs;
         this.tags = tags;
@@ -304,8 +300,6 @@ public class UndoService {
         Set<UUID> members = participants.findBySessionIdOrderByCreatedAt(sessionId).stream()
                 .map(Participant::getId).collect(Collectors.toSet());
         for (Token token : backTokens) {
-            // Whose it is may have changed meanwhile
-            state.afterCommit(() -> takenOff.forget(token.getId()));
             token.getStates().removeIf(state -> !campaignStates.contains(state.getStateId()));
             if (token.getOwnerParticipantId() != null && !members.contains(token.getOwnerParticipantId())) {
                 token.setOwnerParticipantId(null);

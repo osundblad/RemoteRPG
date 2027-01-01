@@ -107,7 +107,7 @@ public class SamplePictures {
      * Uses a sample picture in the campaign, as {@code type}: the campaign's copy of it, made the first time (the same
      * bytes under the same name, as the same type, are the picture the campaign has already, see
      * {@link ImageService#save}). A player may only use a token sample, for a token. Unlike an upload, a player's copy
-     * is not counted against what players may fill: the samples are few and small, and each is stored once.
+     * is never refused for lack of room: the samples are few and small, and each is stored once.
      */
     public @NonNull UUID copyToCampaign(ParticipantPrincipal actor, UUID sessionId, String key, ImageType type) {
         Authorization.requireMember(actor, sessionId);
@@ -120,7 +120,7 @@ public class SamplePictures {
         }
         StoredImage copy = new StoredImage(sessionId, sample.name(), type, "image/webp");
         copy.setFolder(COPY_FOLDER);
-        return images.saveFor(actor, copy, sample.data()).getId();
+        return images.saveSampleFor(actor, copy, sample.data()).getId();
     }
 
     private @NonNull Sample sample(String key) {
