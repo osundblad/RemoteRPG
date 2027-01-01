@@ -42,6 +42,7 @@ public class TableRefreshes implements SmartLifecycle {
 
     private final TaskExecutor executor;
     private final Duration shortestRest;
+    private final Duration longestStop;
     /**
      * The projects, and campaigns ({@link #again}), gone through or resting now, and whether each changed since it was
      * last begun.
@@ -55,12 +56,13 @@ public class TableRefreshes implements SmartLifecycle {
 
     @Autowired
     public TableRefreshes(@Qualifier("tableRefreshRuns") TaskExecutor executor) {
-        this(executor, SHORTEST_REST);
+        this(executor, SHORTEST_REST, LONGEST_STOP);
     }
 
-    TableRefreshes(TaskExecutor executor, Duration shortestRest) {
+    TableRefreshes(TaskExecutor executor, Duration shortestRest, Duration longestStop) {
         this.executor = executor;
         this.shortestRest = shortestRest;
+        this.longestStop = longestStop;
     }
 
     @Override
@@ -78,10 +80,10 @@ public class TableRefreshes implements SmartLifecycle {
     public void stop() {
         running = false;
         stopping.countDown();
-        long until = System.nanoTime() + LONGEST_STOP.toNanos();
+        long until = System.nanoTime() + longestStop.toNanos();
         synchronized (changedAgain) {
             try {
-                for (long left = LONGEST_STOP.toMillis(); left > 0 && !changedAgain.isEmpty();
+                for (long left = longestStop.toMillis(); left > 0 && !changedAgain.isEmpty();
                      left = (until - System.nanoTime()) / 1_000_000) {
                     changedAgain.wait(left);
                 }

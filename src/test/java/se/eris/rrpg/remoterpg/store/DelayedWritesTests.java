@@ -89,7 +89,7 @@ class DelayedWritesTests {
 
     private DelayedWrites delayed(Duration delay) {
         return new DelayedWrites(writer, transactions, store, order,
-                new StoreProperties(delay, Duration.ofMinutes(30), unwrittenDir), now::get);
+                new StoreProperties(delay, Duration.ofMinutes(30), unwrittenDir, null), now::get);
     }
 
     private Change moved(double x, boolean children) {
@@ -374,7 +374,7 @@ class DelayedWritesTests {
             return List.of();
         }).when(writer).write(any(), any(), anyBoolean());
         DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order,
-                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir), now::get, watch);
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir, null), now::get, watch);
         delayed.changed(campaign, List.of(moved(1, false)));
 
         delayed.stop();
@@ -395,7 +395,7 @@ class DelayedWritesTests {
         doThrow(new DataAccessResourceFailureException("no connection")).when(writer)
                 .write(any(), any(), anyBoolean());
         DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order,
-                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir),
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir, null),
                 () -> now.addAndGet(100), watch);
         delayed.changed(campaign, List.of(moved(1, false)));
         long began = now.get();
@@ -415,7 +415,7 @@ class DelayedWritesTests {
         doThrow(new IllegalStateException("database down")).when(writer).write(any(), any(), anyBoolean());
         // Each look at the clock is twenty seconds on: the stop gives up after its first try.
         DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order,
-                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir),
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir, null),
                 () -> now.addAndGet(20_000));
         delayed.changed(campaign, List.of(moved(1, false)));
         delayed.later(campaign, LaterWrite.of("insert into dice_roll (id, roll) values (?, ?)", "a-roll", null));
@@ -804,7 +804,7 @@ class DelayedWritesTests {
     @Test
     void whatIsStillBeingWrittenWhenTheServerStopsIsSavedToo() throws Exception {
         DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order,
-                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir),
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir, null),
                 () -> now.addAndGet(5_000));
         CountDownLatch writing = new CountDownLatch(1);
         CountDownLatch answered = new CountDownLatch(1);

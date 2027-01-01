@@ -10,6 +10,7 @@ import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -33,7 +34,7 @@ import static org.mockito.Mockito.when;
 class RowWriterTests {
 
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
-    private final RowWriter writer = new RowWriter(jdbc);
+    private final RowWriter writer = new RowWriter(jdbc, Duration.ofSeconds(2));
 
     @BeforeEach
     void inATransaction() {

@@ -13,16 +13,25 @@ import java.time.Duration;
  *                     write; zero writes them once they commit
  * @param campaignIdle how long a campaign nobody uses stays in memory once everything of it is written
  * @param unwrittenDir where what could not be written when the server stopped is saved, as JSON, to be put back at the next start
+ * @param lockWait     how long a transaction that writes the play state waits for a row another transaction has locked:
+ *                     a millisecond or more (the database takes zero for no limit), and less than a commit waits for the
+ *                     writes under way ({@link DelayedWrites#COMMIT_WAITS_MS})
  */
 @ConfigurationProperties(prefix = "rrpg.store")
-public record StoreProperties(Duration flushDelay, Duration campaignIdle, Path unwrittenDir) {
+public record StoreProperties(Duration flushDelay, Duration campaignIdle, Path unwrittenDir, Duration lockWait) {
 
     public StoreProperties {
         flushDelay = flushDelay == null ? Duration.ofSeconds(30) : flushDelay;
         campaignIdle = campaignIdle == null ? Duration.ofMinutes(30) : campaignIdle;
         unwrittenDir = unwrittenDir == null ? Path.of(System.getProperty("java.io.tmpdir")) : unwrittenDir;
+        lockWait = lockWait == null ? Duration.ofSeconds(2) : lockWait;
         if (flushDelay.isNegative() || campaignIdle.isNegative()) {
             throw new IllegalArgumentException("rrpg.store durations must not be negative");
+        }
+        if (lockWait.compareTo(Duration.ofMillis(1)) < 0
+                || lockWait.compareTo(Duration.ofMillis(DelayedWrites.COMMIT_WAITS_MS)) >= 0) {
+            throw new IllegalArgumentException("rrpg.store.lock-wait must be from 1 ms to less than "
+                    + DelayedWrites.COMMIT_WAITS_MS + " ms");
         }
     }
 }
