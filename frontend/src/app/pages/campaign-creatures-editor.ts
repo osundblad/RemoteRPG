@@ -21,7 +21,7 @@ import { tokenSizeChoices } from '../board/token-size-choices';
 import { errorText } from '../core/api-error';
 import { BoardStore } from '../core/board.store';
 import { CampaignImages } from '../core/commands/campaign-images';
-import { TokenUploads } from '../tokens/token-uploads.service';
+import { PicturePlace, PictureUploads } from '../uploads/picture-uploads.service';
 import {
   Brought,
   broughtParts,
@@ -275,8 +275,8 @@ let nextKey = 0;
                   [resetKey]="row.key"
                   [color]="c.color"
                   (fileChosen)="uploadPicture(row.key, $event)"
-                  (imageChosen)="patch(row.key, { imageId: $event.id })"
-                  (cleared)="patch(row.key, { imageId: null })"
+                  (imageChosen)="setPicture(row.key, $event.id)"
+                  (cleared)="setPicture(row.key, null)"
                   (colorChange)="patch(row.key, { color: $event })"
                 />
                 <label class="field"
@@ -828,7 +828,7 @@ export class CampaignCreaturesEditor {
   protected readonly library = inject(CreatureLibrary);
   private readonly preview = inject(SheetPreview);
   private readonly campaignImages = inject(CampaignImages);
-  private readonly tokenUploads = inject(TokenUploads);
+  private readonly uploads = inject(PictureUploads);
   private readonly settings = inject(SettingsService);
   private readonly route = inject(ActivatedRoute, { optional: true });
   /** What came of a copy or an upload, told in a notice: the list changes, and Save keeps it. */
@@ -1426,15 +1426,26 @@ export class CampaignCreaturesEditor {
   /** Uploads a picture chosen from the computer for the creature (pictures are the campaign's at once). */
   protected async uploadPicture(key: string, file: File): Promise<void> {
     try {
-      const imageId = await this.tokenUploads.upload(file, (original, small) => {
-        if (this.draft().find((r) => r.key === key)?.creature.imageId === small) {
-          this.patch(key, { imageId: original });
-        }
-      });
-      this.patch(key, { imageId });
+      await this.uploads.uploadTo(this.pictureOf(key), file);
     } catch (e) {
       this.notices.error(uploadFailure('picture', e));
     }
+  }
+
+  /** Makes a picture the campaign has the creature's, or (null) takes it away. */
+  protected setPicture(key: string, imageId: string | null): void {
+    this.uploads.set(this.pictureOf(key), imageId);
+  }
+
+  /** The picture of a creature in the list here, which Save keeps; the board has no part in it. */
+  private pictureOf(key: string): PicturePlace {
+    return {
+      key: `creature ${key}`,
+      type: 'TOKEN',
+      onBoard: false,
+      now: () => this.draft().find((r) => r.key === key)?.creature.imageId,
+      put: (imageId) => this.patch(key, { imageId }),
+    };
   }
 
   /**
@@ -1611,7 +1622,7 @@ export class CampaignCreaturesEditor {
             file.picture.name,
             { type: file.picture.type },
           );
-          const { imageId, bytes } = await this.tokenUploads.uploadQuietly(picture, campaign);
+          const { imageId, bytes } = await this.uploads.uploadQuietly(picture, campaign);
           imageIds.set(file, imageId);
           smaller += bytes === null ? 0 : 1;
         } catch (e) {

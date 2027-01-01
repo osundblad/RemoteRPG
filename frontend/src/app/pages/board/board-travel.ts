@@ -13,6 +13,7 @@ import { imageSize, imageSizeFromUrl } from '../../core/commands/map-commands';
 import { moveHides, SiteTexts, TravelCommands } from '../../core/commands/travel-commands';
 import { hexCenter, isHexes } from '../../core/hexes';
 import {
+  MapState,
   TravelEncounter,
   Token,
   TravelParty,
@@ -28,10 +29,14 @@ import { failure, uploadFailure } from '../../core/upload-failure';
 import { HexFacts, hexFacts } from '../../travel/hex-facts';
 import { Land } from '../../travel/land';
 import { LandGrid } from '../../travel/land-grid';
-import { PictureSize, pictureOver } from '../../travel/paint-over';
+import { pictureOver } from '../../travel/paint-over';
 import { firstParty, partyById, partyOf } from '../../travel/parties';
-import { TokenUploads } from '../../tokens/token-uploads.service';
-import { LARGE_MAP_BYTES, PictureUploads } from '../../uploads/picture-uploads.service';
+import {
+  LARGE_MAP_BYTES,
+  PicturePlace,
+  PictureUploads,
+  PutPicture,
+} from '../../uploads/picture-uploads.service';
 import { siteName } from '../../travel/site-kinds';
 import { NoticeService } from '../../ui/notices';
 import type { Settled } from '../../ui/unsaved-text';
@@ -50,7 +55,6 @@ export class BoardTravel {
   private readonly store = inject(BoardStore);
   private readonly commands = inject(TravelCommands);
   private readonly pictures = inject(PictureUploads);
-  private readonly tokenUploads = inject(TokenUploads);
   private readonly tools = inject(ToolSwitch);
   private readonly undo = inject(BoardUndo);
   private readonly notices = inject(NoticeService);
@@ -153,8 +157,7 @@ export class BoardTravel {
     return grid && hexCenter(grid.shape, grid.hex(hex));
   }
 
-  private grid(): LandGrid | null {
-    const map = this.store.activeMap();
+  private grid(map: MapState | null | undefined = this.store.activeMap()): LandGrid | null {
     return map?.travel && isHexes(map.gridShape)
       ? new LandGrid(map.gridShape, map.travel.columns, map.travel.rows)
       : null;
@@ -302,60 +305,60 @@ export class BoardTravel {
     }
   }
 
-  setPartyLook(id: string, look: Partial<Pick<TravelParty, 'name' | 'imageId'>>): void {
-    const travel = this.travel();
-    const party = travel && partyById(travel, id);
+  /** Gives a party of the map shown another name or another picture (null for none), one at a time. */
+  setPartyLook(id: string, look: { name: string } | { imageId: string | null }): void {
+    if ('imageId' in look) {
+      this.pictures.set(this.partyPicture(id), look.imageId);
+      return;
+    }
+    const party = this.partyOf(this.store.activeMap()?.id, id);
     if (party) {
-      const { name, imageId } = { ...party, ...look };
-      this.withMap((mapId) => this.commands.setPartyLook(mapId, { id, name, imageId }));
+      const { imageId } = party;
+      this.withMap((mapId) => this.commands.setPartyLook(mapId, { id, name: look.name, imageId }));
     }
   }
 
   /** Uploads a picture file and makes it a party's, on the map shown as it was picked. */
   async setPartyPicture(id: string, file: File): Promise<void> {
-    const mapId = this.store.activeMap()?.id;
     try {
-      const party = () => {
-        const travel = this.store.board()?.maps.find((map) => map.id === mapId)?.travel;
-        return travel && partyById(travel, id);
-      };
-      const show = (imageId: string) => {
+      await this.pictures.uploadTo(this.partyPicture(id), file);
+    } catch (e) {
+      this.store.showError(uploadFailure('party picture', e));
+    }
+  }
+
+  private partyOf(mapId: string | undefined, id: string): TravelParty | null | undefined {
+    const travel = this.mapOf(mapId)?.travel;
+    return travel && partyById(travel, id);
+  }
+
+  private mapOf(mapId: string | undefined): MapState | undefined {
+    return this.store.board()?.maps.find((map) => map.id === mapId);
+  }
+
+  /** The picture of a party of the map shown now, also once another is shown. */
+  private partyPicture(id: string): PicturePlace {
+    const mapId = this.store.activeMap()?.id;
+    const party = () => this.partyOf(mapId, id);
+    return {
+      key: `party ${mapId} ${id}`,
+      type: 'TOKEN',
+      now: () => party()?.imageId,
+      put: (imageId) => {
         const now = party();
         if (mapId && now) {
           this.commands.setPartyLook(mapId, { id, name: now.name, imageId });
         }
-      };
-      show(
-        await this.tokenUploads.upload(file, (original, small) => {
-          if (party()?.imageId === small) {
-            show(original);
-          }
-        }),
-      );
-    } catch (e) {
-      this.store.showError(uploadFailure('party picture', e));
-    }
+      },
+    };
   }
 
   // The picture the map is painted over.
 
   /** GM: uploads a picture file to paint the map shown over. */
   async uploadPicture(file: File): Promise<void> {
-    const mapId = this.store.activeMap()?.id;
-    const campaign = this.store.requireSessionId();
-    const isLatest = this.pictures.choose(`travel ${mapId}`);
     try {
-      const size = await imageSize(file);
-      const imageId = await this.pictures.uploadFor(
-        isLatest,
-        file,
-        'BACKGROUND',
-        (original, small) => this.commands.swapPicture(small, original),
-        { large: LARGE_MAP_BYTES, campaign },
-      );
-      if (imageId) {
-        await this.paintOver(mapId, imageId, size, isLatest);
-      }
+      await this.pictures.uploadTo(this.pictureUnder(this.store.activeMap()?.id), file);
     } catch (e) {
       this.store.showError(uploadFailure('picture', e));
     }
@@ -363,36 +366,55 @@ export class BoardTravel {
 
   /** GM: paints the map shown over one of the campaign's pictures. */
   async choosePicture(imageId: string): Promise<void> {
-    const mapId = this.store.activeMap()?.id;
-    const isLatest = this.pictures.choose(`travel ${mapId}`);
     try {
-      const size = await imageSizeFromUrl(this.store.imageUrl(imageId));
-      await this.paintOver(mapId, imageId, size, isLatest);
+      await this.pictures.set(this.pictureUnder(this.store.activeMap()?.id), imageId);
     } catch (e) {
       this.store.showError(failure('use the picture', e));
     }
   }
 
+  /** The picture under the hexes of a map, also once another is shown. */
+  private pictureUnder(mapId: string | undefined): PicturePlace {
+    return {
+      key: `travel ${mapId}`,
+      type: 'BACKGROUND',
+      large: LARGE_MAP_BYTES,
+      now: () => {
+        const travel = this.mapOf(mapId)?.travel;
+        return travel ? (travel.picture?.imageId ?? null) : undefined;
+      },
+      put: (imageId, how) => this.paintOver(mapId, imageId, how),
+      useOriginal: (original, small) => this.commands.swapPicture(small, original),
+    };
+  }
+
   /**
-   * Puts a picture on the map while that is still shown and the picture the latest choice for it: where the one before
-   * lies when it is as large, else fitted.
+   * Puts a picture on the map, or takes it away; false when another was chosen while the sizes were read. It lies where
+   * the one before does when it is as large, else fitted.
    */
   private async paintOver(
     mapId: string | undefined,
-    imageId: string,
-    size: PictureSize,
-    isLatest: () => boolean,
-  ): Promise<void> {
-    const before = this.travel()?.picture;
-    const old = before?.imageId
-      ? await imageSizeFromUrl(this.store.imageUrl(before.imageId)).catch(() => null)
-      : null;
-    const grid = this.grid();
-    if (isLatest() && mapId && grid && mapId === this.store.activeMap()?.id) {
-      if (!this.store.boardIsCurrent()) {
-        throw new Error('the board was not loaded just then. Choose the picture again');
+    imageId: string | null,
+    { isLatest, file }: PutPicture,
+  ): Promise<boolean> {
+    const before = this.mapOf(mapId)?.travel?.picture;
+    if (!imageId) {
+      if (mapId && before) {
+        this.commands.setPicture(mapId, { ...before, imageId });
       }
-      const now = this.travel()?.picture; // it may have been placed anew since
+      return true;
+    }
+    const sizeOf = (id: string) => imageSizeFromUrl(this.store.imageUrl(id));
+    const size = await (file ? imageSize(file) : sizeOf(imageId));
+    const old = before?.imageId ? await sizeOf(before.imageId).catch(() => null) : null;
+    if (!isLatest()) {
+      return false;
+    }
+    this.pictures.requireCurrentBoard();
+    const map = this.mapOf(mapId);
+    const grid = this.grid(map);
+    if (mapId && grid) {
+      const now = map?.travel?.picture; // it may have been placed anew since
       const same =
         now &&
         now.imageId === before?.imageId &&
@@ -403,6 +425,7 @@ export class BoardTravel {
         same ? { ...now, imageId } : pictureOver(grid, imageId, size),
       );
     }
+    return true;
   }
 
   /** GM: scales or moves the picture under the hexes. */
@@ -418,8 +441,7 @@ export class BoardTravel {
     const picture = this.travel()?.picture;
     if (picture) {
       this.withMap((mapId) => {
-        this.pictures.choose(`travel ${mapId}`);
-        this.commands.setPicture(mapId, { ...picture, imageId: null });
+        this.pictures.set(this.pictureUnder(mapId), null);
         this.notices.info('The picture is gone from under the hexes.', {
           label: 'Undo',
           run: () => {

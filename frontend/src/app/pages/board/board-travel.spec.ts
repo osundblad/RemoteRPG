@@ -1,4 +1,4 @@
-import { PICTURE_SHRINKER } from '../../tokens/token-uploads.service';
+import { PICTURE_SHRINKER } from '../../uploads/picture-uploads.service';
 import { computed, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -296,6 +296,32 @@ describe('BoardTravel', () => {
     expect(commands.setPartyLook).toHaveBeenCalledTimes(times);
   });
 
+  it('leaves what was chosen for a party while another was uploaded, and keeps its new name', async () => {
+    const { travel, commands, images, change } = setup({ parties: [travelParty({ id: 'm1' })] });
+    let uploaded!: (id: string) => void;
+    const slowly = () => new Promise<string>((resolve) => (uploaded = resolve));
+    images.uploadImage.mockImplementationOnce(slowly);
+    const first = travel.setPartyPicture('m1', new File([], 'spoiler.png'));
+    await vi.waitFor(() => expect(images.uploadImage).toHaveBeenCalled());
+    travel.setPartyLook('m1', { imageId: null });
+    uploaded('spoiler');
+    await first;
+    expect(commands.setPartyLook.mock.calls.map(([, look]) => look.imageId)).toEqual([null]);
+
+    images.uploadImage.mockImplementationOnce(slowly);
+    const second = travel.setPartyPicture('m1', new File([], 'few.png'));
+    await vi.waitFor(() => expect(images.uploadImage).toHaveBeenCalledTimes(2));
+    travel.setPartyLook('m1', { name: 'The Many' }); // no choice of a picture
+    change({ parties: [travelParty({ id: 'm1', name: 'The Many' })] });
+    uploaded('few');
+    await second;
+    expect(commands.setPartyLook).toHaveBeenLastCalledWith('m1', {
+      id: 'm1',
+      name: 'The Many',
+      imageId: 'few',
+    });
+  });
+
   it('changes how far is explored and how long hexes take, one without the other', () => {
     const { travel, commands } = setup();
     travel.setExploredAround(3);
@@ -492,13 +518,16 @@ describe('BoardTravel', () => {
       expect(commands.setPicture.mock.lastCall![1].y).toBe(0);
     });
 
-    it('is not put on another map shown meanwhile, and a failure is told', async () => {
+    it('is put on the map it was chosen for though another is shown meanwhile, and a failure is told', async () => {
       const { travel, commands, store, activeMapId } = setup();
       const choosing = travel.choosePicture('other');
       activeMapId.set('m2');
       await choosing;
       await travel.choosePicture('broken');
-      expect(commands.setPicture).not.toHaveBeenCalled();
+      expect(commands.setPicture).toHaveBeenCalledExactlyOnceWith(
+        'm1',
+        expect.objectContaining({ imageId: 'other' }),
+      );
       expect(store.showError).toHaveBeenCalledOnce();
     });
 

@@ -33,6 +33,14 @@ export const OBJECT_COLOR_TITLE = 'The color of the object when it has no image'
 export const OVERHEAD_TITLE =
   'A picture drawn over the tokens, such as a tree crown or a roof; see-through while a token is under it';
 
+/** A picture the campaign has for the selected object, or null for none. */
+export interface ObjectImage {
+  objectId: string;
+  imageId: string | null;
+  /** The picture drawn over the tokens rather than the one beneath them. */
+  overhead?: boolean;
+}
+
 /** A picture uploaded for the selected object, to set once stored. */
 export interface ObjectPictureFile {
   objectId: string;
@@ -94,8 +102,8 @@ export interface ObjectPictureFile {
         [clearable]="!!o.imageId"
         [color]="o.color"
         (fileChosen)="actions.setObjectPicture({ objectId: o.id, file: $event })"
-        (imageChosen)="actions.updateObject(command(o, { imageId: $event.id }))"
-        (cleared)="actions.updateObject(command(o, { imageId: null }))"
+        (imageChosen)="actions.setObjectImage({ objectId: o.id, imageId: $event.id })"
+        (cleared)="actions.setObjectImage({ objectId: o.id, imageId: null })"
         (colorChange)="actions.updateObject(command(o, { color: $event }))"
       />
       <app-image-selector
@@ -109,8 +117,10 @@ export interface ObjectPictureFile {
         [clearable]="!!o.overheadImageId"
         [attr.title]="overheadTitle"
         (fileChosen)="actions.setObjectPicture({ objectId: o.id, file: $event, overhead: true })"
-        (imageChosen)="actions.updateObject(command(o, { overheadImageId: $event.id }))"
-        (cleared)="actions.updateObject(command(o, { overheadImageId: null }))"
+        (imageChosen)="
+          actions.setObjectImage({ objectId: o.id, imageId: $event.id, overhead: true })
+        "
+        (cleared)="actions.setObjectImage({ objectId: o.id, imageId: null, overhead: true })"
       />
       <app-object-shape-fields
         [group]="'shape-' + o.id"

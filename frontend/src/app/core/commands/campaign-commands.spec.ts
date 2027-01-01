@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { boardSession } from '../../../testing/board-session';
-import { CampaignStat, DerivedValue, Participant } from '../models';
+import { boardSession, GM } from '../../../testing/board-session';
+import { CampaignStat, DerivedValue, HitPoints, Participant } from '../models';
 import { RejoinKeysService } from '../rejoin-keys.service';
 import { CampaignCommands } from './campaign-commands';
 
@@ -200,5 +200,31 @@ describe('CampaignCommands', () => {
       role: 'GM',
       sessionId: 's1',
     });
+  });
+
+  it.each<[string, string, (c: CampaignCommands) => Promise<unknown>, object]>([
+    [
+      'hit location tables',
+      'addHitLocationTables',
+      (c) => c.addHitLocationTables([]),
+      { added: [], full: [], hitPoints: { tables: ['of s1'] } },
+    ],
+    ['hit points', 'saveHitPoints', (c) => c.saveHitPoints({} as HitPoints), { of: 's1' }],
+    ['picture', 'saveCampaignPicture', (c) => c.setCampaignPicture('of s1'), { of: 's1' }],
+    ['name', 'renameSession', (c) => c.renameCampaign('Of s1'), { name: 'Of s1' }],
+    ['join code', 'newJoinCode', (c) => c.newJoinCode(), { joinCode: 'OFS1' }],
+  ])('shows the %s saved in a campaign in that one alone', async (_what, call, save, saved) => {
+    const answer = new Subject<object>();
+    const { store, reconnect } = await boardSession({ api: { [call]: () => answer } });
+    const saving = save(TestBed.inject(CampaignCommands));
+    store.enter({ ...GM, sessionId: 's2' });
+    await reconnect(); // which loads the board of that one
+    const before = [store.board(), store.me()];
+    expect(before[0]).not.toBeNull();
+    answer.next(saved);
+    answer.complete();
+    await saving;
+    expect([store.board(), store.me()]).toEqual(before);
+    store.goHome();
   });
 });

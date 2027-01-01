@@ -4,7 +4,7 @@ import { CampaignImages } from '../core/commands/campaign-images';
 import { LimitsService } from '../core/limits';
 import { ImageType } from '../core/models';
 import { uploadFailure } from '../core/upload-failure';
-import { lightenPicture } from '../tokens/shrink-picture';
+import { lightenPicture, shrinkPicture, tokenPictureSize } from '../tokens/shrink-picture';
 import { fileSize } from '../ui/file-size';
 import { NoticeService } from '../ui/notices';
 
@@ -13,6 +13,15 @@ export const PICTURE_LIGHTENER = new InjectionToken('PICTURE_LIGHTENER', {
   providedIn: 'root',
   factory: () => lightenPicture,
 });
+
+/** What makes a token's picture smaller ({@link shrinkPicture}), which a spec stands in for as well. */
+export const PICTURE_SHRINKER = new InjectionToken('PICTURE_SHRINKER', {
+  providedIn: 'root',
+  factory: () => shrinkPicture,
+});
+
+/** The largest file a token may use as it was: one larger is always made smaller, when it can be. */
+export const MAX_ORIGINAL_BYTES = 2 * 1024 * 1024;
 
 /** A picture's file larger than this is made smaller before it is uploaded. */
 export const LARGE_BYTES = 1024 * 1024;
@@ -37,16 +46,45 @@ export const BOARD_NOT_LOADED =
 
 /** How a picture is uploaded: what is large for it, and whether it is for something on the board. */
 export interface UploadOptions {
+  /** A file larger than this is made smaller; a token's always is, to the size the campaign has for them. */
   large?: number;
+  /** What it is for is on the board, and is sent back whole with its picture: only from a board that is current. */
   onBoard?: boolean;
-  /** The campaign it was chosen in; the one open now unless something was waited for since. */
-  campaign?: string;
+}
+
+/** How a picture came to be put in its place. */
+export interface PutPicture {
+  /** Whether nothing else was chosen for the place since: asked again after each wait. */
+  isLatest: () => boolean;
+  /** The file uploaded for it, when there is one. */
+  file?: File;
 }
 
 /**
- * Uploads pictures for everything but tokens (which have a size of their own, see TokenUploads): maps, objects, floors,
- * handouts and the campaign's picture. A large file is written anew in the browser first, with as many pixels as it
- * had, so that what was lined up with it still is: everybody at the table loads each one.
+ * Something that has a picture, which can be another one or none: a token, an object, a handout, the campaign. It says
+ * what its picture is and how to change it; {@link PictureUploads} sees to the rest, the same for all.
+ */
+export interface PicturePlace extends UploadOptions {
+  /** What tells it from every other in the campaign. */
+  key: string;
+  type: ImageType;
+  /** The picture it has now, null for none; undefined when it is not there (any more). */
+  now: () => string | null | undefined;
+  /** Gives it a picture, or none; false when it did not, as another was chosen while this waited for something. */
+  put: (imageId: string | null, how: PutPicture) => unknown;
+  /** Puts the original in place of the smaller one; left out, that is done while the picture is the smaller one. */
+  useOriginal?: UseOriginal;
+}
+
+/**
+ * Uploads every picture. It is made smaller in the browser first, as everybody at the table loads each one: a token's to
+ * the size the campaign has for them, any other's when its file is large, with as many pixels as it had, so that what
+ * was lined up with it still is.
+ *
+ * Something that has a picture already, or could, is a {@link PicturePlace}: {@link uploadTo} gives it a file's picture
+ * and {@link set} one the campaign has, or none. Of several chosen for one place the latest counts, whichever is ready
+ * first; what was chosen in a campaign stays in it; and nothing is sent from a board that is not as the server has it.
+ * {@link upload} is for what has yet to be made.
  */
 @Injectable({ providedIn: 'root' })
 export class PictureUploads {
@@ -55,6 +93,7 @@ export class PictureUploads {
   private readonly notices = inject(NoticeService);
   private readonly limits = inject(LimitsService);
   private readonly lighten = inject(PICTURE_LIGHTENER);
+  private readonly shrink = inject(PICTURE_SHRINKER);
 
   /**
    * The latest choice of a picture for each thing that has one, by campaign. Kept here, as an upload goes on when its
@@ -70,88 +109,143 @@ export class PictureUploads {
    * failed here.
    */
   choose(place: string): () => boolean {
-    const key = `${this.store.me()?.sessionId} ${place}`;
-    const choice = Symbol();
-    this.latestChoice.set(key, choice);
+    this.latestChoice.set(this.inCampaign(place), Symbol());
+    return this.sameChoice(place);
+  }
+
+  /** Tells whether the latest choice for a thing is still the one of now, without making one. */
+  sameChoice(place: string): () => boolean {
+    const key = this.inCampaign(place);
+    const choice = this.latestChoice.get(key);
     return () => this.latestChoice.get(key) === choice;
   }
 
+  private inCampaign(place: string): string {
+    return `${this.store.me()?.sessionId} ${place}`;
+  }
+
+  /** Gives the place a picture the campaign has, or none: that counts over one still being uploaded for it. */
+  set(place: PicturePlace, imageId: string | null): unknown {
+    return place.put(imageId, { isLatest: this.choose(place.key) });
+  }
+
   /**
-   * Uploads the picture and gives its id. When a file larger than {@code large} was made smaller, a notice says so, with
-   * a button for the original: it is uploaded then, and {@code useOriginal} puts it in place.
+   * Uploads the picture and gives it to the place, unless another picture, or none, was chosen for that meanwhile,
+   * which is told. When it was made smaller, a notice says so, with a button for the original. Fails when the picture
+   * could not be uploaded, the campaign has been left, or the board is not as the server has it.
+   */
+  async uploadTo(place: PicturePlace, file: File): Promise<void> {
+    const { key, type, onBoard = true } = place;
+    const campaign = this.store.requireSessionId();
+    const isLatest = this.choose(key);
+    const small = await this.smaller(file, type, campaign, place.large);
+    const imageId = isLatest() ? await this.send(small ?? file, type, campaign) : null;
+    if (!imageId || !isLatest()) {
+      this.tellGivenUp(file);
+      return;
+    }
+    if (onBoard) {
+      this.requireCurrentBoard();
+    }
+    if (place.now() === undefined) {
+      return;
+    }
+    if ((await place.put(imageId, { isLatest, file })) === false) {
+      this.tellGivenUp(file);
+      return;
+    }
+    if (small) {
+      this.offer(file, small, type, campaign, onBoard, () => {
+        // From the press on, not from when the smaller one was put there: a later choice that failed changed nothing.
+        const unchanged = this.sameChoice(key);
+        return async (original) => {
+          if (!unchanged()) {
+            return false;
+          }
+          if (place.useOriginal) {
+            return place.useOriginal(original, imageId);
+          }
+          const how = { isLatest: unchanged, file };
+          return place.now() === imageId && (await place.put(original, how)) !== false;
+        };
+      });
+    }
+  }
+
+  /**
+   * Uploads a picture for something that is made once it is there, and gives its id. When it was made smaller, a notice
+   * says so, with a button for the original: it is uploaded then, and {@code useOriginal} puts it in place.
    */
   async upload(
     file: File,
     type: ImageType,
     useOriginal: UseOriginal,
-    options: UploadOptions = {},
+    { large, onBoard = true }: UploadOptions = {},
   ): Promise<string> {
-    return (await this.uploadWhile(() => true, file, type, useOriginal, options))!;
-  }
-
-  /**
-   * As {@link upload}, for a thing that is there already, while the choice ({@link choose}, made before anything was
-   * waited for) is the latest: null when another picture, or none, was chosen for it meanwhile. Fails when the thing is on a board that is not as the server has it.
-   */
-  async uploadFor(
-    isLatest: () => boolean,
-    file: File,
-    type: ImageType,
-    useOriginal: UseOriginal,
-    options: UploadOptions = {},
-  ): Promise<string | null> {
-    return this.uploadWhile(isLatest, file, type, useOriginal, options, () => {
-      if ((options.onBoard ?? true) && !this.store.boardIsCurrent()) {
-        throw new Error('the board was not loaded just then. Choose the picture again');
-      }
-    });
-  }
-
-  private async uploadWhile(
-    isLatest: () => boolean,
-    file: File,
-    type: ImageType,
-    useOriginal: UseOriginal,
-    {
-      large = LARGE_BYTES,
-      onBoard = true,
-      campaign = this.store.requireSessionId(),
-    }: UploadOptions,
-    check: () => void = () => undefined,
-  ): Promise<string | null> {
-    const small = await this.lighter(file, large, campaign);
-    if (!isLatest()) {
-      this.tellGivenUp(file);
-      return null;
-    }
+    const campaign = this.store.requireSessionId();
+    const small = await this.smaller(file, type, campaign, large);
     const imageId = await this.send(small ?? file, type, campaign);
-    if (!isLatest()) {
-      this.tellGivenUp(file);
-      return null;
-    }
-    check();
     if (small) {
-      this.tell(
+      this.offer(
         file,
-        small.size,
+        small,
+        type,
         campaign,
-        () =>
-          this.putBack(file, type, campaign, (original) => useOriginal(original, imageId), onBoard),
-        { onBoard },
+        onBoard,
+        () => (original) => useOriginal(original, imageId),
       );
     }
     return imageId;
   }
 
   /**
-   * The picture as a smaller file, when its own is larger than {@code large} and can be; null when it is to be sent as
-   * it is. It is for the {@code campaign} it was chosen in: this fails when that has been left meanwhile.
+   * Uploads one of many pictures for tokens, telling nothing: its id, and how large it was made, or null when it is as
+   * it was. It is for the {@code campaign} it was chosen in alone: it fails when that has been left meanwhile.
    */
-  async lighter(file: File, large: number, campaign: string): Promise<File | null> {
+  async uploadQuietly(
+    file: File,
+    campaign: string,
+  ): Promise<{ imageId: string; bytes: number | null }> {
+    const small = await this.smaller(file, 'TOKEN', campaign);
+    const imageId = await this.send(small ?? file, 'TOKEN', campaign);
+    return { imageId, bytes: small?.size ?? null };
+  }
+
+  /**
+   * The picture as a smaller file, when it is to be and can be; null when it is to be sent as it is. It is for the
+   * {@code campaign} it was chosen in: this fails when that has been left meanwhile.
+   */
+  async smaller(
+    file: File,
+    type: ImageType,
+    campaign: string,
+    large = LARGE_BYTES,
+  ): Promise<File | null> {
     this.requireStillIn(campaign);
-    const small = await this.lighten(file, large);
+    const small = await (type === 'TOKEN'
+      ? this.shrink(file, tokenPictureSize(this.store.board()?.settings?.tokenPictureSize))
+      : this.lighten(file, large));
     this.requireStillIn(campaign);
     return small;
+  }
+
+  /** Tells that the picture was made smaller; {@code use}, asked for at each press, puts the original in place. */
+  private offer(
+    file: File,
+    small: File,
+    type: ImageType,
+    campaign: string,
+    onBoard: boolean,
+    use: () => (original: string) => boolean | Promise<boolean>,
+  ): void {
+    const most = type === 'TOKEN' ? MAX_ORIGINAL_BYTES : Infinity;
+    this.tell(
+      file,
+      small.size,
+      campaign,
+      () => this.putBack(file, type, campaign, use(), onBoard),
+      { most, onBoard },
+    );
   }
 
   /** Says that an upload was not used for a later choice: that one may have failed, and nothing else would tell. */
@@ -194,8 +288,8 @@ export class PictureUploads {
   /**
    * Uploads the original to the campaign it was chosen in and hands its id to {@code use}; says why when it cannot, and
    * when {@code use} gives false, that the picture has been changed since. Gives false when it is for the board
-   * ({@code onBoard}) and that is not the GM's, or not as the server has it: what it shows would be sent back with the
-   * picture, so nothing is changed then.
+   * ({@code onBoard}) and that is not as the server has it ({@link BoardStore.boardIsCurrent}): what it shows would be
+   * sent back with the picture, so nothing is changed then.
    */
   async putBack(
     file: File,
@@ -228,6 +322,17 @@ export class PictureUploads {
     const imageId = await this.images.uploadImage(file, type);
     this.requireStillIn(campaign);
     return imageId;
+  }
+
+  /** What is sent back whole with its picture has to be as the server has it: asked again after a wait of its own. */
+  requireCurrentBoard(): void {
+    if (!this.store.boardIsCurrent()) {
+      throw new Error(
+        this.store.viewAsPlayers()
+          ? 'Player view was on just then. Leave it and choose the picture again'
+          : 'the board was not loaded just then. Choose the picture again',
+      );
+    }
   }
 
   /** Making a picture smaller takes a while, and a notice outlives its page: another campaign may be open by then. */

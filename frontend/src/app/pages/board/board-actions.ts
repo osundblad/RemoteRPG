@@ -4,7 +4,7 @@ import { LeftOff, leftOff } from '../../board/pixi/off-board';
 import { StackPlace } from '../../board/object-menu';
 import { WayChoice } from '../../board/stairs-ways';
 import { Adding, MadeText } from '../../board/add-to-map';
-import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
+import { NewObject, ObjectImage, ObjectPictureFile } from '../../board/panels/object-panel';
 import { visionPlace } from '../../board/pc-arrival';
 import { PlacementKind } from '../../board/placement-areas';
 import { BoardStore } from '../../core/board.store';
@@ -609,7 +609,7 @@ export class BoardActions {
   }
 
   updateObject(command: UpdateObjectCommand): void {
-    this.objects.updateObject(command);
+    this.objectCommands.updateObject(command);
   }
 
   /** Turns an object to an absolute angle in degrees, keeping it where it is. */
@@ -620,6 +620,11 @@ export class BoardActions {
   /** Uploads a picture file and makes it the object's picture. */
   setObjectPicture(picture: ObjectPictureFile): Promise<void> {
     return this.objects.setObjectPicture(picture);
+  }
+
+  /** Makes a picture the campaign has the object's, or (null) takes it away. */
+  setObjectImage(image: ObjectImage): void {
+    this.objects.setObjectImage(image);
   }
 
   /** Removes objects at once, unasked: the notice's Undo, or Ctrl+Z, brings them back. */

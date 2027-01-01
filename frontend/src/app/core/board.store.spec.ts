@@ -36,7 +36,7 @@ import {
   SessionSettings,
   Token,
 } from './models';
-import { boardSession, campaignSnapshot } from '../../testing/board-session';
+import { boardSession, campaignSnapshot, PLAYER } from '../../testing/board-session';
 import { LimitsService } from './limits';
 import { RejoinKeysService } from './rejoin-keys.service';
 import { setTabParticipant, tabParticipant } from './tab-login';
@@ -1895,6 +1895,21 @@ describe('boardIsCurrent', () => {
     await new Promise((resolve) => setTimeout(resolve));
     expect(shownMap().objects[0].name).toBe('Trap');
     expect(store.boardIsCurrent()).toBe(true);
+    store.goHome();
+  });
+
+  it('is for a player too, but not for a GM in Player view', async () => {
+    const player = await boardSession({ me: PLAYER });
+    expect(player.store.boardIsCurrent()).toBe(true);
+    player.lose();
+    expect(player.store.boardIsCurrent()).toBe(false);
+    player.store.goHome();
+
+    TestBed.resetTestingModule();
+    const { store } = await boardSession();
+    store.setViewAsPlayers(true);
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(store.boardIsCurrent()).toBe(false);
     store.goHome();
   });
 });

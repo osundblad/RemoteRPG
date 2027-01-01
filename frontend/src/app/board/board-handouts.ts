@@ -17,7 +17,7 @@ import { HandoutReads } from '../core/handout-reads';
 import { Handout, ImageInfo, ImageUrlBuilder, Participant } from '../core/models';
 import { PictureSize, PictureSizes } from '../core/picture-sizes';
 import { uploadFailure } from '../core/upload-failure';
-import { PictureUploads } from '../uploads/picture-uploads.service';
+import { PicturePlace, PictureUploads } from '../uploads/picture-uploads.service';
 import { HandoutEdit, HandoutWindow } from './handout-window';
 import { NoticeService } from '../ui/notices';
 import { DiscordChannel } from '../core/discord-channel.service';
@@ -311,35 +311,31 @@ export class BoardHandouts {
   }
 
   protected save(id: string, edit: Partial<HandoutEdit>): void {
-    if ('imageId' in edit) {
-      this.pictures.choose(`handout ${id}`); // counts over one still being uploaded
+    const { imageId, ...texts } = edit;
+    if (imageId !== undefined) {
+      this.pictures.set(this.pictureOf(id), imageId);
     }
-    this.commands.update({ handoutId: id, ...edit });
+    if (Object.keys(texts).length) {
+      this.commands.update({ handoutId: id, ...texts });
+    }
   }
 
   protected async upload(id: string, file: File): Promise<void> {
     try {
-      const imageId = await this.pictures.uploadFor(
-        this.pictures.choose(`handout ${id}`),
-        file,
-        'HANDOUT',
-        (original, small) => {
-          // As the board has it now: the notice outlives this page, and with it the handouts it was given.
-          const handouts = this.store.board()?.handouts;
-          const still = handouts?.find((h) => h.id === id)?.imageId === small;
-          if (still) {
-            // Not by save: that is a choice, which one made since the button was pressed would give way to.
-            this.commands.update({ handoutId: id, imageId: original });
-          }
-          return still;
-        },
-      );
-      if (imageId) {
-        this.save(id, { imageId });
-      }
+      await this.pictures.uploadTo(this.pictureOf(id), file);
     } catch (e) {
       this.store.showError(uploadFailure('handout picture', e));
     }
+  }
+
+  /** A handout's picture, as the board has it: an upload's notice outlives this page, and the handouts given to it. */
+  private pictureOf(id: string): PicturePlace {
+    return {
+      key: `handout ${id}`,
+      type: 'HANDOUT',
+      now: () => this.store.board()?.handouts?.find((h) => h.id === id)?.imageId,
+      put: (imageId) => this.commands.update({ handoutId: id, imageId }),
+    };
   }
 
   protected close(id: string): void {

@@ -230,8 +230,11 @@ describe('ObjectPanel', () => {
     overhead.fileChosen.emit(file);
     enter(field('Opacity'), '50');
 
-    expect(changes.map((c) => c.overheadImageId)).toEqual(['crown', null, 'roof']);
-    expect(changes.map((c) => c.imageId)).toEqual(['i1', 'i1', 'i1']);
+    expect(actions.setObjectImage.mock.calls).toEqual([
+      [{ objectId: 'o1', imageId: 'crown', overhead: true }],
+      [{ objectId: 'o1', imageId: null, overhead: true }],
+    ]);
+    expect(changes).toMatchObject([{ overheadImageId: 'roof', imageId: 'i1' }]);
     expect(actions.setObjectPicture).toHaveBeenCalledWith({ objectId: 'o1', file, overhead: true });
   });
 

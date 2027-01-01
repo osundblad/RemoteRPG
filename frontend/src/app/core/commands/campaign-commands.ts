@@ -57,26 +57,26 @@ export class CampaignCommands {
 
   /** GM: renames the campaign. Rejects with the server's error when the name is not accepted. */
   async renameCampaign(name: string): Promise<void> {
-    const saved = await firstValueFrom(
-      this.campaignApi.renameSession(this.store.requireSessionId(), name),
+    await this.store.saveInCampaign(
+      (campaign) => this.campaignApi.renameSession(campaign, name),
+      (saved) => this.store.campaignRenamed(saved.name),
     );
-    this.store.campaignRenamed(saved.name);
   }
 
   /** GM: saves the campaign's list of states. Rejects with the server's error when the list is not accepted. */
   async saveCampaignStates(states: CampaignState[]): Promise<void> {
-    const saved = await firstValueFrom(
-      this.campaignApi.saveCampaignStates(this.store.requireSessionId(), states),
+    await this.store.saveInCampaign(
+      (campaign) => this.campaignApi.saveCampaignStates(campaign, states),
+      (saved) => this.store.updateBoard((board) => ({ ...board, states: saved })),
     );
-    this.store.updateBoard((board) => ({ ...board, states: saved }));
   }
 
   /** GM: saves how the campaign counts hit points. Rejects with the server's error when they are not accepted. */
   async saveHitPoints(hitPoints: HitPoints): Promise<void> {
-    const saved = await firstValueFrom(
-      this.campaignApi.saveHitPoints(this.store.requireSessionId(), hitPoints),
+    await this.store.saveInCampaign(
+      (campaign) => this.campaignApi.saveHitPoints(campaign, hitPoints),
+      (saved) => this.store.updateBoard((board) => ({ ...board, hitPoints: saved })),
     );
-    this.store.updateBoard((board) => ({ ...board, hitPoints: saved }));
   }
 
   /**
@@ -84,11 +84,10 @@ export class CampaignCommands {
    * and what was left out for want of room. Rejects with the server's error when a table is not accepted.
    */
   async addHitLocationTables(tables: HitLocationTable[]): Promise<AddedHitLocationTables> {
-    const added = await firstValueFrom(
-      this.campaignApi.addHitLocationTables(this.store.requireSessionId(), tables),
+    return this.store.saveInCampaign(
+      (campaign) => this.campaignApi.addHitLocationTables(campaign, tables),
+      (added) => this.store.updateBoard((board) => ({ ...board, hitPoints: added.hitPoints })),
     );
-    this.store.updateBoard((board) => ({ ...board, hitPoints: added.hitPoints }));
-    return added;
   }
 
   /**
@@ -96,38 +95,41 @@ export class CampaignCommands {
    * the server's error when a formula is not accepted.
    */
   async saveInitiative(initiative: InitiativeRules | null): Promise<void> {
-    const saved = await firstValueFrom(
-      this.campaignApi.saveInitiative(this.store.requireSessionId(), initiative),
+    await this.store.saveInCampaign(
+      (campaign) => this.campaignApi.saveInitiative(campaign, initiative),
+      (saved) =>
+        this.store.updateBoard((board) => ({
+          ...board,
+          settings: { ...board.settings, initiative: saved },
+        })),
     );
-    this.store.updateBoard((board) => ({
-      ...board,
-      settings: { ...board.settings, initiative: saved },
-    }));
+  }
+
+  /** GM: saves how long the campaign's squares are and how diagonals count, for everybody. */
+  async saveDistances(distances: Distances): Promise<void> {
+    await this.store.saveInCampaign(
+      (campaign) => this.campaignApi.saveDistances(campaign, distances),
+      (saved) =>
+        this.store.updateBoard((board) => ({
+          ...board,
+          settings: { ...board.settings, distances: saved },
+        })),
+    );
   }
 
   /**
    * GM: saves how the campaign's tests rolled from the sheets are rolled and judged. Rejects with the server's error
    * when a formula is not accepted.
    */
-  /** GM: saves how long the campaign's squares are and how diagonals count, for everybody. */
-  async saveDistances(distances: Distances): Promise<void> {
-    const saved = await firstValueFrom(
-      this.campaignApi.saveDistances(this.store.requireSessionId(), distances),
-    );
-    this.store.updateBoard((board) => ({
-      ...board,
-      settings: { ...board.settings, distances: saved },
-    }));
-  }
-
   async saveTests(tests: TestRules): Promise<void> {
-    const saved = await firstValueFrom(
-      this.campaignApi.saveTests(this.store.requireSessionId(), tests),
+    await this.store.saveInCampaign(
+      (campaign) => this.campaignApi.saveTests(campaign, tests),
+      (saved) =>
+        this.store.updateBoard((board) => ({
+          ...board,
+          settings: { ...board.settings, tests: saved },
+        })),
     );
-    this.store.updateBoard((board) => ({
-      ...board,
-      settings: { ...board.settings, tests: saved },
-    }));
   }
 
   /**
@@ -135,13 +137,14 @@ export class CampaignCommands {
    * it is not one of the campaign's.
    */
   async setCampaignPicture(imageId: string | null): Promise<void> {
-    const saved = await firstValueFrom(
-      this.campaignApi.saveCampaignPicture(this.store.requireSessionId(), imageId),
+    await this.store.saveInCampaign(
+      (campaign) => this.campaignApi.saveCampaignPicture(campaign, imageId),
+      (saved) =>
+        this.store.updateBoard((board) => ({
+          ...board,
+          settings: { ...board.settings, campaignImageId: saved },
+        })),
     );
-    this.store.updateBoard((board) => ({
-      ...board,
-      settings: { ...board.settings, campaignImageId: saved },
-    }));
   }
 
   /** GM: the campaign's stats with how many sheets have a value for each. */
@@ -160,24 +163,26 @@ export class CampaignCommands {
     tablesProjectIds?: string[],
     fields?: SheetField[],
   ): Promise<void> {
-    const saved = await firstValueFrom(
-      this.campaignApi.saveCampaignStats(
-        this.store.requireSessionId(),
-        stats,
-        statModifierStyle,
-        derivedValues,
-        tablesProjectIds,
-        fields,
-      ),
+    await this.store.saveInCampaign(
+      (campaign) =>
+        this.campaignApi.saveCampaignStats(
+          campaign,
+          stats,
+          statModifierStyle,
+          derivedValues,
+          tablesProjectIds,
+          fields,
+        ),
+      (saved) =>
+        this.store.updateBoard((board) => ({
+          ...board,
+          stats: saved,
+          statModifierStyle: statModifierStyle ?? board.statModifierStyle,
+          derivedValues: derivedValues ?? board.derivedValues,
+          tablesProjectIds: derivedValues ? (tablesProjectIds ?? []) : board.tablesProjectIds,
+          fields: fields ?? board.fields,
+        })),
     );
-    this.store.updateBoard((board) => ({
-      ...board,
-      stats: saved,
-      statModifierStyle: statModifierStyle ?? board.statModifierStyle,
-      derivedValues: derivedValues ?? board.derivedValues,
-      tablesProjectIds: derivedValues ? (tablesProjectIds ?? []) : board.tablesProjectIds,
-      fields: fields ?? board.fields,
-    }));
   }
 
   /**
@@ -185,14 +190,15 @@ export class CampaignCommands {
    * server's error when the list is not accepted.
    */
   async saveCampaignSkills(skills: CampaignSkill[], trackExperience?: boolean): Promise<void> {
-    const saved = await firstValueFrom(
-      this.campaignApi.saveCampaignSkills(this.store.requireSessionId(), skills, trackExperience),
+    await this.store.saveInCampaign(
+      (campaign) => this.campaignApi.saveCampaignSkills(campaign, skills, trackExperience),
+      (saved) =>
+        this.store.updateBoard((board) => ({
+          ...board,
+          skills: saved,
+          trackExperience: trackExperience ?? board.trackExperience,
+        })),
     );
-    this.store.updateBoard((board) => ({
-      ...board,
-      skills: saved,
-      trackExperience: trackExperience ?? board.trackExperience,
-    }));
   }
 
   /**
@@ -200,14 +206,15 @@ export class CampaignCommands {
    * (null: as the full sheet). Rejects with the server's error when they are not accepted.
    */
   async saveSheetLayouts(layouts: SheetLayouts): Promise<void> {
-    const saved = await firstValueFrom(
-      this.campaignApi.saveSheetLayouts(this.store.requireSessionId(), layouts),
+    await this.store.saveInCampaign(
+      (campaign) => this.campaignApi.saveSheetLayouts(campaign, layouts),
+      (saved) =>
+        this.store.updateBoard((board) => ({
+          ...board,
+          sheetLayout: saved.layout,
+          sheetPanelLayout: saved.panelLayout,
+        })),
     );
-    this.store.updateBoard((board) => ({
-      ...board,
-      sheetLayout: saved.layout,
-      sheetPanelLayout: saved.panelLayout,
-    }));
   }
 
   /** GM: the layouts of the GM's other campaigns (none without an account), to copy one into this campaign. */
@@ -227,10 +234,10 @@ export class CampaignCommands {
 
   /** GM: saves the campaign's library of gear. Rejects with the server's error when it is not accepted. */
   async saveCampaignGear(gear: Gear[]): Promise<void> {
-    const saved = await firstValueFrom(
-      this.campaignApi.saveCampaignGear(this.store.requireSessionId(), gear),
+    await this.store.saveInCampaign(
+      (campaign) => this.campaignApi.saveCampaignGear(campaign, gear),
+      (saved) => this.store.updateBoard((board) => ({ ...board, gear: saved })),
     );
-    this.store.updateBoard((board) => ({ ...board, gear: saved }));
   }
 
   /** Owner: makes a participant a GM or a player. */
@@ -270,13 +277,16 @@ export class CampaignCommands {
 
   /** GM: a new join code; the old one stops working. */
   async newJoinCode(): Promise<void> {
-    const me = this.store.me();
-    if (!me) {
+    if (!this.store.me()) {
       return;
     }
-    const { joinCode } = await firstValueFrom(this.campaignApi.newJoinCode(me.sessionId));
-    this.store.me.update((m) => (m ? { ...m, joinCode } : m));
-    this.store.updateBoard((b) => ({ ...b, joinCode }));
+    await this.store.saveInCampaign(
+      (campaign) => this.campaignApi.newJoinCode(campaign),
+      ({ joinCode }) => {
+        this.store.me.update((m) => (m ? { ...m, joinCode } : m));
+        this.store.updateBoard((b) => ({ ...b, joinCode }));
+      },
+    );
   }
 
   /** GM only: removes a player and turns their tokens into GM tokens. */

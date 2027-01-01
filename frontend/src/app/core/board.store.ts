@@ -306,11 +306,18 @@ export class BoardStore {
   );
 
   /**
-   * Whether the board here is the GM's as the server has it, with no load of it under way, during which what others
-   * change waits. Asked before a whole thing of the board is sent back after a wait: what has changed since would be undone.
+   * Whether the board here is the one its user works on, a GM's own or a player's, as the server has it, with no load
+   * of it under way, during which what others change waits; not while a GM looks at the players' (Player view). Asked
+   * before a whole thing of the board is sent back after a wait: what has changed since would be undone. It says
+   * nothing of whose board it is: whoever needs the GM asks {@link seesAsGm}.
    */
   boardIsCurrent(): boolean {
-    return this.maySaveTexts() && !this.syncing;
+    return (
+      this.connection() === 'connected' &&
+      !this.viewAsPlayers() &&
+      this.boardFresh() &&
+      !this.syncing
+    );
   }
 
   /** The real role: decides the join code, admin and the answers to players' requests. */
@@ -1818,6 +1825,23 @@ export class BoardStore {
       throw new Error('No map');
     }
     return mapId;
+  }
+
+  /**
+   * Saves something of the campaign entered and hands the answer to {@code show}, unless another campaign has been
+   * entered by then: what was saved in one must not be shown, and saved again, in the other. Gives the answer; rejects
+   * with the server's error.
+   */
+  async saveInCampaign<T>(
+    save: (campaign: string) => Observable<T>,
+    show: (saved: T) => void,
+  ): Promise<T> {
+    const campaign = this.requireSessionId();
+    const saved = await firstValueFrom(save(campaign));
+    if (this.me()?.sessionId === campaign) {
+      show(saved);
+    }
+    return saved;
   }
 
   /** Changes the board shown; while there is none (before a campaign is entered, or after it is left), nothing. */

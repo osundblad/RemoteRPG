@@ -213,7 +213,7 @@ describe('BoardFloors', () => {
       const { floors, store, undo, map } = setup([image('old')]);
       await floors.ensureTextures();
       const small = new File(['x'], 'Red tiles.jpg');
-      vi.spyOn(TestBed.inject(PictureUploads), 'lighter').mockResolvedValue(small);
+      vi.spyOn(TestBed.inject(PictureUploads), 'smaller').mockResolvedValue(small);
       store.uploadImage.mockResolvedValueOnce('small').mockResolvedValueOnce('original');
       await floors.upload(new File(['xxx'], 'Red tiles.png'));
       expect(store.uploadImage).toHaveBeenCalledWith(small, 'FLOOR');

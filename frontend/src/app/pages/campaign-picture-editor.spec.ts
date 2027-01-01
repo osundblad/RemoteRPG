@@ -107,7 +107,7 @@ describe('CampaignPictureEditor', () => {
   it('takes the original of an upload made smaller when asked, unless the picture is another by then', async () => {
     const { selector, settle } = create();
     const small = new File(['x'], 'castle.jpg');
-    vi.spyOn(TestBed.inject(PictureUploads), 'lighter').mockResolvedValue(small);
+    vi.spyOn(TestBed.inject(PictureUploads), 'smaller').mockResolvedValue(small);
     const notices = TestBed.inject(NoticeService);
     const original = new File(['xxx'], 'castle.png');
     selector().fileChosen.emit(original);

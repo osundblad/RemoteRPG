@@ -4,16 +4,13 @@ import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
 import { CampaignImages } from '../core/commands/campaign-images';
 import { ImageInfo } from '../core/models';
-import { PictureUploads } from '../uploads/picture-uploads.service';
+import { PicturePlace, PictureUploads } from '../uploads/picture-uploads.service';
 import { RetryingPicture } from '../ui/retrying-picture';
 import { valueOf } from '../ui/dom-events';
 import { SaveRun } from '../ui/save-run';
 
 /** How large the picture shows here, in pixels (the server's nearest small copy). */
 const PREVIEW_SIZE = 256;
-
-/** What a picture is chosen for here. */
-const CAMPAIGN_PICTURE = 'campaign';
 
 /**
  * GM: the campaign's picture, shown with it on the home page of everybody in it: the picture of one of its maps, or
@@ -148,34 +145,28 @@ export class CampaignPictureEditor {
     }
   }
 
+  /** The campaign's picture, which does not depend on the board. */
+  private readonly picture: PicturePlace = {
+    key: 'campaign',
+    type: 'BACKGROUND',
+    onBoard: false,
+    now: () => this.currentId(),
+    put: (imageId) => this.campaignCommands.setCampaignPicture(imageId),
+  };
+
   /** Makes the image the campaign's picture, or (null) takes it away. */
   protected async choose(imageId: string | null): Promise<void> {
-    this.pictures.choose(CAMPAIGN_PICTURE); // counts over one still being uploaded
     await this.saveRun.run(
-      () => this.campaignCommands.setCampaignPicture(imageId),
+      async () => this.pictures.set(this.picture, imageId),
       'Could not save the picture.',
     );
   }
 
   /** Uploads the file as one of the campaign's pictures, and makes it the campaign's picture. */
   protected async upload(file: File): Promise<void> {
-    await this.saveRun.run(async () => {
-      const imageId = await this.pictures.uploadFor(
-        this.pictures.choose(CAMPAIGN_PICTURE),
-        file,
-        'BACKGROUND',
-        async (original, small) => {
-          const still = this.currentId() === small;
-          if (still) {
-            await this.campaignCommands.setCampaignPicture(original);
-          }
-          return still;
-        },
-        { onBoard: false },
-      );
-      if (imageId) {
-        await this.campaignCommands.setCampaignPicture(imageId);
-      }
-    }, 'Could not upload the picture.');
+    await this.saveRun.run(
+      () => this.pictures.uploadTo(this.picture, file),
+      'Could not upload the picture.',
+    );
   }
 }
