@@ -16,6 +16,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -98,13 +99,18 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
      * it lies in no wall.
      */
     public @NonNull WallDto asPlainWallAmong(Collection<WallDto> walls) {
-        WallDto look = curve == null
-                ? walls.stream().filter(w -> isOtherWall(w) && w.segments().stream()
-                        .anyMatch(line -> (w.bends == null || line.length() >= LINE_OF_CURVE) && inLineWith(line)))
-                        .findFirst().orElse(this)
-                : walls.stream().filter(w -> curve.equals(w.curve) && isOtherWall(w))
-                        .min(Comparator.comparing(w -> !endsAt(w.x1, w.y1) && !endsAt(w.x2, w.y2))).orElse(this);
+        WallDto look = pieceOfCurve(walls).or(() -> wallInLine(walls)).orElse(this);
         return new WallDto(id, x1, y1, x2, y2, WallKind.WALL, false, false, look.color, look.thickness, look.cap, bends, gaps);
+    }
+
+    private Optional<WallDto> pieceOfCurve(Collection<WallDto> walls) {
+        return curve == null ? Optional.empty() : walls.stream().filter(w -> curve.equals(w.curve) && isOtherWall(w))
+                .min(Comparator.comparing(w -> !endsAt(w.x1, w.y1) && !endsAt(w.x2, w.y2)));
+    }
+
+    private Optional<WallDto> wallInLine(Collection<WallDto> walls) {
+        return walls.stream().filter(w -> isOtherWall(w) && w.segments().stream()
+                .anyMatch(line -> (w.bends == null || line.length() >= LINE_OF_CURVE) && inLineWith(line))).findFirst();
     }
 
     private boolean isOtherWall(WallDto wall) {

@@ -208,7 +208,9 @@ class FogBentWallTests {
                 List.of(restyledElsewhere, passage, cave), List.of(door, passage, caveElsewhere))) {
             assertThat(secret("#aa0000", curve).asPlainWallAmong(walls).color()).isEqualTo("#123456");
         }
-        assertThat(secret("#00ff00", curve).asPlainWallAmong(List.of(passage, inLine)).color()).isEqualTo("#00ff00");
+        // Nothing is left of its curve: as any other secret door, the wall in line with it, or none
+        assertThat(secret("#00ff00", curve).asPlainWallAmong(List.of(passage, inLine)).color()).isEqualTo("#aa0000");
+        assertThat(secret("#00ff00", curve).asPlainWallAmong(List.of(passage)).color()).isEqualTo("#00ff00");
     }
 
     @Test

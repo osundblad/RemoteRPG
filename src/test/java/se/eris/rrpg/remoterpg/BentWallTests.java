@@ -1,8 +1,10 @@
 package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -33,8 +35,11 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -241,6 +246,160 @@ class BentWallTests {
         assertThat(door.curve()).isNotNull();
         assertThat(json.writeValueAsString(door)).doesNotContain("curve", door.curve().toString());
         assertThat(door.asPlainWallAmong(walls()).curve()).isNull();
+    }
+
+    /** Secret doors in copies of freehand walls, and in gaps of them. */
+    @Nested
+    class SecretDoorsOfACurve {
+
+        private static final String BLUE = "#0000ff";
+        private static final String RED = "#aa0000";
+
+        @ParameterizedTest
+        @CsvSource({"true, false", "false, false", "true, true", "false, true"})
+        void aCopiedOneGoesWithTheCopiedCurve_notThePassageBehindItNorTheOriginal(boolean doorPastedFirst,
+                                                                                  boolean originalsErased) {
+            bent();
+            UUID door = secretDoor(null);
+            UUID passage = wallCommands.addWall(gm, sessionId, mapId,
+                    command(WallKind.WALL, 100, 30, List.of(150.0, 20.0), 160, -200, null)).getFirst().wall().id();
+            style(plainWalls().stream().filter(id -> !id.equals(passage)).toList(), BLUE);
+            List<WallDto> originals = walls();
+            if (originalsErased) {
+                originals.forEach(w -> wallCommands.removeWall(gm, sessionId, mapId,
+                        new WallIdCommand(w.id(), UUID.randomUUID())));
+            }
+
+            List<WallDto> copies = paste(originals, doorPastedFirst);
+
+            UUID copiedDoor = copies.stream().filter(w -> w.kind() == WallKind.SECRET_DOOR).findFirst().orElseThrow()
+                    .id();
+            assertThat(colorShown(copiedDoor)).isEqualTo(BLUE);
+            List<UUID> copiedCave = copies.stream()
+                    .filter(w -> w.kind() == WallKind.WALL && BLUE.equals(w.color())).map(WallDto::id).toList();
+            assertThat(copiedCave).hasSize(2);
+            assertThat(style(copiedCave, RED)).containsExactlyInAnyOrder(copiedCave.get(0), copiedCave.get(1),
+                    copiedDoor);
+            assertThat(colorShown(copiedDoor)).isEqualTo(RED);
+            if (!originalsErased) {
+                assertThat(colorShown(door)).isEqualTo(BLUE);
+            }
+        }
+
+        @Test
+        void oneIsGivenTheNewLookOfItsCurveAsItsOwn() {
+            bent();
+            secretDoor(null);
+            style(plainWalls(), BLUE);
+
+            assertThat(walls()).filteredOn(w -> w.kind() == WallKind.SECRET_DOOR).singleElement()
+                    .extracting(WallDto::color).isEqualTo(BLUE);
+        }
+
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void oneInTheGapOfAnErasedDoorIsInThatCurve_whateverIsBehindIt(boolean ring) {
+            if (ring) {
+                wallCommands.addWall(gm, sessionId, mapId,
+                        command(WallKind.WALL, 0, 0, List.of(100.0, 0.0, 100.0, 100.0, 0.0, 100.0), 0, 0, null));
+            } else {
+                bent();
+            }
+            style(plainWalls(), BLUE);
+            UUID door = wallCommands.addWall(gm, sessionId, mapId,
+                    command(WallKind.DOOR, 60, 0, null, 100, 30, UUID.randomUUID())).getFirst().wall().id();
+            wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(door, UUID.randomUUID()));
+            List<UUID> cave = plainWalls();
+            wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(List.of(
+                    new AddWallsCommand.WallSegment(60, 0, 60, -200, null),
+                    new AddWallsCommand.WallSegment(100, 30, 300, -200, null)), WallKind.WALL, RED));
+
+            UUID secret = secretDoor(RED);
+
+            assertThat(colorShown(secret)).isEqualTo(BLUE);
+            assertThat(style(cave, "#00ff00")).contains(secret);
+            assertThat(colorShown(secret)).isEqualTo("#00ff00");
+        }
+
+        /** The end of a corridor, with what is drawn behind it in another look: one freehand wall, or one a side. */
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void oneThatOnlyJoinsWallsKeepsItsOwnLook_whateverIsDrawnOrRestyledAroundIt(boolean inOneStroke) {
+            List<UUID> corridor = wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(List.of(
+                    new AddWallsCommand.WallSegment(0, 0, 350, 0, null),
+                    new AddWallsCommand.WallSegment(0, 70, 350, 70, null)), WallKind.WALL, BLUE)).stream()
+                    .map(e -> e.wall().id()).toList();
+            UUID end = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(350, 0, 350, 70,
+                    WallKind.SECRET_DOOR, BLUE, null, UUID.randomUUID())).getFirst().wall().id();
+            List<UUID> behind = wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(inOneStroke
+                    ? List.of(new AddWallsCommand.WallSegment(350, 0, 350, 70, null,
+                            List.of(500.0, -40.0, 600.0, 35.0, 500.0, 110.0)))
+                    : List.of(new AddWallsCommand.WallSegment(350, 0, 600, 20, null, List.of(450.0, 20.0)),
+                            new AddWallsCommand.WallSegment(350, 70, 600, 50, null, List.of(450.0, 50.0))),
+                    WallKind.WALL, RED)).stream().map(e -> e.wall().id()).toList();
+            assertThat(behind).doesNotContain(end);
+
+            assertThat(colorShown(end)).isEqualTo(BLUE);
+            for (List<UUID> restyled : List.of(corridor.subList(0, 1), corridor, behind)) {
+                assertThat(style(restyled, "#00ff00")).doesNotContain(end);
+                assertThat(colorShown(end)).isEqualTo(BLUE);
+            }
+            // Nor is a new one drawn there taken to be in the cave, though that has been cut elsewhere
+            wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(end, UUID.randomUUID()));
+            wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(520, -24, 580, 21, WallKind.DOOR, null,
+                    null, UUID.randomUUID()));
+            UUID anew = wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(350, 0, 350, 70,
+                    WallKind.SECRET_DOOR, BLUE, null, UUID.randomUUID())).getFirst().wall().id();
+            assertThat(colorShown(anew)).isEqualTo(BLUE);
+        }
+
+        @Test
+        void aCopyOfAnotherCampaignsWallOrOfNoneOrWithoutAPasteBelongsToNone() {
+            UUID here = bent();
+            ParticipantPrincipal otherGm = TestCampaign.create(sessions, members, snapshots, "Other", "Bob").gm();
+            UUID otherMap = board(snapshots, otherGm, otherGm.sessionId()).maps().getFirst().id();
+
+            assertThat(curveOfCopy(otherGm, otherMap, here, UUID.randomUUID())).isNull();
+            assertThat(curveOfCopy(gm, mapId, UUID.randomUUID(), UUID.randomUUID())).isNull();
+            assertThat(curveOfCopy(gm, mapId, here, null)).isNull();
+            assertThat(curveOfCopy(gm, mapId, here, UUID.randomUUID())).isNotNull().isNotEqualTo(here);
+            wallCommands.removeWall(gm, sessionId, mapId, new WallIdCommand(here, UUID.randomUUID()));
+            assertThat(curveOfCopy(otherGm, otherMap, here, UUID.randomUUID())).isNull();
+            assertThat(curveOfCopy(gm, mapId, here, UUID.randomUUID())).isNotNull();
+        }
+
+        private UUID curveOfCopy(ParticipantPrincipal by, UUID map, UUID original, UUID pasteId) {
+            return wallCommands.addWalls(by, by.sessionId(), map, new AddWallsCommand(List.of(
+                    new AddWallsCommand.WallSegment(700, 700, 800, 700, null, null, original)), WallKind.WALL, null,
+                    null, null, pasteId)).getFirst().wall().curve();
+        }
+
+        private List<UUID> plainWalls() {
+            return walls().stream().filter(w -> w.kind() == WallKind.WALL).map(WallDto::id).toList();
+        }
+
+        private UUID secretDoor(String color) {
+            return wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(60, 0, 100, 30, WallKind.SECRET_DOOR,
+                    color, null, UUID.randomUUID())).getFirst().wall().id();
+        }
+
+        /** The walls copied 1400 to the right as the board does: a command per kind and color. The copies. */
+        private List<WallDto> paste(List<WallDto> originals, boolean doorFirst) {
+            Set<UUID> before = walls().stream().map(WallDto::id).collect(Collectors.toSet());
+            UUID pasteId = UUID.randomUUID();
+            originals.stream().collect(Collectors.groupingBy(w -> w.kind() + "/" + w.color())).values().stream()
+                    .sorted(Comparator.comparing(g -> (g.getFirst().kind() == WallKind.SECRET_DOOR) != doorFirst))
+                    .forEach(group -> wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(group.stream()
+                            .map(w -> new AddWallsCommand.WallSegment(w.x1() + 1400, w.y1(), w.x2() + 1400, w.y2(),
+                                    UUID.randomUUID(), moved(w.bends()), w.id())).toList(),
+                            group.getFirst().kind(), group.getFirst().color(), null, null, pasteId)));
+            return walls().stream().filter(w -> !before.contains(w.id())).toList();
+        }
+
+        private static List<Double> moved(List<Double> bends) {
+            return bends == null ? null : IntStream.range(0, bends.size())
+                    .mapToObj(i -> bends.get(i) + (i % 2 == 0 ? 1400 : 0)).toList();
+        }
     }
 
     private List<UUID> style(UUID wall, String color) {

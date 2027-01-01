@@ -64,15 +64,26 @@ export class WallCommands {
     this.store.sendToMap('wall/add', { id, kind, x1, y1, x2, y2, color, undoId, thickness, cap });
   }
 
-  /** Several segments of one kind in one message, so the server recalculates the fog once. */
+  /**
+   * Several segments of one kind in one message, so the server recalculates the fog once. {@code pasteId} is the same
+   * for all the copies pasted together, so the server keeps those of one freehand wall together.
+   */
   addWalls(
     kind: WallKind,
     segments: readonly WallSegment[],
     color: string | null,
     thickness: WallThickness = 'THIN',
     cap: WallCap = 'ROUND',
+    pasteId?: string,
   ): void {
-    this.store.sendToMap('wall/add-many', { kind, segments, color, thickness, cap });
+    this.store.sendToMap('wall/add-many', {
+      kind,
+      segments,
+      color,
+      thickness,
+      cap,
+      ...(pasteId && { pasteId }),
+    });
   }
 
   /**

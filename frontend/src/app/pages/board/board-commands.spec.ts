@@ -218,19 +218,30 @@ describe('BoardCommands', () => {
       // The middle (70, 35) to (420, 320): 350 and 285, as whole half squares 350 and 280.
       const ids = commands.pasteWalls(copied, { x: 420, y: 320 });
 
+      // One id for the whole paste, so the server keeps the copies of one freehand wall together
+      const pasteId = store.addWalls.mock.calls[0][5];
       expect(store.addWalls.mock.calls).toEqual([
         [
           'WALL',
           [
-            { x1: 350, y1: 280, x2: 490, y2: 280, id: ids[0] },
-            { x1: 490, y1: 280, x2: 490, y2: 350, id: ids[1] },
+            { x1: 350, y1: 280, x2: 490, y2: 280, id: ids[0], copyOf: 'a' },
+            { x1: 490, y1: 280, x2: 490, y2: 350, id: ids[1], copyOf: 'b' },
           ],
           '#000000',
           'THICK',
           'BUTT',
+          pasteId,
         ],
-        ['DOOR', [{ x1: 385, y1: 350, x2: 455, y2: 350, id: ids[2] }], null, 'THIN', 'ROUND'],
+        [
+          'DOOR',
+          [{ x1: 385, y1: 350, x2: 455, y2: 350, id: ids[2], copyOf: 'd' }],
+          null,
+          'THIN',
+          'ROUND',
+          pasteId,
+        ],
       ]);
+      expect(pasteId).toBeTruthy();
       expect(new Set(ids).size).toBe(3);
       expect(undo.rememberAdded).toHaveBeenCalledExactlyOnceWith('remove-walls', ids);
       expect(commands.pasteWalls([], { x: 0, y: 0 })).toEqual([]);
