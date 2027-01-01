@@ -7,7 +7,8 @@ import { PictureCropper } from './picture-cropper';
 function setup() {
   const fixture = TestBed.createComponent(PictureCropper);
   const asked: Box[] = [];
-  fixture.componentRef.setInput('src', 'data:,');
+  const image = document.createElement('img');
+  fixture.componentRef.setInput('image', image);
   fixture.componentRef.setInput('size', { width: 400, height: 300 });
   fixture.componentRef.setInput('crop', { x: 100, y: 100, width: 200, height: 100 });
   fixture.componentRef.setInput('shape', 'free');
@@ -29,7 +30,7 @@ function setup() {
     frame.dispatchEvent(event);
     return event.defaultPrevented;
   };
-  return { el, frame, asked, point, key };
+  return { fixture, el, image, frame, asked, point, key };
 }
 
 describe('PictureCropper', () => {
@@ -38,6 +39,15 @@ describe('PictureCropper', () => {
   it('shows the frame where the crop is', () => {
     const { style } = setup().frame;
     expect([style.left, style.width, style.height]).toEqual(['25%', '50%', '33.3333%']);
+  });
+
+  it('shows the picture it is given under the frame, and the next one in its place', () => {
+    const { fixture, el, image } = setup();
+    expect(el.querySelector('.picture')!.firstElementChild).toBe(image);
+    const next = document.createElement('img');
+    fixture.componentRef.setInput('image', next);
+    fixture.detectChanges();
+    expect([...el.querySelectorAll('img')]).toEqual([next]);
   });
 
   it('is moved by a drag, in the pixels of the picture, until it is let go', () => {

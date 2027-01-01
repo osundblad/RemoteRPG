@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { howMuchIsSeen, isStillPicture, MAX_READ_BYTES } from '../tokens/shrink-picture';
-import { decode } from '../tokens/token-pictures.service';
+import { decode, DecodedPicture } from '../tokens/token-pictures.service';
 import { Box, drawScaled, encoded, makeCanvas, Source } from '../tokens/token-rendering';
 import { PictureSize } from './crop';
 
@@ -10,7 +10,7 @@ export type SaveFormat = (typeof SAVE_FORMATS)[number];
 
 /** A picture opened to work on. */
 export interface OpenedPicture {
-  readonly source: Source;
+  readonly source: DecodedPicture;
   /** Whether it may be one that moves: what is saved of it stands still. */
   readonly moves: boolean;
 }

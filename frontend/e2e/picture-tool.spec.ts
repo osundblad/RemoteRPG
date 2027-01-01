@@ -66,6 +66,17 @@ test('a picture is cropped with the mouse, made smaller and downloaded', async (
   await add(page, 'map.png', await quarters(page, 1600, 1200));
   await expect(page.getByText('Automatic saves it as JPEG.')).toBeVisible();
 
+  // What is shown is the decoded picture: nothing is found at its address any more.
+  const shown = page.getByRole('img', { name: 'The picture', exact: true });
+  await expect(shown).toBeVisible();
+  const found = await shown.evaluate((img: HTMLImageElement) =>
+    fetch(img.src).then(
+      () => true,
+      () => false,
+    ),
+  );
+  expect(found).toBe(false);
+
   // The left side is pulled to the middle: the right half is left.
   const frame = page.getByRole('group', { name: 'The part that is kept' });
   const box = (await frame.boundingBox())!;

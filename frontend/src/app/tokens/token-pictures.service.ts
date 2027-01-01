@@ -80,8 +80,13 @@ export class TokenPictures {
   }
 }
 
+/** A picture decoded, which can be shown on a page as well as drawn from. */
+export interface DecodedPicture extends Source {
+  readonly image: HTMLImageElement;
+}
+
 /** The picture decoded, to draw from; fails when the browser cannot read it, or it is too large to. */
-export async function decode(blob: Blob): Promise<Source> {
+export async function decode(blob: Blob): Promise<DecodedPicture> {
   const url = URL.createObjectURL(blob);
   try {
     const image = new Image();

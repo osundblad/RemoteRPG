@@ -1,4 +1,13 @@
-import { Component, computed, ElementRef, input, output, signal, viewChild } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  input,
+  output,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { Box } from '../tokens/token-rendering';
 import { CropShape, Handle, HANDLES, moved, PictureSize, resized } from './crop';
 
@@ -33,7 +42,6 @@ const ARROWS: Partial<Record<string, readonly [number, number]>> = {
       [style.--ratio]="size().width / size().height"
       [style.--own-width.px]="size().width"
     >
-      <img [src]="src()" alt="The picture" draggable="false" />
       <div
         class="frame"
         role="group"
@@ -71,7 +79,7 @@ const ARROWS: Partial<Record<string, readonly [number, number]>> = {
       background: repeating-conic-gradient(#8a8a8a 0 25%, #b5b5b5 0 50%) 0 0 / 16px 16px;
       user-select: none;
     }
-    img {
+    .picture ::ng-deep img {
       display: block;
       width: 100%;
       height: 100%;
@@ -126,8 +134,8 @@ const ARROWS: Partial<Record<string, readonly [number, number]>> = {
   `,
 })
 export class PictureCropper {
-  /** The picture's address, and its size in pixels. */
-  readonly src = input.required<string>();
+  /** The picture, decoded: it is shown itself, so that it needs no address of its own. Its size is in pixels. */
+  readonly image = input.required<HTMLImageElement>();
   readonly size = input.required<PictureSize>();
   /** The part that is kept, in the picture's pixels. */
   readonly crop = input.required<Box>();
@@ -150,6 +158,17 @@ export class PictureCropper {
       height: (100 * crop.height) / height,
     };
   });
+
+  constructor() {
+    effect(() => {
+      const image = this.image();
+      image.alt = 'The picture';
+      image.draggable = false;
+      const place = this.picture().nativeElement;
+      place.querySelector('img')?.remove();
+      place.prepend(image); // under the frame
+    });
+  }
 
   protected take(event: PointerEvent): void {
     if (event.button !== 0 || this.drag()) {

@@ -72,7 +72,6 @@ export function storedSaving(): { format: SaveFormat; quality: number; shape: Cr
 /** The picture worked on. */
 interface Picture extends OpenedPicture {
   readonly file: File;
-  readonly url: string;
 }
 
 /** What is to be written: everything the file depends on. */
@@ -174,7 +173,7 @@ interface Written {
             </div>
             @if (view() === 'crop') {
               <app-picture-cropper
-                [src]="shown.url"
+                [image]="shown.source.image"
                 [size]="shown.source"
                 [crop]="crop()"
                 [shape]="shape()"
@@ -693,7 +692,7 @@ export class PictureToolPage implements HasUnsavedChanges {
     const whole = wholeOf(opened.source);
     this.written.set(null);
     this.problem.set(null);
-    this.picture.set({ ...opened, file, url: URL.createObjectURL(file) });
+    this.picture.set({ ...opened, file });
     this.beforeSquare = null;
     this.crop.set(whole);
     this.scale.set(1);
@@ -703,11 +702,12 @@ export class PictureToolPage implements HasUnsavedChanges {
     }
   }
 
-  /** Lets go of the picture and the file made of it, which the browser keeps in memory. */
+  /** Lets go of the file made of the picture, which the browser keeps in memory. */
   private letGo(): void {
-    [untracked(this.picture)?.url, untracked(this.written)?.url].forEach(
-      (url) => url && URL.revokeObjectURL(url),
-    );
+    const made = untracked(this.written);
+    if (made) {
+      URL.revokeObjectURL(made.url);
+    }
     this.drawn = null;
     this.writing = null;
   }

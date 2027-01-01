@@ -113,6 +113,16 @@ describe('PictureToolPage', () => {
     );
   });
 
+  it('shows the picture as it was decoded, and makes no address for the file added', async () => {
+    const page = await render();
+    const file = cave();
+    await page.add(file);
+    const { source } = await page.maker.open.mock.results[0].value;
+    expect(page.el.querySelector('app-picture-cropper img')).toBe(source.image);
+    expect(URL.createObjectURL).toHaveBeenCalled(); // for what was written
+    expect(URL.createObjectURL).not.toHaveBeenCalledWith(file);
+  });
+
   it('downloads the picture cropped and made smaller, under its own name', async () => {
     const page = await render();
     await page.add(cave());
