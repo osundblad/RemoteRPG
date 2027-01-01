@@ -25,14 +25,11 @@ import java.time.Duration;
 public record StoreProperties(Duration flushDelay, Duration campaignIdle, Path unwrittenDir, Duration lockWait,
                               DataSize logsInMemory) {
 
-    /**
-     * All that waits at a stop is saved as one text, the logs beside the play state, which must not be lost for them:
-     * twice this much of logs, with the copies made of it, is far from the longest text there can be.
-     */
+    /** More would not fit in the file of what could not be written at a stop ({@link DelayedWrites}). */
     private static final DataSize MOST_LOGS = DataSize.ofMegabytes(256);
     /**
-     * More than the default is refused when it is more than this part of the memory the app may use: an eighth of 1 GB,
-     * filled twice over, could not be saved any more.
+     * More than the default is refused when it is more than this part of the memory the app may use, as up to twice as
+     * much waits, beside the play state.
      */
     private static final int PART_OF_MEMORY = 16;
 

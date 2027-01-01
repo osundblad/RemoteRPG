@@ -48,6 +48,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
@@ -135,6 +136,13 @@ public class DelayedWrites implements SmartLifecycle {
      * share:
      */
     static final long LOGS_OF_EACH = 250_000;
+    /**
+     * The logs in the file of what could not be written at a stop have at most one character for so many bytes of the
+     * memory the app may use: making the file, and reading it at the next start, takes several bytes for each.
+     */
+    private static final int LOGS_PART_OF_MEMORY = 8;
+    /** However much memory there is: the file is made and read as one text, and this is a quarter of the longest one. */
+    private static final long MOST_LOGS_IN_FILE = 1L << 29;
     /**
      * but not once all have twice what they may have together, however many campaigns there are. About how many of a
      * campaign's are kept even then, so that a table that has rolled a few times only is never
@@ -1565,12 +1573,37 @@ public class DelayedWrites implements SmartLifecycle {
         Unwritten unwritten = new Unwritten(schema, campaigns);
         Path file = UnwrittenFiles.in(properties.unwrittenDir(), Instant.now());
         try {
-            UnwrittenFiles.save(file, unwritten.toJson());
-            log.error("{} changes of the play state could not be written when the server stopped: saved in {}, to be "
-                    + "put back at the next start", count, file);
+            // First without the logs, which may be far more: running out of memory for them ends the server at once
+            UnwrittenFiles.save(file, unwritten.withoutLogs().toJson());
+            log.error("{} changes could not be written when the server stopped: those of the play state are saved in "
+                    + "{}, to be put back at the next start", count, file);
         } catch (IOException | RuntimeException e) {
             log.error("{} changes of the play state could not be written when the server stopped, nor saved in {}",
                     count, file, e);
+            return;
+        }
+        if (unwritten.hasLogs()) {
+            saveLogsToo(unwritten, file,
+                    Math.min(MOST_LOGS_IN_FILE, Runtime.getRuntime().maxMemory() / LOGS_PART_OF_MEMORY));
+        }
+    }
+
+    /** Puts the same with the logs in the place of the file, as far as they have room in {@code most} characters. */
+    private static void saveLogsToo(Unwritten unwritten, Path file, long most) {
+        Unwritten within = unwritten.withLogsWithin(most);
+        long without = IntStream.range(0, within.campaigns().size()).filter(i -> within.campaigns().get(i)
+                .statements().size() < unwritten.campaigns().get(i).statements().size()).count();
+        try {
+            if (within.hasLogs()) {
+                UnwrittenFiles.putInPlaceOf(file, within.toJson());
+            }
+            if (without > 0) {
+                log.error("The dice and fight logs of {} campaigns are not saved in {}, as they are too large", without,
+                        file);
+            }
+        } catch (IOException | RuntimeException e) {
+            log.error("The dice and fight logs that were not written could not be saved in {}: only the play state is",
+                    file, e);
         }
     }
 

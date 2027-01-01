@@ -243,6 +243,8 @@ database refuses are not kept: the app's log says how many. Of two files with th
 and the older never while the later could still be, or cannot be read. One file has a campaign twice when a save of it
 was still under way as the app stopped: once for each way that save can have ended. The database fits only one of them,
 which is put back, and the other is dropped.
+The play state is saved first, and then, in its place, the same with the dice and fight logs of as many campaigns as the
+memory has room for. The app's log says of how many it left them out.
 To look at the files that are left: `docker compose --env-file .env.prod cp app:/var/lib/rrpg ~/rrpg-unwritten` (after
 `down`, start the app first), outside the checkout, as they hold what only the GMs may see, and invitation codes; delete
 the copy afterwards. Putting one back by hand may bring back what somebody has deleted since.

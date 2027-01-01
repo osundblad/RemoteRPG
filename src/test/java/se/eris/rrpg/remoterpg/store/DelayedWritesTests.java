@@ -411,6 +411,34 @@ class DelayedWritesTests {
         doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
     }
 
+    /** Of the two the logs may be far more, and running out of memory for them ends the server. */
+    @Test
+    void thePlayStateIsSavedFirst_andStaysWhenTheLogsCannotBe() throws IOException {
+        doThrow(new IllegalStateException("database down")).when(writer).write(any(), any(), anyBoolean());
+        DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order,
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir, null, null),
+                () -> now.addAndGet(20_000));
+        delayed.changed(campaign, List.of(moved(1, false)));
+        Object fails = new Object() {
+            @SuppressWarnings("unused")
+            public String getText() {
+                throw new IllegalStateException("cannot be saved");
+            }
+        };
+        delayed.later(campaign, LaterWrite.of("insert into dice_roll (roll) values (?)", fails));
+
+        delayed.stop();
+
+        try (var files = Files.list(unwrittenDir)) {
+            List<Path> saved = files.toList();
+            assertThat(saved).hasSize(1);
+            assertThat(saved.getFirst().getFileName().toString()).endsWith(".json");
+            assertThat(Files.readString(saved.getFirst())).contains(token.getId().toString())
+                    .doesNotContain("dice_roll");
+        }
+        doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
+    }
+
     @Test
     void whatCannotBeWrittenWhenStoppingIsSavedAsJson() throws IOException {
         doThrow(new IllegalStateException("database down")).when(writer).write(any(), any(), anyBoolean());
