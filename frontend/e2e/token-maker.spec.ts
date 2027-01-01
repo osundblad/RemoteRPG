@@ -181,7 +181,9 @@ test('a token made from the board waits there under Just added', async ({ page: 
 
   // Its Board button closes the tab, and the game is still there.
   const closed = maker.waitForEvent('close');
-  await maker.getByRole('button', { name: 'Back to the board' }).click();
+  const back = maker.getByRole('button', { name: 'Back to the board' });
+  await expect(back).toBeEnabled();
+  await back.click().catch(() => undefined); // the tab may be gone before the click is over
   await closed;
 
   await gm.getByRole('list', { name: 'Just added' }).getByRole('button', { name: 'orc' }).click();

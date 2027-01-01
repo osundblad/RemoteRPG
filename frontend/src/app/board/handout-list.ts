@@ -2,6 +2,7 @@ import { NgTemplateOutlet } from '@angular/common';
 import { Component, computed, input, output, signal } from '@angular/core';
 import { Handout } from '../core/models';
 import { Icon } from '../ui/icon';
+import { UnsavedMark } from '../ui/unsaved-text';
 
 /** How many recaps the list shows before All recaps is pressed: the latest ones. */
 export const RECAPS_SHOWN = 3;
@@ -18,7 +19,7 @@ const TITLE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric:
  */
 @Component({
   selector: 'app-handout-list',
-  imports: [Icon, NgTemplateOutlet],
+  imports: [Icon, NgTemplateOutlet, UnsavedMark],
   template: `
     <!-- One handout's row: a click (or Enter) opens it; the GM's eye, megaphone and trash can. -->
     <ng-template #row let-handout>
@@ -52,6 +53,9 @@ const TITLE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric:
           <span class="dot" aria-hidden="true"></span>
         }
         <span class="handout-title ellipsis">{{ name(handout) }}</span>
+        @if (unsaved().has(handout.id)) {
+          <app-unsaved-mark />
+        }
         @if (isGm()) {
           <span class="hover-actions">
             <button
@@ -219,6 +223,8 @@ export class HandoutList {
   readonly handouts = input<readonly Handout[]>([]);
   /** Whether the viewer sees as the GM: every handout, by title, with the GM's buttons. */
   readonly isGm = input(false);
+  /** GM: the ids of the things with a text that is not saved. */
+  readonly unsaved = input<ReadonlySet<string>>(new Set());
   /** Player: the ids of the handouts not read yet. */
   readonly unread = input<ReadonlySet<string>>(new Set());
 

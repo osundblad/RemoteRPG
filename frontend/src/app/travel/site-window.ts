@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import type { UnsavedWhy } from '../core/board.store';
 import { LimitsService } from '../core/limits';
 import { MarkdownPipe } from '../core/markdown.pipe';
 import { SiteType, TravelSite } from '../core/models';
@@ -29,6 +30,7 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
   imports: [FloatingWindow, Icon, MarkdownPipe, UnsavedText],
   template: `
     <app-floating-window
+      class="text-window"
       [name]="nameOf(editable() ? { type: site().type, name: name() } : site())"
       closeLabel="Close site"
       [startX]="startX()"
@@ -138,7 +140,13 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
             </button>
           </div>
           @if (unsaved()) {
-            <app-unsaved-text [maySave]="maySave()" (settled)="settled.emit($event)" />
+            <app-unsaved-text
+              [maySave]="maySave()"
+              [why]="why()"
+              [thing]="site()"
+              [typed]="unsaved()"
+              (settled)="settled.emit($event)"
+            />
           }
         </div>
       } @else {
@@ -232,7 +240,11 @@ export class SiteWindow {
 
   /** What was typed in it and could not be saved, and whether it can be now. */
   readonly unsaved = input<SiteTexts | null>(null);
+  /** What was typed in it that is not saved yet. */
+  readonly held = input<SiteTexts | null>(null);
   readonly maySave = input(false);
+  /** Why it is not saved. */
+  readonly why = input<UnsavedWhy>('away');
   /** The GM saves or discards what was not saved. */
   readonly settled = output<Settled>();
 
@@ -262,7 +274,7 @@ export class SiteWindow {
     this.unsaved() ? 'Save or discard what you typed first' : '',
   );
 
-  // What is typed, read anew only when another site is shown, so an echo of the server does not undo the typing.
+  // What is typed: an echo of the server does not undo it (see seedTexts).
   protected readonly name = signal('');
   protected readonly playerText = signal('');
   protected readonly gmText = signal('');
@@ -273,9 +285,10 @@ export class SiteWindow {
    * its name goes with the old kind.
    */
   protected setKind(type: SiteType): void {
-    const { type: before } = this.site();
-    const name = this.name();
-    if (name.trim() && name !== siteKind(before).name) {
+    const { type: before, name } = this.site();
+    const isNamed = (text: string) => text.trim() && text !== siteKind(before).name;
+    // Also when it is emptied here and not saved yet: another GM may have named it since
+    if (isNamed(this.name()) || isNamed(name)) {
       this.changed.emit({ type });
       return;
     }
@@ -284,11 +297,17 @@ export class SiteWindow {
   }
 
   constructor() {
-    seedTexts(this.site, this.unsaved, (site) => {
-      this.name.set(site.name);
-      this.playerText.set(site.playerText);
-      this.gmText.set(site.gmText ?? '');
-    });
+    seedTexts(
+      this.site,
+      this.unsaved,
+      this.held,
+      {
+        name: this.name,
+        playerText: this.playerText,
+        gmText: this.gmText,
+      },
+      (site) => siteKind(site.type).name,
+    );
     effect(() => {
       const input = this.nameInput()?.nativeElement;
       if (input && this.focusName()) {

@@ -1,7 +1,9 @@
 import { Component, computed, inject } from '@angular/core';
 import { TravelSite } from '../core/models';
 import { BoardTravel } from '../pages/board/board-travel';
+import { BoardStore } from '../core/board.store';
 import { Icon } from '../ui/icon';
+import { UnsavedMark } from '../ui/unsaved-text';
 import { siteKind, siteName } from './site-kinds';
 
 /** Names in alphabetical order: ignoring case, numbers by value (Camp 2 before Camp 10). */
@@ -13,7 +15,7 @@ const NAME_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
  */
 @Component({
   selector: 'app-site-list',
-  imports: [Icon],
+  imports: [Icon, UnsavedMark],
   template: `
     <ul class="plain-list" aria-label="Sites on this map">
       @for (site of sorted(); track site.id) {
@@ -28,6 +30,9 @@ const NAME_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
         >
           <app-icon [name]="kindOf(site.type).icon" [size]="16" />
           <span class="name ellipsis">{{ name }}</span>
+          @if (unsaved().has(site.id)) {
+            <app-unsaved-mark />
+          }
           @if (travel.mayChange()) {
             <button
               type="button"
@@ -128,6 +133,8 @@ const NAME_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
 })
 export class SiteList {
   protected readonly travel = inject(BoardTravel);
+  /** GM: the ids of the things with a text that is not saved. */
+  protected readonly unsaved = inject(BoardStore).unsavedIds;
   protected readonly kindOf = siteKind;
   protected readonly nameOf = siteName;
   protected readonly sorted = computed<readonly TravelSite[]>(() =>

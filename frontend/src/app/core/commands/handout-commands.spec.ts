@@ -201,4 +201,28 @@ describe('HandoutCommands', () => {
     handouts.update({ handoutId: 'gone', revealed: true });
     expect(sent).toEqual([]);
   });
+
+  it.each([
+    ['hidden', { revealed: false }, { revealed: false }],
+    ['for fewer', { players: ['p1'] }, { revealed: true, players: ['p1'] }],
+    ['for others', { players: ['p2', 'p3'] }, { revealed: true, players: ['p2'] }],
+    ['for more', { players: ['p1', 'p2', 'p3'] }, null],
+    ['for all', { toAll: true }, null],
+  ])('sends of what waits behind a refused text only that it is %s', async (_, change, sends) => {
+    const shown = handout({ revealed: true, toAll: false, players: ['p1', 'p2'], imageId: null });
+    const load = { ...campaignSnapshot(), handouts: [shown] };
+    const { sent, refuse } = await boardSession({ api: { board: () => of(load) } });
+    const handouts = TestBed.inject(HandoutCommands);
+    handouts.type('h1', { playerText: 'Too long' });
+    handouts.leave('h1');
+    handouts.update({ handoutId: 'h1', gmText: 'Secret', ...change });
+    sent.length = 0;
+    refuse('Handout text is too long');
+    await vi.advanceTimersByTimeAsync(1000);
+    const bodies = sent
+      .filter(({ destination }) => destination === 'handout/update')
+      .map(({ body }) => body);
+    const texts = { handoutId: 'h1', title: 'Letter', playerText: '', gmText: '', imageId: null };
+    expect(bodies).toEqual(sends ? [expect.objectContaining({ ...texts, ...sends })] : []);
+  });
 });
