@@ -115,6 +115,7 @@ export class NoteCommands {
     return {
       what: { kind: 'note', id: noteId, mapId },
       name: (note) => (note as Note).title.trim() || 'Untitled note',
+      unnamed: () => 'Note',
       on,
       save: (edit) => {
         const board = this.store.board();

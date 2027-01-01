@@ -15,10 +15,11 @@ describe('LostTextNotices', () => {
   function setup(openId?: string) {
     const lostTexts = new Subject<readonly LostText[]>();
     const activeMapId = signal('m1');
+    const seesAsGm = signal(true);
     const selectMap = vi.fn((id: string) => activeMapId.set(id));
     const board = signal({ maps: [{ id: 'm2', name: 'Cave' }] });
     TestBed.configureTestingModule({
-      providers: provideBoardStore({ lostTexts, activeMapId, selectMap, board }),
+      providers: provideBoardStore({ lostTexts, activeMapId, selectMap, board, seesAsGm }),
     });
     const open = vi.fn();
     const windows = { isOpen: (id: string) => id === openId, open };
@@ -27,7 +28,7 @@ describe('LostTextNotices', () => {
       TestBed.inject(EnvironmentInjector),
       () => new LostTextNotices({ note: of, handout: of, site: of }),
     );
-    return { lostTexts, selectMap, open, notices: TestBed.inject(NoticeService) };
+    return { lostTexts, seesAsGm, selectMap, open, notices: TestBed.inject(NoticeService) };
   }
 
   it('offers to open the one thing whose text was lost, on its map', () => {
@@ -49,6 +50,16 @@ describe('LostTextNotices', () => {
     TestBed.tick();
     expect(selectMap).not.toHaveBeenCalled();
     expect(open).toHaveBeenCalledExactlyOnceWith('h1');
+  });
+
+  it('takes the notice away as the GM sees the board as the players, who may not know of it', () => {
+    const { lostTexts, seesAsGm, notices } = setup();
+    lostTexts.next([CRYPT]);
+    TestBed.tick();
+    expect(notices.notices()).toHaveLength(1);
+    seesAsGm.set(false);
+    TestBed.tick();
+    expect(notices.notices()).toEqual([]);
   });
 
   it('tells of several in one notice, and not of one whose window says so', () => {

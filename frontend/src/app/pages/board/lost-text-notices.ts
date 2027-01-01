@@ -1,4 +1,4 @@
-import { afterNextRender, DestroyRef, inject, Injector } from '@angular/core';
+import { afterNextRender, DestroyRef, effect, inject, Injector } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { BoardStore, LostText, TextThing } from '../../core/board.store';
 import { NoticeService } from '../../ui/notices';
@@ -18,25 +18,41 @@ export class LostTextNotices {
   private readonly store = inject(BoardStore);
   private readonly notices = inject(NoticeService);
   private readonly injector = inject(Injector);
+  /** The notice shown last. */
+  private shown: number | null = null;
 
   constructor(private readonly windows: Record<TextThing['kind'], () => TextWindows | undefined>) {
     this.store.lostTexts
       .pipe(takeUntilDestroyed(inject(DestroyRef)))
       .subscribe((lost) => this.tell(lost));
+    // It may name what the players do not know of, and its button needs the GM's board
+    effect(() => {
+      if (!this.store.seesAsGm()) {
+        this.dismiss();
+      }
+    });
+    inject(DestroyRef).onDestroy(() => this.dismiss());
+  }
+
+  private dismiss(): void {
+    if (this.shown !== null) {
+      this.notices.dismiss(this.shown);
+      this.shown = null;
+    }
   }
 
   private tell(lost: readonly LostText[]): void {
     const closed = lost.filter((text) => !this.windows[text.kind]()?.isOpen(text.id));
     if (closed.length === 1) {
       const [text] = closed;
-      this.notices.show(
+      this.shown = this.notices.show(
         'warning',
         `What you typed in ${this.placed(text)} was not saved: the connection dropped.`,
         { label: 'Open', run: () => this.open(text) },
       );
     } else if (closed.length) {
       const names = closed.map((text) => this.placed(text)).join(', ');
-      this.notices.warning(
+      this.shown = this.notices.warning(
         `The connection dropped before ${closed.length} texts were saved: ${names}. They are marked in their lists.`,
       );
     }

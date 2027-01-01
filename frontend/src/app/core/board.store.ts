@@ -21,7 +21,7 @@ import {
   EventSource,
   LEFT_REASON,
 } from './board-socket.service';
-import { hasTexts, SentTexts } from './sent-texts';
+import { changedByOthers, OwnTexts, ownTexts, SentTexts, Unnamed } from './sent-texts';
 import { RejoinKeysService } from './rejoin-keys.service';
 import { mergeRolls } from './rolls';
 import { steadyInterval } from './steady-timer';
@@ -259,7 +259,7 @@ export class BoardStore {
   private readonly unsaved = signal<ReadonlyMap<string, Unsaved>>(new Map());
   /** The ids of the things with a text that is not saved, for the lists to mark. */
   readonly unsavedIds = computed<ReadonlySet<string>>(
-    () => new Set([...this.unsaved().values()].map(({ of }) => of.what.id)),
+    () => new Set(this.seesAsGm() ? [...this.unsaved().values()].map(({ of }) => of.what.id) : []),
   );
   /** The texts sent and not yet heard back, which are lost when the connection was dead already. */
   private readonly sentTexts = new SentTexts<EditOf<object>>();
@@ -384,7 +384,12 @@ export class BoardStore {
       const board = this.board();
       if (board && this.maySaveTexts()) {
         const gone = [...this.unsaved()].filter(([, { of }]) => !of.on(board));
-        untracked(() => gone.forEach(([key]) => this.forgetDeleted(key)));
+        // Late, or what another GM wrote too: nothing is left to save
+        const there = [...this.unsaved()].filter(([, { of, edit }]) => isOn(of.on(board), edit));
+        untracked(() => {
+          gone.forEach(([key]) => this.forgetDeleted(key));
+          there.forEach(([key]) => this.discardUnsaved(key));
+        });
       }
     });
     if (typeof document !== 'undefined') {
@@ -1235,6 +1240,8 @@ export class BoardStore {
   }
 
   private onServerError(error: ServerError): void {
+    // The connection works, and what was refused is told now: a later drop of it loses none of what was sent
+    this.sentTexts.clear();
     this.showError(error.message);
     if (error.limit) {
       void this.limits.refresh();
@@ -1390,7 +1397,12 @@ export class BoardStore {
    */
   holdTyped<T extends object>(key: string, edit: T, of: EditOf<T>): void {
     const before = this.takeTyped(key);
-    const typed = { edit: { ...before?.edit, ...edit }, of: of as unknown as EditOf<object> };
+    const board = this.board();
+    const typed = {
+      edit: { ...before?.edit, ...edit },
+      of: of as unknown as EditOf<object>,
+      ours: ownTexts(edit, board ? of.on(board) : undefined, before?.ours),
+    };
     if (this.unsaved().has(key) || !this.maySaveTexts()) {
       this.keepUnsaved(key, typed);
     } else {
@@ -1447,7 +1459,16 @@ export class BoardStore {
 
   /** Why it is not saved. */
   unsavedWhy(key: string): UnsavedWhy {
-    return this.unsaved().get(key)?.why ?? 'away';
+    const unsaved = this.unsaved().get(key);
+    const board = this.board();
+    const thing = board && unsaved?.of.on(board);
+    if (unsaved && thing && this.boardFresh()) {
+      const { edit, ours, of } = unsaved;
+      if (changedByOthers(edit, ours, thing, of)) {
+        return 'changed';
+      }
+    }
+    return unsaved?.why ?? 'away';
   }
 
   /** The GM saves what could not be saved, in the thing as it is on the board now. */
@@ -1464,7 +1485,7 @@ export class BoardStore {
     this.unsaved.update((all) => new Map([...all].filter(([other]) => other !== key)));
   }
 
-  private keepUnsaved(key: string, { edit, of }: Typed): void {
+  private keepUnsaved(key: string, { edit, of, ours }: Typed): void {
     if (!this.unsaved().size) {
       this.showError(TEXT_NOT_SAVED);
     }
@@ -1472,17 +1493,17 @@ export class BoardStore {
       new Map(all).set(key, {
         edit: { ...all.get(key)?.edit, ...edit },
         of,
+        ours: { ...ours, ...all.get(key)?.ours },
         why: all.get(key)?.why ?? 'away',
       }),
     );
   }
 
   /** A text is about to be sent: kept until the server is heard to have it. */
-  private noteSent(key: string, { edit, of }: Typed): void {
+  private noteSent(key: string, { edit, of, ours }: Typed): void {
     const board = this.board();
-    const thing = board && of.on(board);
-    if (thing) {
-      this.sentTexts.add(key, edit, thing, of);
+    if (board && of.on(board)) {
+      this.sentTexts.add(key, edit, ours, of);
     }
   }
 
@@ -1490,10 +1511,6 @@ export class BoardStore {
   private hearTexts(event: BoardEvent): void {
     for (const [key, thing] of textsIn(event)) {
       this.sentTexts.heard(key, thing);
-      const unsaved = this.unsaved().get(key);
-      if (unsaved && hasTexts(thing, unsaved.edit)) {
-        this.discardUnsaved(key); // it was only late, or is what another GM wrote too
-      }
     }
   }
 
@@ -1512,9 +1529,14 @@ export class BoardStore {
     }
     this.unsaved.update((all) => {
       const more = new Map(all);
-      for (const { key, edit, of, changed } of lost) {
-        const why = changed ? 'changed' : 'lost';
-        more.set(key, { edit: { ...edit, ...all.get(key)?.edit }, of, why });
+      for (const { key, edit, of, ours } of lost) {
+        const typed = all.get(key);
+        more.set(key, {
+          edit: { ...edit, ...typed?.edit },
+          ours: { ...typed?.ours, ...ours },
+          of,
+          why: 'lost',
+        });
       }
       return more;
     });
@@ -1689,7 +1711,7 @@ export function siteKey(mapId: string, siteId: string): string {
 }
 
 /** How the edits of a thing are saved; see {@code BoardStore.holdTyped}. */
-export interface EditOf<T extends object> {
+export interface EditOf<T extends object> extends Unnamed {
   readonly what: TextThing;
   /** What the thing is called, for a message about it. */
   readonly name: (thing: object) => string;
@@ -1721,11 +1743,18 @@ export type UnsavedWhy = 'away' | 'lost' | 'changed';
 interface Typed {
   readonly edit: object;
   readonly of: EditOf<object>;
+  readonly ours: OwnTexts;
 }
 
 /** What was typed and could not be saved. */
 interface Unsaved extends Typed {
-  readonly why: UnsavedWhy;
+  readonly why: Exclude<UnsavedWhy, 'changed'>;
+}
+
+/** Whether the thing says exactly what was typed. */
+function isOn(thing: object | undefined, edit: object): boolean {
+  const fields = thing as Readonly<Record<string, unknown>> | undefined;
+  return !!fields && Object.entries(edit).every(([field, text]) => text === (fields[field] ?? ''));
 }
 
 /** The things with texts that the event brings, by the keys their edits are kept under. */

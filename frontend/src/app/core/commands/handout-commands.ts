@@ -84,6 +84,7 @@ export class HandoutCommands {
     return {
       what: { kind: 'handout', id: handoutId, mapId: null },
       name: (handout) => (handout as Handout).title.trim() || 'Handout',
+      unnamed: () => 'Handout',
       on,
       save: (edit) => {
         const board = this.store.board();

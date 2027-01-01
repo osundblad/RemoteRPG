@@ -409,6 +409,69 @@ describe('NoteCommands', () => {
       await reconnect();
       const late = withNote({ playerText: 'The butler did it.' }).maps[0].notes[0];
       event({ type: 'NOTE_UPDATED', mapId: 'm1', note: late });
+      TestBed.tick();
+      expect(notes.unsavedOf('n1')).toBeNull();
+    });
+
+    it('keeps a late text as not saved until the board has it, as the window is filled from that', async () => {
+      const { store, notes, event, serve, refuse, reconnect } = await typedInSilence();
+      await reconnect();
+      const loading = new Subject<BoardSnapshot>();
+      serve(loading);
+      refuse('No'); // loads the board again
+      const late = withNote({ playerText: 'The butler did it.' });
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: late.maps[0].notes[0] });
+      TestBed.tick();
+      expect(notes.unsavedOf('n1')).not.toBeNull();
+      loading.next(late);
+      loading.complete();
+      await vi.advanceTimersByTimeAsync(0);
+      TestBed.tick();
+      expect(notes.unsavedOf('n1')).toBeNull();
+      expect(store.activeMap()!.notes[0].playerText).toBe('The butler did it.');
+    });
+
+    it.each([
+      ['lost', typedInSilence],
+      [
+        'typed while away',
+        async () => {
+          const table = await away(withNote({ playerText: 'A body.' }));
+          table.lose();
+          table.notes.typeNote('n1', { playerText: 'The butler did it.' });
+          return table;
+        },
+      ],
+    ])('tells when another GM changes the text after it was %s', async (_, begin) => {
+      const { notes, event, reconnect, serve } = await begin();
+      serve(of(withNote({ playerText: 'A body.' })));
+      await reconnect();
+      expect(notes.unsavedWhy('n1')).not.toBe('changed');
+      const theirs = withNote({ playerText: 'Two bodies.' }).maps[0].notes[0];
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: theirs });
+      expect(notes.unsavedWhy('n1')).toBe('changed');
+    });
+
+    it('tells when another GM changed the text while it was typed', async () => {
+      const { notes, event, lose, reconnect, serve } = await away(withNote({ gmText: 'A' }));
+      notes.typeNote('n1', { gmText: 'AB' });
+      const theirs = withNote({ gmText: 'Theirs' });
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: theirs.maps[0].notes[0] });
+      notes.leaveNote('n1');
+      lose();
+      serve(of(theirs));
+      await reconnect();
+      expect(notes.unsavedWhy('n1')).toBe('changed');
+    });
+
+    it('does not tell of a text the server refused as lost when the connection drops later', async () => {
+      const { notes, refuse, lose, reconnect } = await away();
+      notes.typeNote('n1', { playerText: 'Too long' });
+      notes.leaveNote('n1');
+      refuse('Note text is too long');
+      await vi.advanceTimersByTimeAsync(0);
+      lose();
+      await reconnect();
       expect(notes.unsavedOf('n1')).toBeNull();
     });
 

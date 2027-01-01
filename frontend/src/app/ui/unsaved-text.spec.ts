@@ -25,6 +25,7 @@ describe('UnsavedText', () => {
     ['changed', /the text has changed since/],
   ] as const)('says why it is not saved: %s', (why, text) => {
     expect(show(why).says).toMatch(text);
+    expect(show(why).says).toContain('Check who sees it now');
     const { host, says } = show(why, false);
     expect(says).toContain('once the board is back');
     expect(host.querySelector('button')!.disabled).toBe(true);

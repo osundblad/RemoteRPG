@@ -11,7 +11,7 @@ import {
   partyOf,
   firstParty,
 } from '../../travel/parties';
-import { siteName } from '../../travel/site-kinds';
+import { siteKind, siteName } from '../../travel/site-kinds';
 import { BoardState, withTravel } from '../board-state';
 import { BoardStore, EditOf, siteKey, UnsavedWhy } from '../board.store';
 import { isHexes } from '../hexes';
@@ -277,6 +277,7 @@ export class TravelCommands {
     return {
       what: { kind: 'site', id, mapId },
       name: (site) => siteName(site as TravelSite),
+      unnamed: (site) => siteKind((site as TravelSite).type).name,
       on,
       save: (edit) => {
         const board = this.store.board();

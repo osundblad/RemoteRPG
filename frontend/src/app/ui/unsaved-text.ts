@@ -92,7 +92,7 @@ export class UnsavedText {
       case 'lost':
         return 'The connection dropped before this was saved. Check who sees it now, then save.';
       case 'changed':
-        return 'This may not have been saved, and the text has changed since. Saving replaces it with yours.';
+        return 'This may not have been saved, and the text has changed since. Check who sees it now, then save yours over it.';
     }
   });
 
