@@ -132,12 +132,8 @@ export async function centerOn(page: Page, label: string, section = 'PCs/NPCs') 
     await gettingStarted.click();
   }
   await show(page, section);
-  // Selected first: that closes a form open for a new token, and the list may move up as the panel gets shorter.
-  const row = page.getByRole('button', { name: `Select ${label}`, exact: true });
-  await row.click();
-  await page.waitForTimeout(300);
   // At a person's pace: the first click may open the token's sheet, and the board is centered in the room that leaves.
-  await row.dblclick({ delay: 150 });
+  await page.getByRole('button', { name: `Select ${label}`, exact: true }).dblclick({ delay: 150 });
   // The canvas has no DOM to wait on; give the view a moment to move and draw.
   await page.waitForTimeout(500);
   const box = await visibleBoard(page);

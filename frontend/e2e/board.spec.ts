@@ -593,6 +593,42 @@ test('a player gets their own characters back after leaving, and on a new device
   await phoneContext.close();
 });
 
+test('a double-click in the list centers the token though the first click closes the form below and moves the list', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await createGame(page, 'Steady list');
+  await expectConnected(page);
+  await dismissGettingStarted(page);
+  await show(page, 'PCs/NPCs');
+  await page.getByRole('button', { name: 'New NPC' }).click();
+  await page.getByLabel('Name', { exact: true }).fill('Orc [1-3]');
+  await page.getByRole('button', { name: 'Add to board' }).click();
+  await expect.poll(async () => (await boardOf(page)).tokens.length).toBe(3);
+
+  // Scrolled down a little: the panel cannot stay there without the form, so the list moves down as that closes.
+  const row = page.getByRole('button', { name: 'Select Orc 2', exact: true });
+  const unscrolled = (await row.boundingBox())!;
+  await row.hover();
+  await page.mouse.wheel(0, 80);
+  await expect.poll(async () => (await row.boundingBox())!.y).toBeLessThan(unscrolled.y - 70);
+  const before = (await row.boundingBox())!;
+  const at = { x: before.x + before.width / 2, y: before.y + before.height / 2 };
+  await page.mouse.dblclick(at.x, at.y, { delay: 150 });
+  await page.waitForTimeout(500);
+  const after = (await row.boundingBox())!;
+  expect(Math.abs(after.y - before.y), 'the list moved').toBeGreaterThan(before.height);
+
+  // Orc 2 is in the middle of the view: dragged from there, it moves.
+  const box = await visibleBoard(page);
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const orc = async () =>
+    (await boardOf(page)).tokens.find((t: { label: string }) => t.label === 'Orc 2');
+  const x = (await orc()).x;
+  await drag(page, middle, { x: middle.x + 150, y: middle.y });
+  await expect.poll(async () => (await orc()).x).toBeGreaterThan(x);
+});
+
 test('the GM batch-adds NPCs by range, edits a token, and copies tokens between maps', async ({
   browser,
 }) => {

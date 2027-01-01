@@ -27,6 +27,7 @@ import { ClickOnce } from '../../ui/click-once';
 import { ConfirmService } from '../../ui/confirm';
 import { checkedOf, valueOf } from '../../ui/dom-events';
 import { Icon } from '../../ui/icon';
+import { SteadyDoubleClick } from '../../ui/steady-double-click';
 
 /** An entry as the tracker shows it, with its name and what the viewer may do with it. */
 interface Row {
@@ -60,7 +61,7 @@ interface Row {
  */
 @Component({
   selector: 'app-combat-tracker',
-  imports: [ClickOnce, Icon],
+  imports: [SteadyDoubleClick, ClickOnce, Icon],
   host: { '[class.cards]': 'cards()' },
   template: `
     <div class="head" role="group" aria-label="Fight">
@@ -222,7 +223,7 @@ interface Row {
             class="pick ellipsis"
             [title]="rowTitle(row)"
             (click)="select(row)"
-            (dblclick)="center(row)"
+            (appSteadyDoubleClick)="center(row)"
           >
             @if (row.entry.label !== null) {
               <app-icon name="clock" [size]="12" />

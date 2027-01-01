@@ -33,6 +33,7 @@ import { NewObjectForm } from './object/new-object-form';
 import { ObjectEditor } from './object/object-editor';
 import { valueOf } from '../../ui/dom-events';
 import { RetryingPicture } from '../../ui/retrying-picture';
+import { SteadyDoubleClick } from '../../ui/steady-double-click';
 
 export type { ObjectPictureFile } from './object/object-editor';
 export type { NewObject } from './object/new-object-form';
@@ -48,6 +49,7 @@ export type { NewObject } from './object/new-object-form';
 @Component({
   selector: 'app-object-panel',
   imports: [
+    SteadyDoubleClick,
     FileButton,
     DescriptionTip,
     DescriptionView,
@@ -117,7 +119,7 @@ export type { NewObject } from './object/new-object-form';
               [title]="centerTitle(o.name ?? '', centerKey())"
               [attr.aria-keyshortcuts]="centerKeys(centerKey())"
               (click)="pick($event, o)"
-              (dblclick)="actions.centerObject(o)"
+              (appSteadyDoubleClick)="actions.centerObject(o)"
             >
               @if (o.imageId) {
                 <img
