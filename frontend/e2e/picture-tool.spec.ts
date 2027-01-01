@@ -250,6 +250,29 @@ test("a GM adds parts of a picture to the campaign from its Pictures page, and t
   await expect(tool.getByRole('button', { name: 'Add to E2E Prepared pictures' })).toBeVisible();
 });
 
+test('a GM adds several pictures at once on the Pictures page', async ({ browser }) => {
+  const gm = await (await browser.newContext()).newPage();
+  await gm.goto('/');
+  await createGame(gm, 'Several pictures');
+  await expectConnected(gm);
+  const me = await (await gm.request.get('/api/me')).json();
+  await gm.goto(`/#/admin/pictures/${me.sessionId}`);
+  await gm.getByRole('tab', { name: /^Tokens/ }).click();
+  const png = (name: string, buffer: Buffer) => ({ name, mimeType: 'image/png', buffer });
+  await gm
+    .locator('input[name="pictures"]')
+    .setInputFiles([
+      png('ogre.png', await quarters(gm, 900, 600, true)),
+      png('broken.png', Buffer.from('no picture')),
+      png('rat.png', await quarters(gm, 100, 100)),
+    ]);
+  const notice = gm.locator('app-notice-card').filter({ hasText: 'Added 2 of 3 pictures' });
+  await expect(notice).toContainText('to Tokens. 1 was made smaller');
+  await expect(notice).toContainText('Not added: broken.png.');
+  await expect(gm.locator('.card').filter({ hasText: 'ogre' })).toContainText('384 × 256');
+  await expect(gm.locator('.card').filter({ hasText: 'rat' })).toContainText('100 × 100');
+});
+
 test('a GM makes a large picture of the campaign smaller, and takes it back', async ({
   browser,
 }) => {

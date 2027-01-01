@@ -226,15 +226,20 @@ export class PictureUploads {
   }
 
   /**
-   * Uploads one of many pictures for tokens, telling nothing: its id, and how large it was made, or null when it is as
-   * it was. It is for the {@code campaign} it was chosen in alone: it fails when that has been left meanwhile.
+   * Uploads one of many pictures, for tokens unless another {@code type} is given, telling nothing: its id, and how
+   * large it was made, or null when it is as it was. It is for the {@code campaign} it was chosen in alone: it fails
+   * when that has been left meanwhile. {@code tokenSize} is the size the campaign has for tokens, where no board is
+   * loaded that tells it.
    */
   async uploadQuietly(
     file: File,
     campaign: string,
+    type: ImageType = 'TOKEN',
+    tokenSize?: number,
   ): Promise<{ imageId: string; bytes: number | null }> {
-    const small = await this.smaller(file, 'TOKEN', campaign);
-    const imageId = await this.send(small ?? file, 'TOKEN', campaign);
+    const large = type === 'BACKGROUND' ? LARGE_MAP_BYTES : LARGE_BYTES;
+    const small = await this.smaller(file, type, campaign, large, tokenSize);
+    const imageId = await this.send(small ?? file, type, campaign);
     return { imageId, bytes: small?.size ?? null };
   }
 
@@ -247,13 +252,17 @@ export class PictureUploads {
     type: ImageType,
     campaign: string,
     large = LARGE_BYTES,
+    tokenSize?: number,
   ): Promise<File | null> {
     this.requireStillIn(campaign);
     if (this.asTheyAre.has(file)) {
       return null;
     }
     const small = await (type === 'TOKEN'
-      ? this.shrink(file, tokenPictureSize(this.store.board()?.settings?.tokenPictureSize))
+      ? this.shrink(
+          file,
+          tokenPictureSize(tokenSize ?? this.store.board()?.settings?.tokenPictureSize),
+        )
       : this.lighten(file, large));
     this.requireStillIn(campaign);
     return small;
