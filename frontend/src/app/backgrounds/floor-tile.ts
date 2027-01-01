@@ -4,8 +4,6 @@ import { Material, materialById, MATERIALS, Rgb, SQUARE, TILE } from './material
 /** How many squares a built-in floor texture covers before it repeats, as it was made. */
 export const TILE_SQUARES = TILE / SQUARE;
 
-/** What the built-in textures look like now; a change of the materials' tiles gives them a new version. */
-const VERSION = 1;
 /** Every tile is made from the same seed, so a floor looks the same in every campaign. */
 const SEED = 1;
 
@@ -14,10 +12,10 @@ export const FLOOR_TEXTURES: readonly Material[] = MATERIALS;
 
 /**
  * What a built-in texture's picture is known by in a campaign, so it is made and uploaded once: the material and the
- * version, so floors laid with an earlier look keep it.
+ * version of its look, so floors laid with an earlier one keep it.
  */
 export function builtinKey(materialId: string): string {
-  return `${materialId}@${VERSION}`;
+  return `${materialId}@${materialById(materialId).tileVersion ?? 1}`;
 }
 
 /** The material of a built-in texture's key, of any version; null for what is none. */

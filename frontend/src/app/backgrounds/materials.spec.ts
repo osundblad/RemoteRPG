@@ -75,6 +75,31 @@ describe('materials', () => {
     expect(together / (spread(a, ma) * spread(b, mb))).toBeGreaterThan(0.8);
   });
 
+  it.each(['cave-floor', 'dark-cave-floor'])(
+    '%s is drawn in flat colors and ink: most pixels have one of a few colors, a few are much darker',
+    (id) => {
+      const counts = new Map<string, number>();
+      const greens: number[] = [];
+      for (let y = 0; y < 700; y += 5) {
+        for (let x = 0; x < 700; x += 5) {
+          const color = colorAt(id, x, y);
+          const key = color.map(Math.round).join();
+          counts.set(key, (counts.get(key) ?? 0) + 1);
+          greens.push(color[1]);
+        }
+      }
+      // Four levels, each with its worn patches.
+      const common = [...counts.values()].sort((a, b) => b - a).slice(0, 8);
+      const flat = common.reduce((a, b) => a + b, 0) / greens.length;
+      expect(flat).toBeGreaterThan(0.7);
+      greens.sort((a, b) => a - b);
+      const middle = greens[greens.length >> 1];
+      const inked = greens.filter((g) => g < middle * 0.62).length / greens.length;
+      expect(inked).toBeGreaterThan(0.002);
+      expect(inked).toBeLessThan(0.05);
+    },
+  );
+
   it('falls back to the first material for an unknown id', () => {
     expect(materialById('nonsense')).toBe(MATERIALS[0]);
   });

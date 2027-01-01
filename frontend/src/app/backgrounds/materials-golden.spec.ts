@@ -33,9 +33,9 @@ describe('the materials of backgrounds', () => {
   it('look as they always have', () => {
     expect(Object.fromEntries(MATERIALS.map((m) => [m.id, hashOf(m.id)]))).toEqual({
       brick: 'b1eb073f',
-      'cave-floor': 'def782d1',
+      'cave-floor': '7479070f',
       cobblestones: '770407b0',
-      'dark-cave-floor': 'cf8225ee',
+      'dark-cave-floor': '6d1daee7',
       'deep-water': 'f24c678b',
       dirt: '39ba3abe',
       flagstones: '3b244a46',
