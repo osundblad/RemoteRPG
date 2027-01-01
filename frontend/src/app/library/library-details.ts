@@ -313,6 +313,7 @@ const STRIP_LIMIT = 12;
 })
 export class LibraryDetails {
   protected readonly limits = inject(LimitsService).limits;
+  private readonly trashDays = inject(LimitsService).trashDays;
   private readonly libraryApi = inject(LibraryApiService);
   /** The pictures selected, in the order shown. */
   readonly images = input.required<readonly ShownPicture[]>();
@@ -399,7 +400,7 @@ export class LibraryDetails {
   }
 
   protected leftText(trashedAt: string): string {
-    const days = daysLeft(trashedAt, Date.now());
+    const days = daysLeft(trashedAt, Date.now(), this.trashDays().libraryTrashDays);
     return `deleted for good in ${days} day${days === 1 ? '' : 's'}`;
   }
 

@@ -767,6 +767,12 @@ Environment variables used by the app:
 | `RRPG_STORE_LOCKWAIT`                      | `2s`                                         | How long a write of the play state waits for a row something else has locked in the database, before it gives up: what waited in memory is tried again later, and a change saved at once is refused. With its unit, from `1ms` to less than `4s`, or the app does not start |
 | `RRPG_STORE_CAMPAIGNIDLE`                  | `30m`                                        | How long a campaign nobody uses stays in memory, once everything of it is written |
 | `RRPG_STORE_UNWRITTENDIR`                  | (the temporary folder; Compose: `/var/lib/rrpg`) | Where what could not be written when the app stopped is saved, as JSON, for 60 days |
+| `RRPG_STORE_LOGSINMEMORY`                  | `32MB`                                       | About how much of all campaigns' dice and fight logs waits to be written before what comes is no longer kept in them (at most twice this, when many campaigns have a little each); it fills while the database is away. From `4MB` |
+| `RRPG_FOG_THREADS`                         | `2`                                          | Threads that work out what is in view and lit in the background, and as many more for the maps that take long. More suit a server with many processors and many campaigns played at once. `2` to `256` |
+| `RRPG_FOG_REQUESTTHREADS`                  | (half the processors, at least `2`)          | Threads that do it for what requests ask for. `2` to `256` |
+| `RRPG_WEBSOCKET_READPACE`                  | `2MB`                                        | How much one board connection may send at once, and how much a second after that; the rest waits. `64KB` to `1GB` |
+| `RRPG_CAMPAIGNS_TRASHTIME`                 | `30d`                                        | How long a deleted campaign can be restored, in whole days (`1d` to `3650d`). A shorter time counts for those in the trash already too: what has been there for longer is deleted for good soon after the start |
+| `RRPG_LIBRARY_TRASHTIME`                   | `7d`                                         | The same for a picture deleted from the image library |
 
 The sign-in gate for hosting is on only with the `prod` profile (`SPRING_PROFILES_ACTIVE=prod`); see
 [Restricting who can run a game](#restricting-who-can-run-a-game).
@@ -789,7 +795,7 @@ as a file. **Import as new campaign** turns such a file (up to 100 MB) into a ne
 with you as its game master; players join it with its new invitation code. Participants are not exported, so PC tokens come
 back unassigned. Admins find the same on the **All campaigns** page, for every campaign: **Download** on its row, and
 **Import campaign**. A campaign's owner also downloads it, and deletes it, from its **...** on the home page. A deleted
-campaign can be restored from the trash for 30 days; its pictures take room in the database until it is deleted for good. The home
+campaign can be restored from the trash for 30 days (`RRPG_CAMPAIGNS_TRASHTIME`); its pictures take room in the database until it is deleted for good. The home
 page's **Game Master tools** (**Run your own game** without any campaign yet) make a new campaign from a file too
 (**Create from file...**): a campaign file, or a Universal VTT map (`.dd2vtt`, `.df2vtt`, `.uvtt`, or a ZIP holding one), which becomes its first
 map with its walls, doors and lights.

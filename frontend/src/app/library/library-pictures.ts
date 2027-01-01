@@ -2,6 +2,7 @@ import { Component, inject, input, output } from '@angular/core';
 import { LibraryApiService } from '../core/library-api.service';
 import { Icon } from '../ui/icon';
 import { RetryingPicture } from '../ui/retrying-picture';
+import { LimitsService } from '../core/limits';
 import { dayText, daysLeft, sizeText, typeName } from './library-selection';
 import { pictureUrl, ShownPicture } from './shown-picture';
 
@@ -277,6 +278,7 @@ export class LibraryPictures {
   readonly checked = output<PictureClick>();
 
   protected readonly typeName = typeName;
+  private readonly trashDays = inject(LimitsService).trashDays;
   protected readonly sizeText = sizeText;
   protected readonly dayText = dayText;
 
@@ -290,7 +292,7 @@ export class LibraryPictures {
   }
 
   protected leftText(trashedAt: string): string {
-    const days = daysLeft(trashedAt, Date.now());
+    const days = daysLeft(trashedAt, Date.now(), this.trashDays().libraryTrashDays);
     return `${days} day${days === 1 ? '' : 's'} left`;
   }
 }

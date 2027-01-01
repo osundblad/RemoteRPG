@@ -225,7 +225,7 @@ public class LibraryController {
         return library.rename(imageId, body.name());
     }
 
-    /** Moves the picture to the trash, where it waits 7 days before it is deleted for good. */
+    /** Moves the picture to the trash, where it waits some days ({@code TrashTimes}) before it is deleted for good. */
     @DeleteMapping("/images/{imageId}")
     public void delete(@PathVariable UUID imageId, Principal principal) {
         authorization.requireLibraryEditor(principal);

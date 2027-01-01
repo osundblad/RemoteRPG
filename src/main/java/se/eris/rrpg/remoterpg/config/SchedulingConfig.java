@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.config;
 
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.DependsOn;
@@ -7,7 +8,6 @@ import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
-import se.eris.rrpg.remoterpg.service.FogThreads;
 
 /**
  * A dedicated scheduler for the application's {@code @Scheduled} tasks (such as the presence sweep). Named
@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.service.FogThreads;
  */
 @Configuration
 @EnableScheduling
+@EnableConfigurationProperties(FogProperties.class)
 public class SchedulingConfig {
 
     /** The scheduler of what watches whether the games are saved. */
@@ -69,24 +70,24 @@ public class SchedulingConfig {
     }
 
     /**
-     * Works out what is in view and lit for the recalculations. Two threads: it takes a lot of work on a large map, and
-     * must neither hold up the requests that cause it nor take every processor.
+     * Works out what is in view and lit for the recalculations. Two threads unless set: it takes a lot of
+     * work on a large map, and must neither hold up the requests that cause it nor take every processor.
      */
     @Bean
-    ThreadPoolTaskExecutor fogExecutor() {
-        return fogThreads("fog-", FogThreads.AT_ONCE);
+    ThreadPoolTaskExecutor fogExecutor(FogProperties fog) {
+        return fogThreads("fog-", fog.threads());
     }
 
     /** As {@link #fogExecutor}, for what a request asks for: a virtual thread that calculates takes the others' time. */
     @Bean
-    ThreadPoolTaskExecutor fogRequestExecutor() {
-        return fogThreads("fog-request-", FogThreads.REQUESTS_AT_ONCE);
+    ThreadPoolTaskExecutor fogRequestExecutor(FogProperties fog) {
+        return fogThreads("fog-request-", fog.requestThreads());
     }
 
     /** As {@link #fogExecutor}, for the maps that take long, also when a request asks for them. */
     @Bean
-    ThreadPoolTaskExecutor heavyFogExecutor() {
-        return fogThreads("heavy-fog-", FogThreads.AT_ONCE);
+    ThreadPoolTaskExecutor heavyFogExecutor(FogProperties fog) {
+        return fogThreads("heavy-fog-", fog.threads());
     }
 
     private static ThreadPoolTaskExecutor fogThreads(String prefix, int threads) {

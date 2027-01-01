@@ -16,6 +16,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 import se.eris.rrpg.remoterpg.TestTags;
+import se.eris.rrpg.remoterpg.config.FogProperties;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.GameSession;
@@ -202,7 +203,7 @@ class FogThreadsTests {
                 campaign -> campaign.equals(THEIRS) ? THEIRS : user);
         List<String> done = Collections.synchronizedList(new ArrayList<>());
         Semaphore go = new Semaphore(0);
-        CountDownLatch bothTaken = new CountDownLatch(FogThreads.AT_ONCE);
+        CountDownLatch bothTaken = new CountDownLatch(FogProperties.DEFAULTS.threads());
         List<Future<?>> all = new ArrayList<>();
         for (int i = 0; i < 6; i++) {
             UUID campaign = UUID.randomUUID();
@@ -297,7 +298,7 @@ class FogThreadsTests {
             play.campaign(session.getId(), session);
             campaigns.add(session.getId());
         }
-        FogThreads real = new FogThreads(runs, background, runs, heavy, play.order(), play.state(), NO_SIGN_IN);
+        FogThreads real = new FogThreads(runs, background, runs, heavy, play.order(), play.state(), NO_SIGN_IN, FogProperties.DEFAULTS);
         SharedPlaces<?> free = places(real, "requests");
         CountDownLatch end = new CountDownLatch(1);
         CountDownLatch ownersStarted = new CountDownLatch(2);
@@ -331,7 +332,7 @@ class FogThreadsTests {
             campaigns.add(session.getId());
         }
         FogThreads real = new FogThreads(runs, background, runs, heavy, play.order(), play.state(),
-                new RrpgAuthProperties(true, List.of()));
+                new RrpgAuthProperties(true, List.of()), FogProperties.DEFAULTS);
         CountDownLatch end = new CountDownLatch(1);
         CountDownLatch started = new CountDownLatch(2);
         List<Future<Boolean>> all = campaigns.stream().map(campaign -> runs.submit(() ->
@@ -404,8 +405,8 @@ class FogThreadsTests {
     @ValueSource(booleans = {false, true})
     void aRunThatWaitsForAPlaceLeavesItsCampaignsTurnFree(boolean isHeavy) throws Exception {
         CountDownLatch end = new CountDownLatch(1);
-        CountDownLatch started = new CountDownLatch(FogThreads.AT_ONCE);
-        for (int i = 0; i < FogThreads.AT_ONCE; i++) {
+        CountDownLatch started = new CountDownLatch(FogProperties.DEFAULTS.threads());
+        for (int i = 0; i < FogProperties.DEFAULTS.threads(); i++) {
             runs.submit(() -> threads.inBackground(UUID.randomUUID(), isHeavy, () -> {
                 started.countDown();
                 return waitFor(end);
@@ -591,9 +592,9 @@ class FogThreadsTests {
     @Test
     void anOrdinaryMapIsNotBehindTheHeavyOneOfItsCampaign() throws Exception {
         CountDownLatch end = new CountDownLatch(1);
-        CountDownLatch started = new CountDownLatch(FogThreads.AT_ONCE);
+        CountDownLatch started = new CountDownLatch(FogProperties.DEFAULTS.threads());
         List<Future<Boolean>> loads = new ArrayList<>();
-        for (int i = 0; i < FogThreads.AT_ONCE; i++) {
+        for (int i = 0; i < FogProperties.DEFAULTS.threads(); i++) {
             loads.add(runs.submit(() -> threads.onRequest(UUID.randomUUID(), true, () -> {
                 started.countDown();
                 return waitFor(end);
@@ -659,7 +660,7 @@ class FogThreadsTests {
 
     @Test
     void whatARunThrowsIsThrown_andItsPlaceAndTurnAreGivenBack() {
-        for (int i = 0; i <= FogThreads.AT_ONCE; i++) { // one more than there are places
+        for (int i = 0; i <= FogProperties.DEFAULTS.threads(); i++) { // one more than there are places
             assertThatThrownBy(() -> threads.inTurn(MINE, _ -> {
                 throw new IllegalStateException("broken");
             })).isInstanceOf(IllegalStateException.class);
@@ -685,7 +686,7 @@ class FogThreadsTests {
         GameMap first = map(busy, 0);
         GameMap second = map(busy, 1);
         GameMap theirs = map(other, 0);
-        FogThreads threads = new FogThreads(runs, background, requests, heavy, play.order(), play.state(), NO_SIGN_IN);
+        FogThreads threads = new FogThreads(runs, background, requests, heavy, play.order(), play.state(), NO_SIGN_IN, FogProperties.DEFAULTS);
         play.campaign(busy.getId(), busy, first, second, pc(first), pc(second));
         play.campaign(other.getId(), other, theirs, pc(theirs));
         BoardCaches caches = new BoardCaches(new TokenCache(play.state()), new WallCache(play.state()),
@@ -719,9 +720,9 @@ class FogThreadsTests {
 
     /** Takes every place for heavy maps until {@code end}. */
     private List<Future<?>> takeHeavy(CountDownLatch end) throws Exception {
-        CountDownLatch started = new CountDownLatch(FogThreads.AT_ONCE);
+        CountDownLatch started = new CountDownLatch(FogProperties.DEFAULTS.threads());
         List<Future<?>> taken = new ArrayList<>();
-        for (int i = 0; i < FogThreads.AT_ONCE; i++) {
+        for (int i = 0; i < FogProperties.DEFAULTS.threads(); i++) {
             taken.add(runs.submit(() -> threads.inBackground(UUID.randomUUID(), true, () -> {
                 started.countDown();
                 return waitFor(end);
@@ -738,7 +739,7 @@ class FogThreadsTests {
         AtomicBoolean over = new AtomicBoolean();
         AtomicLong longest = new AtomicLong();
         List<Future<?>> all = new ArrayList<>();
-        for (int i = 0; i < FogThreads.AT_ONCE; i++) { // free now and then, but always wanted by many
+        for (int i = 0; i < FogProperties.DEFAULTS.threads(); i++) { // free now and then, but always wanted by many
             for (int j = 0; j < 4; j++) {
                 UUID somebody = UUID.randomUUID();
                 all.add(runs.submit(() -> {
@@ -868,11 +869,43 @@ class FogThreadsTests {
         }
     }
 
+    /** As many campaigns are worked out at the same time as the server is told, each at their own table. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void asManyAreWorkedOutAtOnceAsTheServerIsTold(boolean isHeavy) throws Exception {
+        int told = 4;
+        FogThreads many = new FogThreads(runs, runs, runs, runs, turns, FogThreads.MOST_ORDINARY,
+                UnaryOperator.identity(), Duration.ofSeconds(30), new FogProperties(told, null));
+        AtomicInteger atOnce = new AtomicInteger();
+        CountDownLatch end = new CountDownLatch(1);
+        List<Future<?>> all = new ArrayList<>();
+        try {
+            for (int i = 0; i < told + 2; i++) {
+                UUID campaign = UUID.randomUUID();
+                all.add(runs.submit(() -> many.inBackground(campaign, isHeavy, () -> {
+                    atOnce.incrementAndGet();
+                    try {
+                        return end.await(10, TimeUnit.SECONDS);
+                    } catch (InterruptedException e) {
+                        throw new IllegalStateException(e);
+                    }
+                })));
+            }
+            await().pollDelay(Duration.ofMillis(200)).atMost(Duration.ofSeconds(10)).until(() -> atOnce.get() >= told);
+            assertThat(atOnce).hasValue(told);
+        } finally {
+            end.countDown();
+        }
+        for (Future<?> one : all) {
+            one.get(10, TimeUnit.SECONDS);
+        }
+    }
+
     /** It is logged that the fog of a campaign is late, once for a run, as its table sees the old one meanwhile. */
     @Test
     void aRunThatTriesForLongIsLogged() throws Exception {
         FogThreads threads = new FogThreads(runs, background, requests, heavy, turns, FogThreads.MOST_ORDINARY,
-                UnaryOperator.identity(), Duration.ofMillis(1));
+                UnaryOperator.identity(), Duration.ofMillis(1), FogProperties.DEFAULTS);
         Logger logger = (Logger) LoggerFactory.getLogger(FogThreads.class);
         ListAppender<ILoggingEvent> logged = new ListAppender<>();
         logged.list = new CopyOnWriteArrayList<>();
@@ -886,7 +919,7 @@ class FogThreadsTests {
             try {
                 run = runs.submit(() -> threads.inTurn(MINE, _ -> true));
                 LockSupport.parkNanos(400_000_000); // it has given its place up, and waits for the turn
-                for (int i = 0; i < FogThreads.AT_ONCE; i++) {
+                for (int i = 0; i < FogProperties.DEFAULTS.threads(); i++) {
                     CountDownLatch started = new CountDownLatch(1);
                     taken.add(runs.submit(() -> threads.inBackground(UUID.randomUUID(), false, () -> {
                         started.countDown();
@@ -981,7 +1014,7 @@ class FogThreadsTests {
         private final FogThreads threads = new FogThreads(runs, background, requests, work -> {
             counted.incrementAndGet();
             heavy.execute(work);
-        }, play.order(), play.state(), NO_SIGN_IN);
+        }, play.order(), play.state(), NO_SIGN_IN, FogProperties.DEFAULTS);
         private final FogService fog;
 
         private Table(Duration mostSeeing, Duration longestStop) {
@@ -1012,8 +1045,8 @@ class FogThreadsTests {
         private CountDownLatch takeAll() {
             CountDownLatch end = new CountDownLatch(1);
             AtomicInteger started = new AtomicInteger();
-            for (int i = 0; i < FogThreads.REQUESTS_AT_ONCE + FogThreads.AT_ONCE; i++) {
-                boolean ofRequests = i < FogThreads.REQUESTS_AT_ONCE;
+            for (int i = 0; i < FogProperties.DEFAULTS.requestThreads() + FogProperties.DEFAULTS.threads(); i++) {
+                boolean ofRequests = i < FogProperties.DEFAULTS.requestThreads();
                 runs.submit(() -> {
                     Supplier<Boolean> work = () -> waitFor(end);
                     started.incrementAndGet();
@@ -1022,7 +1055,7 @@ class FogThreadsTests {
                 });
             }
             await().pollDelay(Duration.ofMillis(200))
-                    .until(() -> started.get() == FogThreads.REQUESTS_AT_ONCE + FogThreads.AT_ONCE);
+                    .until(() -> started.get() == FogProperties.DEFAULTS.requestThreads() + FogProperties.DEFAULTS.threads());
             return end;
         }
     }

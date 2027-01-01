@@ -51,4 +51,20 @@ class StorePropertiesTests {
                 .run(context -> assertThat(context).getFailure().rootCause()
                         .hasMessage("rrpg.store durations must not be negative"));
     }
+
+    @Test
+    void theLogsThatWaitMayTakeAsMuchAsIsSaid() {
+        app.run(context -> assertThat(context.getBean(StoreProperties.class).logsInMemory().toMegabytes())
+                .isEqualTo(32));
+        app.withPropertyValues("rrpg.store.logs-in-memory=100MB").run(context ->
+                assertThat(context.getBean(StoreProperties.class).logsInMemory().toMegabytes()).isEqualTo(100));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"0", "-1MB", "3MB", "17GB"})
+    void theAppDoesNotStartWithLessRoomForAllLogsThanOneCampaignsMayTake(String room) {
+        app.withPropertyValues("rrpg.store.logs-in-memory=" + room)
+                .run(context -> assertThat(context).getFailure().rootCause()
+                        .hasMessage("rrpg.store.logs-in-memory must be from 4MB to 16GB"));
+    }
 }

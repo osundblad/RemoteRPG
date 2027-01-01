@@ -19,11 +19,12 @@ class ReadingPaceTests {
 
     private static final long SECOND = 1_000_000_000L;
     private static final long MILLISECOND = 1_000_000L;
+    private static final long A_SECOND = 2 * 1024 * 1024;
     private static final int PIECE = 128 * 1024;
-    private static final long PIECES_AT_ONCE = ReadingPace.AT_ONCE / (128 * 1024);
+    private static final long PIECES_AT_ONCE = A_SECOND / (128 * 1024);
 
     private final AtomicLong now = new AtomicLong(Long.MAX_VALUE - SECOND); // as nanoTime may, it goes past the largest
-    private final ReadingPace pace = new ReadingPace(new ReadingWork(now::get, 4).share(UUID.randomUUID(), UUID.randomUUID()), now::get);
+    private final ReadingPace pace = new ReadingPace(new ReadingWork(now::get, 4).share(UUID.randomUUID(), UUID.randomUUID()), A_SECOND, now::get);
 
     private void sendAllAtOnce() {
         for (int i = 0; i < PIECES_AT_ONCE; i++) {
@@ -35,8 +36,8 @@ class ReadingPaceTests {
     void whatIsSentAtOnceIsReadAtOnce_andWhatComesAfterWaitsForItsTime() {
         sendAllAtOnce();
 
-        assertThat(pace.taken(PIECE)).isEqualTo(SECOND * 128 * 1024 / ReadingPace.A_SECOND);
-        assertThat(pace.taken(PIECE)).as("nobody waited").isEqualTo(2 * SECOND * 128 * 1024 / ReadingPace.A_SECOND);
+        assertThat(pace.taken(PIECE)).isEqualTo(SECOND * 128 * 1024 / A_SECOND);
+        assertThat(pace.taken(PIECE)).as("nobody waited").isEqualTo(2 * SECOND * 128 * 1024 / A_SECOND);
     }
 
     @Test
@@ -51,7 +52,7 @@ class ReadingPaceTests {
         }
 
         double seconds = (now.get() - start) / (double) SECOND;
-        assertThat(bytes / seconds).isBetween(ReadingPace.A_SECOND * 0.99, ReadingPace.A_SECOND * 1.01);
+        assertThat(bytes / seconds).isBetween(A_SECOND * 0.99, A_SECOND * 1.01);
     }
 
     @Test
