@@ -24,17 +24,21 @@ import se.eris.rrpg.remoterpg.fog.Segment;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 
@@ -44,6 +48,9 @@ import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 @Service
 @Transactional
 public class WallCommands {
+
+    /** How near the ends of an erased door another's are when it is put in its place, in board pixels. */
+    private static final double SAME_PLACE = 1;
 
     private final BoardAccess access;
     private final WallRepository walls;
@@ -76,7 +83,8 @@ public class WallCommands {
      * Adds a wall, door, secret door or window. A door, secret door or window placed along plain walls takes their
      * place: the stretch of each it lies along is erased, and what is left on either side stays as walls of their own
      * (put back with the command's undo id, which is kept for a door, secret door or window even when it cut nothing).
-     * The wall added comes first, then the walls it cut. A secret door put in a wall that bends gets that wall's look.
+     * The wall added comes first, then the walls it cut. A secret door put in a wall that bends, or in the place of a
+     * door erased from one, gets that wall's look.
      */
     public List<BoardEvent> addWall(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AddWallCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
@@ -96,14 +104,15 @@ public class WallCommands {
                 }
             }
         }
-        if (cmd.kind() == WallKind.SECRET_DOOR) {
+        if (cmd.kind() != WallKind.WALL) {
             // In a curve it is in line with no wall the players could be shown it as, so it is kept which one it is in
-            cut.keySet().stream().filter(under -> under.curve() != null).findFirst().ifPresent(under -> {
-                wall.setCurveId(under.curve());
-                wall.setColor(under.getColor());
-                wall.setThickness(under.getThickness());
-                wall.setCap(under.getCap());
-            });
+            cut.keySet().stream().filter(under -> under.curve() != null).findFirst()
+                    .or(() -> cut.isEmpty() ? curveOfErasedDoor(wall) : Optional.empty()).ifPresent(under -> {
+                        wall.setCurveId(under.curve());
+                        if (cmd.kind() == WallKind.SECRET_DOOR) {
+                            takeLook(wall, WallDto.from(under));
+                        }
+                    });
         }
         room.requireWallRoom(mapId, wall.lineCount()
                 + cut.entrySet().stream().mapToLong(e -> moreLines(e.getKey(), e.getValue())).sum());
@@ -119,6 +128,38 @@ public class WallCommands {
         }
         fog.autoRecalculate(mapId);
         return events;
+    }
+
+    /**
+     * The wall that bends which this door is put in where a door of it was erased, while that one can be put back: the
+     * piece of it beside them. None anywhere else, as a wall that only happens to end at a door may be one behind it.
+     */
+    private Optional<Wall> curveOfErasedDoor(Wall door) {
+        Set<UUID> curves = undo.deletedWalls(door.getSessionId(), w -> w.getKind() != WallKind.WALL
+                        && w.getCurveId() != null && door.getMapId().equals(w.getMapId())
+                        && (isAt(w, door.getX1(), door.getY1(), door.getX2(), door.getY2())
+                        || isAt(w, door.getX2(), door.getY2(), door.getX1(), door.getY1()))).stream()
+                .map(Wall::getCurveId).collect(Collectors.toSet());
+        return curves.isEmpty() ? Optional.empty() : walls.findByMapIdOrderByCreatedAt(door.getMapId()).stream()
+                .filter(w -> w.getKind() == WallKind.WALL && curves.contains(w.curve())
+                        && (endsAt(w, door.getX1(), door.getY1()) || endsAt(w, door.getX2(), door.getY2())))
+                .findFirst();
+    }
+
+    private static boolean isAt(Wall wall, double x1, double y1, double x2, double y2) {
+        return Math.hypot(wall.getX1() - x1, wall.getY1() - y1) <= SAME_PLACE
+                && Math.hypot(wall.getX2() - x2, wall.getY2() - y2) <= SAME_PLACE;
+    }
+
+    private static boolean endsAt(Wall wall, double x, double y) {
+        return Math.hypot(wall.getX1() - x, wall.getY1() - y) <= SAME_PLACE
+                || Math.hypot(wall.getX2() - x, wall.getY2() - y) <= SAME_PLACE;
+    }
+
+    private static void takeLook(Wall door, WallDto look) {
+        door.setColor(look.color());
+        door.setThickness(look.thickness());
+        door.setCap(look.cap());
     }
 
     /** Adds all segments or none, recalculating the fog once; one event per segment. */
@@ -140,11 +181,13 @@ public class WallCommands {
         }
         room.requireWallRoom(mapId, segments.stream().mapToLong(s -> 1 + (s.bends() == null ? 0 : s.bends().size() / 2))
                 .sum());
+        Map<UUID, UUID> curves = curvesOfCopies(sessionId, cmd);
         List<BoardEvent> events = new ArrayList<>();
         for (AddWallsCommand.WallSegment s : segments) {
             Wall wall = withId(newWall(sessionId, mapId, s.x1(), s.y1(), s.x2(), s.y2(), cmd.kind(),
                     cmd.color(), cmd.thickness(), cmd.cap()), s.id());
             wall.bendAt(rounded(s.bends()));
+            wall.setCurveId(curves.get(s.copyOf()));
             events.add(BoardEvent.wallAdded(mapId, WallDto.from(walls.save(wall))));
         }
         // As in addWall: what was seen of a deleted wall with one of the client's ids is not of these
@@ -152,6 +195,25 @@ public class WallCommands {
                 .toList());
         fog.autoRecalculate(mapId);
         return events;
+    }
+
+    /**
+     * For walls pasted together, which wall that bends the copy of each is in, by the original's id: an id worked out
+     * from that of the original's and the paste's, so it is the same in every command of one paste and new in another.
+     * An original deleted since it was copied counts while it can be put back.
+     */
+    private Map<UUID, UUID> curvesOfCopies(UUID sessionId, AddWallsCommand cmd) {
+        Set<UUID> copied = cmd.pasteId() == null ? Set.of() : cmd.segments().stream()
+                .map(AddWallsCommand.WallSegment::copyOf).filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<UUID, UUID> curves = new HashMap<>();
+        if (copied.isEmpty()) {
+            return curves;
+        }
+        Stream.concat(undo.deletedWalls(sessionId, wall -> copied.contains(wall.getId())).stream(),
+                walls.findByIdsInCampaign(sessionId, copied).stream()).filter(wall -> wall.curve() != null)
+                .forEach(wall -> curves.put(wall.getId(), UUID.nameUUIDFromBytes(
+                        (cmd.pasteId() + "/" + wall.curve()).getBytes(StandardCharsets.UTF_8))));
+        return curves;
     }
 
     private void requireWallKindAndColor(WallKind kind, @Nullable String color) {
@@ -251,6 +313,9 @@ public class WallCommands {
         Map<UUID, WallDto> shownNow = shownAsWalls(secretDoors, mapId);
         for (Wall door : secretDoors) {
             if (!shownNow.get(door.getId()).looksLike(shownBefore.get(door.getId()))) {
+                // Its own look too, so that a copy of it has it where no wall around it is copied
+                takeLook(door, shownNow.get(door.getId()));
+                walls.save(door);
                 events.add(BoardEvent.wallUpdated(mapId, WallDto.from(door)));
             }
         }

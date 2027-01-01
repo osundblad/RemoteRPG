@@ -5,6 +5,7 @@ import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.store.Kinds;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
@@ -21,6 +22,11 @@ public class WallRepository extends MapPlayRepository<Wall> {
 
     public List<Wall> findByMapIdOrderByCreatedAt(UUID mapId) {
         return onMap(mapId, MADE);
+    }
+
+    /** Those of the campaign's walls with these ids, on any of its maps. */
+    public List<Wall> findByIdsInCampaign(UUID campaignId, Collection<UUID> ids) {
+        return ids.stream().flatMap(id -> findIn(campaignId, id).stream()).toList();
     }
 
     /** How many straight lines the map's walls are made of: one each, and one more for each bend. */

@@ -169,9 +169,11 @@ export class BoardCommands {
           bends: wall.bends.map((v, i) => v + (i % 2 === 0 ? dx : dy)),
         }),
         id: crypto.randomUUID(),
+        copyOf: wall.id,
       });
       groups.set(key, group);
     }
+    const pasteId = crypto.randomUUID();
     groups.forEach(({ wall, segments }) =>
       this.wallCommands.addWalls(
         wall.kind,
@@ -179,6 +181,7 @@ export class BoardCommands {
         wall.color,
         wall.thickness ?? 'THIN',
         wall.cap ?? 'ROUND',
+        pasteId,
       ),
     );
     const ids = [...groups.values()].flatMap((g) => g.segments.map((s) => s.id));

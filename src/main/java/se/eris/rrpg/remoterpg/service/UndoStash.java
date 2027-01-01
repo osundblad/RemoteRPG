@@ -548,6 +548,12 @@ public class UndoStash {
         });
     }
 
+    /** The campaign's deleted walls that {@code wanted} takes, as they were, while they can still be put back. */
+    public List<Wall> deletedWalls(UUID sessionId, Predicate<Wall> wanted) {
+        return byUndoId.values().stream().filter(d -> d.sessionId.equals(sessionId))
+                .flatMap(d -> d.walls.stream()).filter(wanted).toList();
+    }
+
     /**
      * Points the campaign's deleted tokens, objects, floors and handouts that show one of the pictures {@code replaced}
      * maps at the one it maps it to, and the maps' pictures kept, now that duplicates were merged: put back, they show

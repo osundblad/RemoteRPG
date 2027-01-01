@@ -44,8 +44,8 @@ public class Wall {
     private @Nullable String bends;
 
     /**
-     * The wall that bent, as it was before it was cut, by its id then: of its pieces, straight ones too, and of a secret
-     * door put in it. Null for all others.
+     * The wall that bent, as it was before it was cut, by its id then: of its pieces, straight ones too, and of a door,
+     * secret door or window put in it. Null for all others.
      */
     private @Nullable UUID curveId;
 
