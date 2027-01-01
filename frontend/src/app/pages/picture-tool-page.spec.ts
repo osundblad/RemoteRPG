@@ -440,11 +440,16 @@ describe('PictureToolPage', () => {
       await page.use('TOKEN');
       await page.press('Add to Lost Mine');
       expect(page.store.uploadImage).not.toHaveBeenCalled();
+      // Until it is there, what it is for stays, and leaving asks first.
+      expect(page.el.querySelector('select')!.disabled).toBe(true);
+      expect(page.fixture.componentInstance.hasUnsavedChanges()).toBe(true);
       answer.next({ settings: { tokenPictureSize: 128 } });
       answer.complete();
       await page.settle(WRITE_DELAY_MS);
       expect(page.maker.draw.mock.lastCall![2].height).toBe(128);
       expect(page.store.uploadImage).toHaveBeenCalledOnce();
+      expect(page.el.querySelector('select')!.disabled).toBe(false);
+      expect(page.fixture.componentInstance.hasUnsavedChanges()).toBe(false);
     });
 
     it("gives a token the campaign's size once it is known which one the tab is in", async () => {

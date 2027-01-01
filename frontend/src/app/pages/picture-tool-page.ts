@@ -246,7 +246,13 @@ export function storedSaving(): { format: SaveFormat; quality: number; shape: Cr
               <h2>Add to the campaign</h2>
               <label class="field"
                 >Use it as
-                <select #kindField name="kind" [value]="kind() ?? ''" (change)="setKind($event)">
+                <select
+                  #kindField
+                  name="kind"
+                  [disabled]="adding()"
+                  [value]="kind() ?? ''"
+                  (change)="setKind($event)"
+                >
                   <option value="" disabled>Choose...</option>
                   @for (use of uses; track use.type) {
                     <option [value]="use.type" [selected]="use.type === kind()">
@@ -518,7 +524,9 @@ export class PictureToolPage implements HasUnsavedChanges {
   );
   private readonly dirty = computed(() => {
     const wanted = this.work.wanted();
-    return !!wanted && wanted !== this.saved() && (!this.work.isWhole() || this.work.share() < 1);
+    const changed = !this.work.isWhole() || this.work.share() < 1;
+    // Left while it is being added, it might not be.
+    return this.adding() || (!!wanted && wanted !== this.saved() && changed);
   });
 
   /** What there is to say of the file beside its size. */
