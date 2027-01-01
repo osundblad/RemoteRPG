@@ -178,16 +178,30 @@ export class MapCommands {
   /**
    * Uploads a picture and makes it the background of a map, the shown one unless another is named; the board takes
    * the picture's size. With an undo id, the server keeps the picture before and the board for the GM's Undo. Resolves
-   * to the stored picture's id.
+   * to the stored picture's id, or to null when it was {@code stillWanted} no more once uploaded, and so was not set.
    */
+  async setMapImage(file: File, mapId?: string, undoId?: string): Promise<string>;
+  async setMapImage(
+    file: File,
+    mapId: string | undefined,
+    undoId: string | undefined,
+    stillWanted: () => boolean,
+  ): Promise<string | null>;
   async setMapImage(
     file: File,
     mapId: string = this.store.requireMapId(),
     undoId?: string,
-  ): Promise<string> {
+    stillWanted = () => true,
+  ): Promise<string | null> {
     const sessionId = this.store.requireSessionId();
     const { width, height } = await imageSize(file);
+    if (this.store.me()?.sessionId !== sessionId) {
+      throw new Error('the campaign it was chosen in is no longer open');
+    }
     const imageId = await this.campaignImages.uploadImage(file, 'BACKGROUND');
+    if (!stillWanted()) {
+      return null;
+    }
     await firstValueFrom(
       this.campaignApi.setMapImage(sessionId, mapId, imageId, width, height, undoId),
     );
@@ -198,13 +212,21 @@ export class MapCommands {
    * Reuses an already stored background image as the shown map's background (no re-upload); with an undo id, as
    * {@link setMapImage}.
    */
-  async setMapImageFromExisting(imageId: string, undoId?: string): Promise<void> {
+  async setMapImageFromExisting(
+    imageId: string,
+    undoId?: string,
+    stillWanted = () => true,
+  ): Promise<boolean> {
     const sessionId = this.store.requireSessionId();
     const mapId = this.store.requireMapId();
     const { width, height } = await imageSizeFromUrl(this.store.imageUrl(imageId));
+    if (!stillWanted()) {
+      return false;
+    }
     await firstValueFrom(
       this.campaignApi.setMapImage(sessionId, mapId, imageId, width, height, undoId),
     );
+    return true;
   }
 
   /**

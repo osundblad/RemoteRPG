@@ -609,7 +609,7 @@ export class BoardActions {
   }
 
   updateObject(command: UpdateObjectCommand): void {
-    this.objectCommands.updateObject(command);
+    this.objects.updateObject(command);
   }
 
   /** Turns an object to an absolute angle in degrees, keeping it where it is. */

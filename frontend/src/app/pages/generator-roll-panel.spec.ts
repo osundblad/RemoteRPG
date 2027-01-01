@@ -66,6 +66,7 @@ function render(
     project: vi.fn(() => of({ id: 'p1', name: 'Mina monster' })),
   };
   const board = {
+    me: signal({ sessionId: 's1' }),
     activeMap: signal<MapState | null>(town),
     ...boardErrors(),
     addToken: vi.fn(),

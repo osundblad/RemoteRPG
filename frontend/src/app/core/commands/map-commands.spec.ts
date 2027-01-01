@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { boardSession } from '../../../testing/board-session';
+import { stubPictureSizes } from '../../../testing/picture-sizes';
+import { boardSession, GM } from '../../../testing/board-session';
 import { BoardStore } from '../board.store';
 import { MapCommands } from './map-commands';
 
@@ -163,6 +164,38 @@ describe('MapCommands', () => {
     expect(api.setMapImage).toHaveBeenLastCalledWith('s1', 'm1', 'img-1', 1400, 1050, 'u1');
   });
 
+  it('uploads no picture once the campaign it was chosen in has been left', async () => {
+    const api = {
+      uploadImage: vi.fn(() => of({ imageId: 'img-1' })),
+      setMapImage: vi.fn(() => of(undefined)),
+    };
+    const { store } = await boardSession({ api });
+    vi.stubGlobal('createImageBitmap', async () => {
+      store.enter({ ...GM, sessionId: 's2' });
+      return { width: 700, height: 700, close: vi.fn() };
+    });
+    const setting = TestBed.inject(MapCommands).setMapImage(new File(['png'], 'a.png'), 'm1');
+    await expect(setting).rejects.toThrow('no longer open');
+    expect(api.uploadImage).not.toHaveBeenCalled();
+  });
+
+  it('sets no uploaded picture that is not wanted any more', async () => {
+    let wanted = true;
+    const api = {
+      uploadImage: vi.fn(() => {
+        wanted = false;
+        return of({ imageId: 'img-1' });
+      }),
+      setMapImage: vi.fn(() => of(undefined)),
+    };
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 700, height: 700, close: vi.fn() }));
+    await boardSession({ api });
+    const file = new File(['png'], 'a.png');
+    const maps = TestBed.inject(MapCommands);
+    expect(await maps.setMapImage(file, 'm1', 'u1', () => wanted)).toBeNull();
+    expect(api.setMapImage).not.toHaveBeenCalled();
+  });
+
   it('puts a stored picture in place of one of the same size', async () => {
     const api = { setMapImage: vi.fn(() => of(undefined)) };
     await boardSession({ api });
@@ -245,6 +278,20 @@ describe('MapCommands', () => {
 
     expect(api.setMapImage).toHaveBeenCalledWith('s1', 'm1', 'img-2', 700, 350, 'u1');
     expect(api.clearMapImage).toHaveBeenCalledWith('s1', 'm1', 'u2');
+  });
+
+  it('sets no picture the campaign has that is not wanted any more once loaded', async () => {
+    stubPictureSizes(() => ({ width: 700, height: 700 }));
+    const api = {
+      imageUrl: (_s: string, id: string) => id,
+      setMapImage: vi.fn(() => of(undefined)),
+    };
+    await boardSession({ api });
+    const maps = TestBed.inject(MapCommands);
+    expect(await maps.setMapImageFromExisting('img-2', 'u1', () => false)).toBe(false);
+    expect(api.setMapImage).not.toHaveBeenCalled();
+    expect(await maps.setMapImageFromExisting('img-2', 'u1')).toBe(true);
+    expect(api.setMapImage).toHaveBeenCalledOnce();
   });
 
   it('says so when a picture the campaign has does not load', async () => {

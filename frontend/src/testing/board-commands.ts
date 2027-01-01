@@ -68,7 +68,7 @@ export function setupBoardCommands() {
     seesAsGm: signal(true),
     viewAsPlayers: signal(false),
     /** The board is the GM's, and as the server has it. */
-    maySaveTexts: signal(true),
+    boardIsCurrent: signal(true),
     viewer: signal<{ role: 'GM' | 'PLAYER'; participantId: string }>({
       role: 'GM',
       participantId: 'g1',

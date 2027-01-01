@@ -22,13 +22,13 @@ const original = new File(['x'.repeat(10_240)], 'cave.png');
 function setup() {
   const uploadImage = vi.fn(async (file: File, _type: string) => `id of ${file.name}`);
   const viewAsPlayers = signal(false);
-  const maySaveTexts = signal(true);
+  const boardIsCurrent = signal(true);
   const me = signal<{ sessionId: string } | null>({ sessionId: 'mine' });
   TestBed.configureTestingModule({
     providers: [
       {
         provide: BoardStore,
-        useValue: { me, viewAsPlayers, maySaveTexts, requireSessionId: () => me()!.sessionId },
+        useValue: { me, viewAsPlayers, boardIsCurrent, requireSessionId: () => me()!.sessionId },
       },
       { provide: CampaignImages, useValue: { uploadImage } },
       { provide: PICTURE_LIGHTENER, useValue: lighten },
@@ -40,7 +40,7 @@ function setup() {
     uploadImage,
     me,
     viewAsPlayers,
-    maySaveTexts,
+    boardIsCurrent,
     useOriginal: vi.fn<UseOriginal>(() => true),
   };
 }
@@ -84,11 +84,11 @@ describe('PictureUploads', () => {
   });
 
   it('puts no original on a board that is not the GM’s, or is not loaded, but offers it again', async () => {
-    const { uploads, notices, uploadImage, viewAsPlayers, maySaveTexts, useOriginal } = setup();
+    const { uploads, notices, uploadImage, viewAsPlayers, boardIsCurrent, useOriginal } = setup();
     const offered = (text: string) => ({ text, action: { label: 'Use the original' } });
     await uploads.upload(original, 'OBJECT', useOriginal);
     viewAsPlayers.set(true);
-    maySaveTexts.set(false);
+    boardIsCurrent.set(false);
     notices.act(notices.notices()[0].id);
     expect(notices.notices()).toMatchObject([offered(LEAVE_PLAYER_VIEW)]);
     // Player view is left, but the board is still the players'.
@@ -98,27 +98,95 @@ describe('PictureUploads', () => {
     expect(uploadImage).toHaveBeenCalledOnce();
 
     // Nor when the connection is lost while the original is on its way.
-    maySaveTexts.set(true);
+    boardIsCurrent.set(true);
     uploadImage.mockImplementationOnce(async () => {
-      maySaveTexts.set(false);
+      boardIsCurrent.set(false);
       return 'original';
     });
     notices.act(notices.notices()[0].id);
     await vi.waitFor(() => expect(notices.notices()).toMatchObject([offered(BOARD_NOT_LOADED)]));
     expect(useOriginal).not.toHaveBeenCalled();
 
-    maySaveTexts.set(true);
+    boardIsCurrent.set(true);
     notices.act(notices.notices()[0].id);
     await vi.waitFor(() => expect(useOriginal).toHaveBeenCalledOnce());
   });
 
   it('puts an original that is not for the board in place whatever that shows', async () => {
-    const { uploads, notices, viewAsPlayers, maySaveTexts, useOriginal } = setup();
+    const { uploads, notices, viewAsPlayers, boardIsCurrent, useOriginal } = setup();
     viewAsPlayers.set(true);
-    maySaveTexts.set(false);
+    boardIsCurrent.set(false);
     await uploads.upload(original, 'BACKGROUND', useOriginal, { onBoard: false });
     notices.act(notices.notices()[0].id);
     await vi.waitFor(() => expect(useOriginal).toHaveBeenCalledOnce());
+  });
+
+  it('uploads an original once, however often it is asked for before the board is there', async () => {
+    const { uploads, notices, uploadImage, boardIsCurrent, useOriginal } = setup();
+    await uploads.upload(original, 'OBJECT', useOriginal);
+    uploadImage.mockImplementationOnce(async () => {
+      boardIsCurrent.set(false);
+      return 'the original';
+    });
+    notices.act(notices.notices()[0].id);
+    await vi.waitFor(() => expect(notices.notices()[0]?.text).toBe(BOARD_NOT_LOADED));
+    boardIsCurrent.set(true);
+    notices.act(notices.notices()[0].id);
+    await vi.waitFor(() =>
+      expect(useOriginal).toHaveBeenCalledExactlyOnceWith('the original', 'id of cave.jpg'),
+    );
+    expect(uploadImage.mock.calls.filter(([file]) => file === original)).toHaveLength(1);
+  });
+
+  it.each(['made smaller', 'uploaded'])(
+    'gives no picture for a thing another was chosen for while it was %s, and says so',
+    async (when) => {
+      const { uploads, notices, uploadImage, useOriginal } = setup();
+      const choose = () => uploads.choose('handout a');
+      if (when === 'uploaded') {
+        uploadImage.mockImplementationOnce(async () => (choose(), 'late'));
+      } else {
+        lighten.mockImplementationOnce(async () => (choose(), small));
+      }
+      expect(
+        await uploads.uploadFor(uploads.choose('handout a'), original, 'HANDOUT', useOriginal),
+      ).toBeNull();
+      expect(uploadImage).toHaveBeenCalledTimes(when === 'uploaded' ? 1 : 0);
+      expect(notices.notices().map((n) => n.text)).toEqual([
+        'cave.png was not used, as something else was chosen after it.',
+      ]);
+    },
+  );
+
+  it('takes a choice for another thing, or in another campaign, for none of this one', async () => {
+    const { uploads, me } = setup();
+    const isLatest = uploads.choose('map m1');
+    uploads.choose('map m2');
+    me.set({ sessionId: 'another' });
+    uploads.choose('map m1');
+    expect(isLatest()).toBe(true);
+    me.set({ sessionId: 'mine' });
+    uploads.choose('map m1');
+    expect(isLatest()).toBe(false);
+  });
+
+  it('offers no original of a picture the board could not take', async () => {
+    const { uploads, notices, boardIsCurrent, useOriginal } = setup();
+    boardIsCurrent.set(false);
+    await expect(
+      uploads.uploadFor(uploads.choose('object o'), original, 'OBJECT', useOriginal),
+    ).rejects.toThrow('Choose the picture again');
+    expect(notices.notices()).toEqual([]);
+    const elsewhere = { onBoard: false };
+    expect(
+      await uploads.uploadFor(
+        uploads.choose('campaign'),
+        original,
+        'BACKGROUND',
+        useOriginal,
+        elsewhere,
+      ),
+    ).toBe('id of cave.jpg');
   });
 
   it('says so when the original could not be put back', async () => {
@@ -135,7 +203,7 @@ describe('PictureUploads', () => {
   });
 
   it('uploads nothing once the campaign it was chosen in has been left', async () => {
-    const { uploads, notices, uploadImage, me, maySaveTexts, useOriginal } = setup();
+    const { uploads, notices, uploadImage, me, boardIsCurrent, useOriginal } = setup();
     lighten.mockImplementationOnce(async () => {
       me.set({ sessionId: 'another' });
       return small;
@@ -145,7 +213,7 @@ describe('PictureUploads', () => {
 
     await uploads.upload(original, 'FLOOR', useOriginal);
     me.set(null);
-    maySaveTexts.set(false); // nor is there a board
+    boardIsCurrent.set(false); // nor is there a board
     notices.act(notices.notices()[0].id);
     await vi.waitFor(() =>
       expect(notices.notices()).toMatchObject([

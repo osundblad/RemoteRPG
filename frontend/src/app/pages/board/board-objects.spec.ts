@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { MapObject, MapState } from '../../core/models';
+import { MapObject, MapState, UpdateObjectCommand } from '../../core/models';
 import { NewObject } from '../../board/panels/object-panel';
 import { setupBoardCommands as setup } from '../../../testing/board-commands';
 import { NoticeService } from '../../ui/notices';
@@ -71,12 +71,39 @@ describe('BoardObjects', () => {
     );
   });
 
+  it('leaves a picture chosen or taken away while another was uploaded', async () => {
+    const { objects, store, maps, upload } = setup();
+    const inn = { id: 'inn', name: 'Inn', imageId: 'old', overheadImageId: 'roof' };
+    maps.update(([m1, m2]) => [{ ...m1, objects: [inn] } as unknown as MapState, m2]);
+    const file = new File(['x'], 'inn.png');
+    const change = (to: object) =>
+      objects.updateObject({ objectId: 'inn', ...inn, ...to } as unknown as UpdateObjectCommand);
+
+    const inside = objects.setObjectPicture({ objectId: 'inn', file });
+    await vi.waitFor(() => expect(store.uploadImage).toHaveBeenCalled());
+    change({ imageId: null });
+    await upload('late');
+    await inside;
+    expect(store.updateObject).toHaveBeenCalledOnce(); // the change alone
+
+    // Another change of the object, or of its other picture, is no choice of this one.
+    const roof = objects.setObjectPicture({ objectId: 'inn', file, overhead: true });
+    change({ name: 'Old inn' });
+    change({ imageId: 'chosen' });
+    await upload('new roof');
+    await roof;
+    expect(store.updateObject).toHaveBeenLastCalledWith(
+      expect.objectContaining({ overheadImageId: 'new roof' }),
+      'm1',
+    );
+  });
+
   it('sends no object as a board that is not loaded has it, and says to choose the picture again', async () => {
     const { objects, store, maps, upload } = setup();
     const inn = { id: 'inn', name: 'Inn', imageId: null, overheadImageId: null, revealed: true };
     maps.update(([m1, m2]) => [{ ...m1, objects: [inn] } as unknown as MapState, m2]);
     const done = objects.setObjectPicture({ objectId: 'inn', file: new File(['x'], 'inn.png') });
-    store.maySaveTexts.set(false);
+    store.boardIsCurrent.set(false);
     await upload('img');
     await done;
     expect(store.updateObject).not.toHaveBeenCalled();

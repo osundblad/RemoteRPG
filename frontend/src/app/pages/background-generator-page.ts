@@ -28,6 +28,7 @@ import { BackgroundSettings, PATCH_SIZES } from '../backgrounds/settings';
 import { newSeed } from '../objects/noise';
 import { BackgroundDesigns } from '../core/background-designs.service';
 import { BoardStore } from '../core/board.store';
+import { pictureOfMap, PictureUploads } from '../uploads/picture-uploads.service';
 import { MapCommands } from '../core/commands/map-commands';
 import { downloadBlob } from '../core/download';
 import { readString, writeJson } from '../core/storage';
@@ -688,6 +689,7 @@ export class BackgroundGeneratorPage {
 
   private readonly store = inject(BoardStore);
   private readonly mapCommands = inject(MapCommands);
+  private readonly pictures = inject(PictureUploads);
   private readonly rendering = inject(BackgroundRendering);
   private readonly designs = inject(BackgroundDesigns);
 
@@ -917,15 +919,21 @@ export class BackgroundGeneratorPage {
       return;
     }
     const design = this.design();
+    const campaign = this.store.me()?.sessionId;
+    const isLatest = this.pictures.choose(pictureOfMap(map.id));
     const file = await this.generate(design);
-    if (!file) {
-      return;
+    if (!file || this.store.me()?.sessionId !== campaign) {
+      return; // or it was for the campaign left since
     }
-    let imageId: string;
+    let imageId: string | null;
     try {
-      imageId = await this.mapCommands.setMapImage(file, map.id);
+      imageId = await this.mapCommands.setMapImage(file, map.id, undefined, isLatest);
     } catch (e) {
       this.error.set(uploadFailure('background', e));
+      return;
+    }
+    if (!imageId) {
+      this.note.set(`Another picture was chosen for ${map.name} meanwhile.`);
       return;
     }
     this.note.set(`Now the background of ${map.name}.`);

@@ -228,7 +228,10 @@ export class BoardFloors {
     const imageId = await this.imageOf(texture);
     const tileSquares = await this.squaresOf(texture);
     const now = this.topFirst().find((f) => f.id === floor.id);
-    if (imageId && now) {
+    if (imageId && now && !this.store.boardIsCurrent()) {
+      // The whole floor is sent, which the board here may have as it was.
+      this.store.showError('The board was not loaded just then. Choose the texture again.');
+    } else if (imageId && now) {
       // A name that was only the old texture's follows.
       const image = this.textures()?.find((i) => i.id === now.imageId);
       const name = image && now.name === image.name ? nameOf(texture) : now.name;

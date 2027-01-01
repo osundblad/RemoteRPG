@@ -1,5 +1,7 @@
 const END = 0xd9;
 const PASS = 0xda;
+/** How many parts a picture may be of, those passed over too: cameras and programs write some hundreds at most. */
+const MAX_PARTS = 5000;
 
 /** A JPEG's first picture: how much there is to read in it, and a file of its parts alone. */
 export interface JpegPicture {
@@ -17,7 +19,7 @@ export interface JpegPicture {
  * its colors are written, its color profile and which way it is turned. Browsers read more of what a file holds, such
  * as a second picture that says how bright the first is, however large that is: given these parts, they read what is
  * counted here and nothing else. Null when it is no JPEG, one without a size, or one written in a way that browsers do
- * not read but show as an empty picture (arithmetic coding).
+ * not read but show as an empty picture (arithmetic coding), or one of very many parts, which take long to put together.
  */
 export function firstPicture(data: Uint8Array<ArrayBuffer>): JpegPicture | null {
   if (data[0] !== 0xff || data[1] !== 0xd8) {
@@ -26,9 +28,13 @@ export function firstPicture(data: Uint8Array<ArrayBuffer>): JpegPicture | null 
   let width = 0;
   let height = 0;
   let passes = 0;
+  let read = 0;
   const parts = [data.subarray(0, 2)];
   let at = nextMarker(data, 2);
   while (at < data.length && hasLength(data[at + 1])) {
+    if (++read > MAX_PARTS) {
+      return null;
+    }
     const marker = data[at + 1];
     const end = at + 2 + Math.max(2, (data[at + 2] << 8) | data[at + 3]);
     const next = nextMarker(data, end);

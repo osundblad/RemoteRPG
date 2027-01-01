@@ -1502,10 +1502,14 @@ export class CampaignCreaturesEditor {
     const names = clean.map((c) => formTableName(c.form));
     const hitPoints = this.context().hitPoints;
     let plan = this.bodies.plan(names);
+    const campaign = this.store.me()?.sessionId;
     const done = await this.saveRun.run(async () => {
       // A Save before the table projects were read would bring nothing.
       if (names.some((n) => n) && !this.library.projectsLoaded()) {
         await this.library.loadProjects().catch(() => undefined);
+        if (this.store.me()?.sessionId !== campaign) {
+          throw new Error('The campaign they are for is no longer open.');
+        }
         plan = this.bodies.plan(names);
       }
       const hitLocationTables = this.bodies.copies(plan.bring);
@@ -1538,8 +1542,10 @@ export class CampaignCreaturesEditor {
     if (!files.length) {
       return;
     }
+    const campaign = this.store.requireSessionId();
     const read = await readCreatureFiles(await fileData(files));
     await this.merge(
+      campaign,
       read.creatures,
       [...read.ignored, ...read.problems],
       'replace',
@@ -1554,8 +1560,9 @@ export class CampaignCreaturesEditor {
       name: f.name,
       bytes: encoder.encode(f.text),
     }));
+    const campaign = this.store.requireSessionId();
     const read = await readCreatureFiles(data);
-    await this.merge(read.creatures, [...read.ignored, ...read.problems], 'keep', [
+    await this.merge(campaign, read.creatures, [...read.ignored, ...read.problems], 'keep', [
       `${DRAGONBANE_CREATURES.system} creatures`,
     ]);
   }
@@ -1573,17 +1580,21 @@ export class CampaignCreaturesEditor {
    * Puts creatures read from files in the list, uploading their pictures: one with a name the list has replaces its
    * form and look ({@code 'replace'}) or is passed over ({@code 'keep'}); the rest are added while there is room. A
    * file of before that named a table project's form gets a copy of it. The pictures go up first and the list is
-   * changed after, as it is then, so what the GM changes meanwhile stays.
+   * changed after, as it is then, so what the GM changes meanwhile stays. They are for the {@code campaign} they were
+   * chosen in.
    */
   private async merge(
+    campaign: string,
     incoming: readonly CreatureFile[],
     ignored: string[],
     same: 'replace' | 'keep',
     from: string[],
   ): Promise<void> {
+    if (this.store.me()?.sessionId !== campaign) {
+      return; // left while the files were read
+    }
     const key = (name: string) => name.trim().toLowerCase();
     const imageIds = new Map<CreatureFile, string>();
-    const campaign = this.store.requireSessionId();
     let smaller = 0;
     // The names the list will have, so pictures go up only for the creatures that will be added or replaced.
     const planned = new Set(this.draft().map((r) => key(r.creature.name)));
@@ -1607,6 +1618,10 @@ export class CampaignCreaturesEditor {
           ignored.push(`${file.name}: ${uploadFailure('picture', e)}`);
         }
       }
+    }
+    if (this.store.me()?.sessionId !== campaign) {
+      this.notices.warning('No creatures were added: the campaign they are for is no longer open.');
+      return;
     }
     let added = 0;
     let replaced = 0;

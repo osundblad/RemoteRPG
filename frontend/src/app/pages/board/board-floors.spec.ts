@@ -42,7 +42,7 @@ describe('BoardFloors', () => {
       me: signal({ sessionId: 's1' }),
       requireSessionId: () => 's1',
       viewAsPlayers: signal(false),
-      maySaveTexts: () => true,
+      boardIsCurrent: signal(true),
       activeMap: map,
       board: computed(() => ({ maps: [map()] })),
       activeMapId: computed(() => map()?.id),
@@ -240,6 +240,16 @@ describe('BoardFloors', () => {
         'm1',
       );
       expect(floors.textures()![0]).toMatchObject({ id: 'original', name: 'Red tiles' });
+    });
+
+    it('is not picked for a floor as a board that is not loaded has it', async () => {
+      const old = { id: 'f1', imageId: 'old', name: 'Old' } as unknown as Floor;
+      const { floors, store } = setup([image('old'), image('new')], [old]);
+      floors.select('f1');
+      store.boardIsCurrent.set(false);
+      await floors.pick({ imageId: 'new', name: 'New' });
+      expect(store.updateFloor).not.toHaveBeenCalled();
+      expect(store.latestError()?.text).toContain('Choose the texture again');
     });
 
     it('of the campaign’s own is deleted, and the next floor gets the default if it was to have it', async () => {

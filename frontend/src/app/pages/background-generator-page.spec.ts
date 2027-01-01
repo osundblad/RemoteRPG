@@ -8,6 +8,7 @@ import { BackgroundSettings } from '../backgrounds/background-renderer';
 import { BackgroundRendering } from '../backgrounds/background-rendering';
 import { BackgroundDesign, designOf, Feature, newFeature } from '../backgrounds/design';
 import { BackgroundDesigns, StoredBackgroundDesign } from '../core/background-designs.service';
+import { pictureOfMap, PictureUploads } from '../uploads/picture-uploads.service';
 import { MapCommands } from '../core/commands/map-commands';
 import { MapState } from '../core/models';
 import { setTabParticipant } from '../core/tab-login';
@@ -39,7 +40,7 @@ function render(
     loaded ? [mapOf('m1', 'Forest', 24, 16), mapOf('m2', 'Cave', 10, 10, 'img-0')] : null,
   );
   const store = {
-    me: signal(role && { role }),
+    me: signal(role && { role, sessionId: 's1' }),
     isGm: signal(role === 'GM'),
     board: computed(() => (maps() ? { maps: maps()! } : null)),
     restore: vi.fn(async () => true),
@@ -52,7 +53,16 @@ function render(
       return file;
     }),
   };
-  const mapCommands = { setMapImage: vi.fn(async (_file: File, _mapId?: string) => 'img-1') };
+  const mapCommands = {
+    setMapImage: vi.fn(
+      async (
+        _file: File,
+        _mapId?: string,
+        _undoId?: string,
+        stillWanted = () => true,
+      ): Promise<string | null> => (stillWanted() ? 'img-1' : null),
+    ),
+  };
   const designs = {
     load: vi.fn(async (_mapId: string) => stored),
     save: vi.fn(
@@ -240,9 +250,40 @@ describe('BackgroundGeneratorPage', () => {
     await settled();
 
     expect(rendering.generate).toHaveBeenCalledWith(design(), expect.any(Function));
-    expect(mapCommands.setMapImage).toHaveBeenCalledWith(file, 'm1');
+    expect(mapCommands.setMapImage).toHaveBeenCalledWith(
+      file,
+      'm1',
+      undefined,
+      expect.any(Function),
+    );
     expect(el.querySelector('.note')?.textContent?.trim()).toBe('Now the background of Forest.');
     expect(designs.save).toHaveBeenCalledWith('m1', designOf(settings()), 'img-1');
+  });
+
+  it('leaves the map alone when another picture was chosen for it, or the campaign left, meanwhile', async () => {
+    const { click, settled, rendering, mapCommands, designs, file, el, store } = render('GM', 'm1');
+    const pictures = TestBed.inject(PictureUploads);
+    const upload = pictures.choose(pictureOfMap('m1'));
+    rendering.generate.mockImplementationOnce(async () => {
+      expect(upload()).toBe(false); // one still being uploaded gives way to this
+      pictures.choose(pictureOfMap('m1'));
+      return file;
+    });
+    click("Use as the map's background");
+    await settled();
+    await vi.waitFor(() =>
+      expect(el.querySelector('.note')?.textContent).toContain('Another picture was chosen'),
+    );
+    expect(designs.save).not.toHaveBeenCalled();
+
+    mapCommands.setMapImage.mockClear();
+    rendering.generate.mockImplementationOnce(async () => {
+      store.me.set({ role: 'GM', sessionId: 's2' });
+      return file;
+    });
+    click("Use as the map's background");
+    await settled();
+    expect(mapCommands.setMapImage).not.toHaveBeenCalled();
   });
 
   it("goes on from the map's design, and offers to match the board where its size differs", async () => {

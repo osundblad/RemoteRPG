@@ -85,12 +85,16 @@ export class CreatureBodies {
     if (!this.needs(names)) {
       return NOTHING_BROUGHT;
     }
+    const campaign = this.store.me()?.sessionId;
     if (!this.library.projectsLoaded()) {
       await this.library.loadProjects().catch(() => undefined);
     }
     let plan = this.plan(names);
     if (plan.none.length && projectId) {
       plan = this.plan(names, await this.projectBodies(projectId));
+    }
+    if (this.store.me()?.sessionId !== campaign) {
+      return NOTHING_BROUGHT; // left while they were read
     }
     if (!plan.bring.length) {
       return { ...NOTHING_BROUGHT, full: plan.full };

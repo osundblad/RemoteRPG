@@ -586,6 +586,7 @@ describe('AddTokenPanel', () => {
         root,
         library,
         board,
+        me,
         addHitLocationTables,
         emitted,
         name,
@@ -622,6 +623,40 @@ describe('AddTokenPanel', () => {
       book()!.click();
       fixture.detectChanges();
       expect(root.querySelector('[role=listbox]')).toBeNull();
+    });
+
+    it('adds no creature when the campaign was left while it was rolled', async () => {
+      const { openBook, root, add, settle, emitted, me, fixture } = adding([orc]);
+      await settle();
+      openBook();
+      root.querySelector<HTMLElement>('li[role=option]')!.click();
+      fixture.detectChanges();
+      add();
+      me.set({ participantId: 'p1', sessionId: 's2' });
+      await settle();
+      expect(emitted).toEqual([]);
+
+      add(); // in the campaign open now
+      await settle();
+      expect(emitted).toHaveLength(1);
+    });
+
+    it('brings no hit location tables when the campaign was left while it was rolled', async () => {
+      const made = adding([{ ...orc, form: 'hp:\n  table: Kentaurer\n' }], {
+        tables: {
+          hitPoints: hitPointsWith('Humanoid'),
+          bodies: projectBodies('Drakar & Demoner', 'Kentaurer'),
+        },
+      });
+      await made.settle();
+      made.openBook();
+      made.root.querySelector<HTMLElement>('li[role=option]')!.click();
+      made.fixture.detectChanges();
+      made.add();
+      made.me.set({ participantId: 'p1', sessionId: 's2' });
+      await made.settle();
+      expect(made.addHitLocationTables).not.toHaveBeenCalled();
+      expect(made.emitted).toEqual([]);
     });
 
     it("asks for a small copy of each creature's picture, in the list and on the chip of the one picked", async () => {

@@ -12,6 +12,9 @@ import { SaveRun } from '../ui/save-run';
 /** How large the picture shows here, in pixels (the server's nearest small copy). */
 const PREVIEW_SIZE = 256;
 
+/** What a picture is chosen for here. */
+const CAMPAIGN_PICTURE = 'campaign';
+
 /**
  * GM: the campaign's picture, shown with it on the home page of everybody in it: the picture of one of its maps, or
  * another picture (uploaded, one of the campaign's, or from the library); the trash can takes it away.
@@ -147,6 +150,7 @@ export class CampaignPictureEditor {
 
   /** Makes the image the campaign's picture, or (null) takes it away. */
   protected async choose(imageId: string | null): Promise<void> {
+    this.pictures.choose(CAMPAIGN_PICTURE); // counts over one still being uploaded
     await this.saveRun.run(
       () => this.campaignCommands.setCampaignPicture(imageId),
       'Could not save the picture.',
@@ -156,7 +160,8 @@ export class CampaignPictureEditor {
   /** Uploads the file as one of the campaign's pictures, and makes it the campaign's picture. */
   protected async upload(file: File): Promise<void> {
     await this.saveRun.run(async () => {
-      const imageId = await this.pictures.upload(
+      const imageId = await this.pictures.uploadFor(
+        this.pictures.choose(CAMPAIGN_PICTURE),
         file,
         'BACKGROUND',
         async (original, small) => {
@@ -168,7 +173,9 @@ export class CampaignPictureEditor {
         },
         { onBoard: false },
       );
-      await this.campaignCommands.setCampaignPicture(imageId);
+      if (imageId) {
+        await this.campaignCommands.setCampaignPicture(imageId);
+      }
     }, 'Could not upload the picture.');
   }
 }

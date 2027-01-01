@@ -311,21 +311,32 @@ export class BoardHandouts {
   }
 
   protected save(id: string, edit: Partial<HandoutEdit>): void {
+    if ('imageId' in edit) {
+      this.pictures.choose(`handout ${id}`); // counts over one still being uploaded
+    }
     this.commands.update({ handoutId: id, ...edit });
   }
 
   protected async upload(id: string, file: File): Promise<void> {
     try {
-      const imageId = await this.pictures.upload(file, 'HANDOUT', (original, small) => {
-        // As the board has it now: the notice outlives this page, and with it the handouts it was given.
-        const handouts = this.store.board()?.handouts;
-        const still = handouts?.find((h) => h.id === id)?.imageId === small;
-        if (still) {
-          this.save(id, { imageId: original });
-        }
-        return still;
-      });
-      this.save(id, { imageId });
+      const imageId = await this.pictures.uploadFor(
+        this.pictures.choose(`handout ${id}`),
+        file,
+        'HANDOUT',
+        (original, small) => {
+          // As the board has it now: the notice outlives this page, and with it the handouts it was given.
+          const handouts = this.store.board()?.handouts;
+          const still = handouts?.find((h) => h.id === id)?.imageId === small;
+          if (still) {
+            // Not by save: that is a choice, which one made since the button was pressed would give way to.
+            this.commands.update({ handoutId: id, imageId: original });
+          }
+          return still;
+        },
+      );
+      if (imageId) {
+        this.save(id, { imageId });
+      }
     } catch (e) {
       this.store.showError(uploadFailure('handout picture', e));
     }

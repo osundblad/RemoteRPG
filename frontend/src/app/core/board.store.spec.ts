@@ -36,6 +36,7 @@ import {
   SessionSettings,
   Token,
 } from './models';
+import { boardSession, campaignSnapshot } from '../../testing/board-session';
 import { LimitsService } from './limits';
 import { RejoinKeysService } from './rejoin-keys.service';
 import { setTabParticipant, tabParticipant } from './tab-login';
@@ -1868,5 +1869,32 @@ describe('BoardStore', () => {
       expect(told()).toEqual([]);
       expect(store.board()?.signals).toEqual({ away: ['p-dan'], hands: ['p-cara'] });
     });
+  });
+});
+
+describe('boardIsCurrent', () => {
+  afterEach(() => localStorage.clear());
+
+  it('is not while the board is loaded again, as what others change waits for that', async () => {
+    const again = new Subject<BoardSnapshot>();
+    const loads: Observable<BoardSnapshot>[] = [of(campaignSnapshot()), again];
+    const { store, refuse, event, shownMap } = await boardSession({
+      api: { board: () => loads.shift()! },
+    });
+    const [chest] = shownMap().objects;
+    expect(store.boardIsCurrent()).toBe(true);
+
+    refuse('No such thing'); // loads the board again
+    event({ type: 'OBJECT_UPDATED', mapId: 'm1', object: { ...chest, name: 'Trap' } });
+    expect(shownMap().objects[0].name).toBe(chest.name);
+    expect(store.maySaveTexts()).toBe(true);
+    expect(store.boardIsCurrent()).toBe(false);
+
+    again.next(campaignSnapshot());
+    again.complete();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(shownMap().objects[0].name).toBe('Trap');
+    expect(store.boardIsCurrent()).toBe(true);
+    store.goHome();
   });
 });
