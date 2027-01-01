@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.ws;
 
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.messaging.Message;
@@ -30,6 +31,7 @@ import java.util.UUID;
  * broker's and the one of the users' destinations. Only the app's handles a command to {@code /app/...}; the others
  * pass it by, so the turn is taken for the app's handler alone, not once for each.
  */
+@Slf4j
 @Component
 public class CampaignOrderInterceptor implements ExecutorChannelInterceptor {
 
@@ -67,12 +69,22 @@ public class CampaignOrderInterceptor implements ExecutorChannelInterceptor {
             }
             guard.closeEnded(message);
         } catch (RuntimeException e) {
-            String connection = SimpMessageHeaderAccessor.getSessionId(message.getHeaders());
-            if (connection != null) {
-                events.publishEvent(new NotChecked(connection, e));
-            }
+            tellSender(message, e);
         }
         return withoutDestination(message);
+    }
+
+    /** Tells the sender, if that can be done: whatever comes of it, the command is to end as one that is dropped. */
+    private void tellSender(Message<?> command, RuntimeException cause) {
+        String connection = SimpMessageHeaderAccessor.getSessionId(command.getHeaders());
+        if (connection == null) {
+            return;
+        }
+        try {
+            events.publishEvent(new NotChecked(connection, cause));
+        } catch (RuntimeException e) {
+            log.warn("The sender of a command that could not be checked was not told", e);
+        }
     }
 
     private static Message<?> withoutDestination(Message<?> command) {

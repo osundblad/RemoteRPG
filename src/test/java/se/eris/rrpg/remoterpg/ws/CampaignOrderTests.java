@@ -45,6 +45,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -57,8 +58,10 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -223,27 +226,30 @@ class CampaignOrderTests {
     /** After a command that was dropped, the connection's next one is handled, as the channel hands them on in order. */
     @Test
     void theNextCommandOfAConnectionIsHandledAfterOneThatWasDropped() {
-        ExecutorSubscribableChannel channel = new ExecutorSubscribableChannel();
+        // On threads of their own, as in the app: on the sender's, Spring goes on by itself after one that throws
+        ExecutorSubscribableChannel channel = new ExecutorSubscribableChannel(Thread::startVirtualThread);
         channel.addInterceptor(new CampaignOrderInterceptor(order, guard, events));
         OrderedMessageChannelDecorator.configureInterceptor(channel, true);
         SimpAnnotationMethodMessageHandler app = mock(SimpAnnotationMethodMessageHandler.class);
-        List<String> handled = new ArrayList<>();
+        List<String> handled = new CopyOnWriteArrayList<>();
         doAnswer(call -> handled.add(String.valueOf(SimpMessageHeaderAccessor.getDestination(
                 call.<Message<?>>getArgument(0).getHeaders())))).when(app).handleMessage(any());
         channel.subscribe(app);
         when(guard.stillHolds(any())).thenThrow(new IllegalStateException("no answer")).thenReturn(false, true);
+        doThrow(new IllegalStateException("nor can they be told")).when(events).publishEvent(any(Object.class));
         OrderedMessageChannelDecorator connection = new OrderedMessageChannelDecorator(channel,
                 LogFactory.getLog(CampaignOrderTests.class));
 
         for (String command : List.of("first", "second", "third")) {
             StompHeaderAccessor headers = StompHeaderAccessor.create(StompCommand.SEND);
             headers.setDestination("/app/session/" + campaign + "/" + command);
+            headers.setSessionId("connection");
             headers.setLeaveMutable(true);
             connection.send(MessageBuilder.createMessage(new byte[0], headers.getMessageHeaders()));
         }
 
+        await().until(() -> handled.size() == 3 && order.remembered() == 0);
         assertThat(handled).containsExactly("null", "null", "/app/session/" + campaign + "/third");
-        assertThat(order.remembered()).isZero();
     }
 
     /**
