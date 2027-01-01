@@ -10,13 +10,13 @@ export const TOKEN_MAKER_TAB = 'rrpg-tokens-';
 export const TOKEN_MAKER_TAB_TAKEN_TEXT =
   'The Token maker tab is showing another site, so the Token maker could not open there.';
 
-/** Where a token maker that added tokens to a campaign tells the browser's other tabs. */
+/** Where a page that added pictures to a campaign tells the browser's other tabs. */
 const CHANNEL = 'rrpg.tokens';
 
 /** How many of the tokens added last are offered without a search. */
 const MAX_JUST_ADDED = 5;
 
-/** Tokens added to a campaign's token pictures, in the order they were made. */
+/** Pictures added to a campaign, in the order they were made. */
 interface AddedTokens {
   readonly campaign: string;
   readonly images: readonly ImageInfo[];
@@ -56,8 +56,8 @@ export function tellTokensAdded(campaign: string, images: readonly ImageInfo[]):
 }
 
 /**
- * The tokens the token maker, in another tab, has added to this tab's campaign since the page was loaded. Only its GM is
- * shown them, as the campaign's pictures are the GM's: a player's tab in the same browser hears of them too.
+ * The pictures the token maker or the picture tool, in another tab, has added to this tab's campaign since the page was
+ * loaded. Only its GM is shown them, as the campaign's pictures are the GM's: a player's tab in the same browser hears of them too.
  */
 @Injectable({ providedIn: 'root' })
 export class JustAddedTokens {
@@ -68,14 +68,13 @@ export class JustAddedTokens {
     const campaign = this.store.isGm() ? this.store.me()?.sessionId : null;
     return campaign ? this.heard().filter((added) => added.campaign === campaign) : [];
   });
-  /** The newest first, a few at most. */
-  readonly images = computed(() =>
-    this.own()
-      .flatMap((added) => added.images)
-      .reverse()
-      .slice(0, MAX_JUST_ADDED),
-  );
-  /** How many times tokens were added: when it grows, a list of the campaign's pictures read before is out of date. */
+  /** The tokens among them, the newest first, each once and a few at most. */
+  readonly images = computed(() => {
+    const tokens = this.own().flatMap((added) => added.images.filter((i) => i.type === 'TOKEN'));
+    const newest = new Map(tokens.reverse().map((image) => [image.id, image]));
+    return [...newest.values()].slice(0, MAX_JUST_ADDED);
+  });
+  /** How many times pictures of any kind were added: when it grows, a list of the campaign's pictures read before is out of date. */
   readonly times = computed(() => this.own().length);
 
   constructor() {

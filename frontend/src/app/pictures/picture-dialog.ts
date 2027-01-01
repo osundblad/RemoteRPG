@@ -1,11 +1,10 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
 import { SQUARE_PX } from '../board/board-growth';
 import { BoardStore } from '../core/board.store';
-import { LimitsService } from '../core/limits';
 import { SettingsService } from '../core/settings.service';
 import { named, TOKEN_QUALITY, tokenPictureSize } from '../tokens/shrink-picture';
 import { TOKEN_PIXELS } from '../tokens/token-rendering';
-import { MAX_ORIGINAL_BYTES } from '../uploads/picture-uploads.service';
+import { PictureUploads } from '../uploads/picture-uploads.service';
 import { ClickOnce } from '../ui/click-once';
 import { checkedOf } from '../ui/dom-events';
 import { fileSize } from '../ui/file-size';
@@ -83,11 +82,11 @@ export const TOOL_TURNED_OFF =
             @if (result(); as now) {
               <span>{{ fileSize(question().file.size) }} → </span>
               <strong>{{ fileSize(now.bytes) }}</strong>, {{ now.width }} × {{ now.height }}
-            } @else if (!work.problem()) {
+            } @else if (!problem()) {
               Working...
             }
           </p>
-          @if (work.problem() ?? tooLarge(); as text) {
+          @if (problem() ?? tooLarge(); as text) {
             <p class="banner error" role="alert">{{ text }}</p>
           }
           <details>
@@ -171,7 +170,7 @@ export class PictureDialog {
   protected readonly questions = inject(PictureQuestions);
   protected readonly work = inject(PictureWork, { self: true });
   private readonly settings = inject(SettingsService);
-  private readonly limits = inject(LimitsService);
+  private readonly uploads = inject(PictureUploads);
   private readonly notices = inject(NoticeService);
   private readonly store = inject(BoardStore);
 
@@ -208,14 +207,14 @@ export class PictureDialog {
   });
   protected readonly tooLarge = computed(() => {
     const result = this.result();
-    return result && this.limits.sizeProblem('uploadBytes', result.bytes);
+    return result && this.refused(result.bytes);
   });
   protected readonly originalRefused = computed(() => {
-    const { size } = this.question().file;
-    return this.isToken() && size > MAX_ORIGINAL_BYTES
-      ? `A token's picture can be at most ${fileSize(MAX_ORIGINAL_BYTES)} as it is`
-      : this.limits.sizeProblem('uploadBytes', size);
+    const { type, file } = this.question();
+    return this.uploads.refusal(type, file.size);
   });
+  /** Why the picture could not be written; what went wrong before is no matter once nothing is changed. */
+  protected readonly problem = computed(() => (this.untouched() ? null : this.work.problem()));
   /** How many squares a map's picture will cover, once that is another number than the whole picture does. */
   protected readonly squares = computed(() => {
     const { isMap, source } = this.question();
@@ -248,6 +247,13 @@ export class PictureDialog {
     });
   }
 
+  /** Why Use this cannot upload so many bytes, or null: untouched, it is what is uploaded without the dialog. */
+  private refused(bytes: number): string | null {
+    return this.untouched()
+      ? this.uploads.refusedByServer(bytes)
+      : this.uploads.refusal(this.question().type, bytes);
+  }
+
   private start(question: PictureQuestion): void {
     const { file, source } = question;
     if (this.isToken()) {
@@ -267,7 +273,7 @@ export class PictureDialog {
       : await this.work.finish().then((written) => written && named(written.blob, question.file));
     this.finishing.set(false);
     // Too large is known only now when it was pressed before the file was written: the dialog says so, and stays.
-    const fits = file && !this.limits.sizeProblem('uploadBytes', file.size);
+    const fits = file && !this.refused(file.size);
     if (fits && this.questions.asked()?.inputs.question === question) {
       this.use(file);
     }

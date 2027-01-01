@@ -431,9 +431,9 @@ export class ImageSelector {
         untracked(() => void this.reload());
       }
     });
-    // Tokens added by the token maker are found by the search too.
+    // Pictures added in another tab, by the token maker or the picture tool, are found by the search too.
     effect(() => {
-      if (this.imageType() === 'TOKEN' && this.addedTokens.times()) {
+      if (this.addedTokens.times()) {
         untracked(() => {
           if (this.loaded) {
             void this.reload();

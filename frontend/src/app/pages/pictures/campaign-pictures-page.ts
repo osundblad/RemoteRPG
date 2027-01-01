@@ -166,7 +166,8 @@ function isImageType(value: string | null): value is ImageType {
             <a
               class="button"
               routerLink="/picture-tool"
-              title="Crop a picture or make its file smaller, then upload it where it is used"
+              [queryParams]="toolParams()"
+              title="Crop a picture or make its file smaller"
               >Picture tool</a
             >
           </div>
@@ -439,6 +440,13 @@ export class CampaignPicturesPage {
       ? BACK_TO_CAMPAIGN
       : BACK_TO_ALL_CAMPAIGNS;
 
+  /** What the picture tool is opened with: which campaign and kind its pictures are for, and the way back here. */
+  protected readonly toolParams = computed(() => ({
+    for: this.campaignId,
+    kind: this.type(),
+    from: this.route.snapshot.queryParamMap.get('from'),
+  }));
+
   protected readonly campaignName = signal('');
   protected readonly pictures = signal<readonly CampaignPicture[]>([]);
   protected readonly loading = signal(true);
@@ -562,6 +570,7 @@ export class CampaignPicturesPage {
           loaded.pictures.some((p) => p.type === t.type),
         );
         this.type.set(isImageType(stored) ? stored : (firstFilled?.type ?? 'BACKGROUND'));
+        this.showAsked();
       }
     } catch (e) {
       if (first) {
@@ -571,6 +580,16 @@ export class CampaignPicturesPage {
       }
     } finally {
       this.loading.set(false);
+    }
+  }
+
+  /** Selects the picture the page was opened with, as the picture tool does with the one it added last. */
+  private showAsked(): void {
+    const id = this.route.snapshot.queryParamMap.get('picture');
+    const asked = this.pictures().find((p) => p.id === id);
+    if (asked) {
+      this.type.set(asked.type);
+      this.selectedId.set(asked.id);
     }
   }
 

@@ -17,6 +17,7 @@ import { BoardStore } from '../core/board.store';
 import { downloadBlob, safeFileName } from '../core/download';
 import { LibraryApiService } from '../core/library-api.service';
 import { LibraryTabLink, tellLibraryTabs } from '../core/library-tab';
+import { PictureToolTabLink } from '../core/picture-tool-tab';
 import { inTokenMakerTab, tellTokensAdded } from '../core/token-maker-tab';
 import { readNumberField } from '../core/number-field';
 import { isRecord } from '../core/plain-values';
@@ -108,6 +109,7 @@ interface Drawn {
     TeaLink,
     TokenEditor,
     TokenPreview,
+    PictureToolTabLink,
   ],
   providers: [UnsavedDrafts],
   host: {
@@ -133,8 +135,8 @@ interface Drawn {
         }
         <a
           class="button"
-          routerLink="/picture-tool"
-          target="_blank"
+          href="#/picture-tool"
+          appPictureToolTab
           title="Crop a picture or make its file smaller, for anything but round tokens"
           >Picture tool<span class="sr-only"> (opens in another tab)</span></a
         >

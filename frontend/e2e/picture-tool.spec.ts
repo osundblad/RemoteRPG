@@ -193,3 +193,52 @@ test('the picture tool shows at an upload once the GM has asked for it, until it
   // As large as chosen, and not made smaller again to the campaign's size.
   await expect.poll(() => pictureOf('Orc')).toBe('image/webp 512x512');
 });
+
+test("a GM adds parts of a picture to the campaign from its Pictures page, and the token maker's link keeps the campaign", async ({
+  page: gm,
+}) => {
+  await gm.goto('/');
+  await createGame(gm, 'Prepared pictures');
+  await expectConnected(gm);
+  await dismissGettingStarted(gm);
+  const notice = gm.locator('app-notice-card');
+  const me = await (await gm.request.get('/api/me')).json();
+  await gm.goto(`/#/admin/pictures/${me.sessionId}?from=campaign`);
+  await gm.getByRole('tab', { name: /^Objects/ }).click();
+  await gm.getByRole('link', { name: 'Picture tool' }).click();
+
+  await add(gm, 'chest.png', await quarters(gm, 600, 400));
+  await expect(gm.getByLabel('Use it as')).toHaveValue('OBJECT');
+  await gm.getByText('Square', { exact: true }).click();
+  const addIt = gm.getByRole('button', { name: 'Add to E2E Prepared pictures' });
+  await addIt.click();
+  await expect(
+    notice.getByText('Added chest to the object pictures of E2E Prepared pictures.'),
+  ).toBeVisible();
+
+  // Another part of it, as a token: in the campaign's size for them.
+  await gm.getByRole('button', { name: 'Whole picture' }).click();
+  await gm.getByLabel('Use it as').selectOption('TOKEN');
+  await expect(gm.getByRole('spinbutton', { name: 'Height, pixels' })).toHaveValue('256');
+  await expect(gm.getByLabel('Name', { exact: true })).toHaveValue('chest 2');
+  await gm.getByLabel('Name', { exact: true }).fill('"Old" chest 100% + ä');
+  await addIt.click();
+  await expect(notice.getByText("Added 'Old' chest 100% + ä to the token pictures")).toBeVisible();
+
+  // Back where it was opened from, at the picture added last; nothing is left to lose.
+  await gm.getByRole('link', { name: "Back to the campaign's pictures" }).click();
+  await expect(gm.getByRole('tab', { name: /^Tokens/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(gm.locator('.card.selected')).toContainText("'Old' chest 100% + ä");
+  await expect(gm.locator('.card.selected')).toContainText('384 × 256');
+  await gm.getByRole('tab', { name: /^Objects/ }).click();
+  await expect(gm.locator('.card').filter({ hasText: 'chest' })).toContainText('400 × 400');
+
+  await gm.goto('/#/tokens');
+  // The Pictures page, shown until then, has a link of the same name that opens in this tab.
+  await expect(gm.getByRole('heading', { name: 'Token maker', level: 1 })).toBeVisible();
+  const opening = gm.waitForEvent('popup');
+  await gm.getByRole('link', { name: 'Picture tool' }).click();
+  const tool = await opening;
+  await add(tool, 'door.png', await quarters(gm, 300, 300));
+  await expect(tool.getByRole('button', { name: 'Add to E2E Prepared pictures' })).toBeVisible();
+});

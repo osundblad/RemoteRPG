@@ -318,7 +318,7 @@ describe('ImageSelector, from the image library', () => {
   ) {
     TestBed.configureTestingModule({
       providers: [
-        ...provideBoardStore({ useLibraryImage }),
+        ...provideBoardStore({ ...gm, useLibraryImage }),
         ...provideApi({
           libraryLabels: () => of([]),
           libraryImages: () => of({ images: [lion], more: false }),
@@ -621,6 +621,13 @@ describe('ImageSelector, with the token maker', () => {
     expect(offered()).toEqual([]);
   });
 
+  it('offers no picture of another kind, and the same token once', async () => {
+    const { offered } = opened();
+    tellTokensAdded('s1', [token('a'), { ...token('b'), type: 'OBJECT' }]);
+    tellTokensAdded('s1', [token('a')]);
+    await vi.waitFor(() => expect(offered()).toEqual(['Token a']));
+  });
+
   it('still offers them where a token is edited later', async () => {
     const { fixture, offered, show } = opened();
     fixture.destroy();
@@ -643,17 +650,20 @@ describe('ImageSelector, with the token maker', () => {
     expect(player.offered()).toEqual([]);
   });
 
-  it('reads the pictures it searches again, also when all the tokens were there already', async () => {
-    const { fixture, el, loadImages } = opened();
-    el.querySelector('input[type=search]')!.dispatchEvent(new Event('focus'));
-    await fixture.whenStable();
-    expect(loadImages).toHaveBeenCalledTimes(1);
-    tellTokensAdded('s1', []);
-    await vi.waitFor(() => {
-      fixture.detectChanges();
-      expect(loadImages).toHaveBeenCalledTimes(2);
-    });
-  });
+  it.each(['TOKEN', 'OBJECT'] as const)(
+    'reads the pictures it searches again, for a %s too',
+    async (imageType) => {
+      const { fixture, el, loadImages } = opened({ imageType });
+      el.querySelector('input[type=search]')!.dispatchEvent(new Event('focus'));
+      await fixture.whenStable();
+      expect(loadImages).toHaveBeenCalledTimes(1);
+      tellTokensAdded('s1', []);
+      await vi.waitFor(() => {
+        fixture.detectChanges();
+        expect(loadImages).toHaveBeenCalledTimes(2);
+      });
+    },
+  );
 
   describe('with the picture tool shown at uploads', () => {
     const cropped = new File(['c'], 'cropped.webp');

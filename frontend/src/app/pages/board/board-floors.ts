@@ -8,6 +8,7 @@ import {
   untracked,
 } from '@angular/core';
 import { builtinKey, builtinMaterial, TILE_SQUARES } from '../../backgrounds/floor-tile';
+import { JustAddedTokens } from '../../core/token-maker-tab';
 import { FloorTextures } from '../../backgrounds/floor-textures.service';
 import { GRID_SIZE } from '../../board/pixi/board-context';
 import { errorText } from '../../core/api-error';
@@ -117,6 +118,13 @@ export class BoardFloors {
     effect(() => {
       if (this.selection.selectedId() || this.selection.selectedObjectId()) {
         untracked(() => this.selectedId.set(null));
+      }
+    });
+    // Textures added in another tab, by the picture tool, are among those to choose.
+    const added = inject(JustAddedTokens);
+    effect(() => {
+      if (added.times() && untracked(this.textures)) {
+        untracked(() => void this.refreshTextures());
       }
     });
   }

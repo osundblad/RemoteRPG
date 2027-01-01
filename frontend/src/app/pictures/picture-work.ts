@@ -59,14 +59,13 @@ export class PictureWork {
   /** Set while nothing is to be written, as the file is known without. */
   readonly resting = signal(false);
 
-  readonly size = computed(() => {
-    const crop = this.crop();
+  /** The share of the crop's size it is saved in, however that was chosen. */
+  readonly share = computed(() => {
+    const { width, height } = this.crop();
     const side = this.shorterSide();
-    return scaledSize(
-      crop,
-      side === null ? this.scale() : Math.min(1, side / Math.min(crop.width, crop.height)),
-    );
+    return side === null ? this.scale() : Math.min(1, side / Math.min(width, height));
   });
+  readonly size = computed(() => scaledSize(this.crop(), this.share()));
   readonly isWhole = computed(() => {
     const picture = this.picture();
     return !picture || sameBox(this.crop(), wholeOf(picture.source));
@@ -183,6 +182,12 @@ export class PictureWork {
     }
   }
 
+  /** The share of the crop's size it is saved in, in place of a size along the shorter side. */
+  setScale(scale: number): void {
+    this.shorterSide.set(null);
+    this.scale.set(scale);
+  }
+
   /** The width or height to save in, as typed; the other follows. */
   setSaved(side: 'width' | 'height', event: Event): void {
     const input = event.target as HTMLInputElement;
@@ -194,7 +199,7 @@ export class PictureWork {
       decimals: 0,
     });
     if (value !== null) {
-      this.scale.set(value / whole);
+      this.setScale(value / whole);
     }
   }
 
