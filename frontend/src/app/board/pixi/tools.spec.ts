@@ -23,6 +23,7 @@ const ALL: Tool[] = [
   'eraser',
   'part-eraser',
   'wall',
+  'freehand-wall',
   'circle-wall',
   'room-wall',
   'door',
@@ -50,13 +51,14 @@ describe('tools', () => {
     expect(ALL.filter(isEraser).filter(isWallEraser)).toEqual(['wall-eraser', 'wall-part-eraser']);
   });
 
-  it('snaps every segment tool to the grid by default except Line', () => {
-    expect(where((tool) => !snapsToGridByDefault(tool))).toEqual(['line']);
+  it('snaps every segment tool to the grid by default except Line, and no freehand wall', () => {
+    expect(where((tool) => !snapsToGridByDefault(tool))).toEqual(['line', 'freehand-wall']);
   });
 
   it('snaps walls, doors and windows to wall ends with Ctrl, and lines to line ends', () => {
     expect(where((tool) => ctrlSnapTarget(tool) === 'wall')).toEqual([
       'wall',
+      'freehand-wall',
       'circle-wall',
       'room-wall',
       'door',
@@ -72,6 +74,7 @@ describe('tools', () => {
     expect(where(isDoorTool)).toEqual(['door', 'secret', 'window']);
     expect(where(isWallTool)).toEqual([
       'wall',
+      'freehand-wall',
       'circle-wall',
       'room-wall',
       'door',

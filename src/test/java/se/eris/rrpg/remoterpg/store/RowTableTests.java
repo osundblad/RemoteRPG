@@ -30,8 +30,8 @@ class RowTableTests {
         assertThat(walls.columns()).startsWith("id", "session_id", "map_id", "x1");
         assertThat(walls.upsert())
                 .startsWith("insert into wall (id, session_id, map_id, x1, y1, x2, y2, kind, door_open, revealed, "
-                        + "color, object_id, created_at, thickness, cap) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
-                        + "?, ?) "
+                        + "color, object_id, created_at, thickness, cap, bends, curve_id) values (?, ?, ?, ?, ?, ?, ?, ?, ?, "
+                        + "?, ?, ?, ?, ?, ?, ?, ?) "
                         + "on conflict (id) do update set session_id = excluded.session_id, ")
                 .endsWith(" where wall.session_id = excluded.session_id")
                 .doesNotContain("id = excluded.id,");
@@ -75,7 +75,7 @@ class RowTableTests {
     void timesAreWrittenWithTheirOffset_andAColumnCanBeReadOrReplaced() {
         Instant now = Instant.parse("2026-11-21T10:15:30.123456Z");
         WallRow wall = new WallRow(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), 0, 0, 1, 1, "WALL", false,
-                false, null, null, now, "THIN", "ROUND");
+                false, null, null, now, "THIN", "ROUND", null, null);
 
         Object[] values = walls.values(wall);
         assertThat(values[12]).isEqualTo(OffsetDateTime.parse("2026-11-21T10:15:30.123456Z"));

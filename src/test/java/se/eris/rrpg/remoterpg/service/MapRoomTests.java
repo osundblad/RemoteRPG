@@ -102,7 +102,7 @@ class MapRoomTests {
     @Test
     void objectsWallsAndNotes() {
         when(objects.countByMapId(mapId)).thenReturn((long) MAX_OBJECTS_PER_MAP);
-        when(walls.countByMapId(mapId)).thenReturn((long) MAX_WALLS_PER_MAP - 2);
+        when(walls.countLinesByMapId(mapId)).thenReturn((long) MAX_WALLS_PER_MAP - 2);
         when(notes.countByMapId(mapId)).thenReturn((long) MAX_NOTES_PER_MAP - 1);
 
         refused(() -> room.requireObjectRoom(mapId, 1), HttpStatus.BAD_REQUEST, "objects, the most it can have");

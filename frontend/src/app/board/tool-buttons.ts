@@ -1,7 +1,8 @@
 import { TokenSnap } from '../core/models';
 import { IconName } from '../ui/icons';
 import { SegmentOption } from '../ui/segmented-control';
-import { ctrlSnapTarget, snapsToGridByDefault, Tool } from './pixi-board';
+import { isDoorTool } from './pixi/tools';
+import { catchesWallEnds, ctrlSnapTarget, snapsToGridByDefault, Tool } from './pixi-board';
 
 /**
  * The board's tools as the toolbar offers them: each tool's button (its label, icon, title and the few words of how to
@@ -23,8 +24,12 @@ export interface ToolButton<T extends string = Tool> {
 export function modifierHint(tool: Tool, plural: string): string {
   const angle = `horizontal, vertical and 45° ${plural}`;
   const ctrl = `Ctrl to snap to the end of a ${ctrlSnapTarget(tool)}`;
+  const where = isDoorTool(tool)
+    ? 'on the end of a wall nearby, or anywhere along one drawn freehand'
+    : 'on the end of a wall nearby';
+  const catches = catchesWallEnds(tool) ? `an end catches ${where}; ` : '';
   return snapsToGridByDefault(tool)
-    ? `(hold Alt for free placement, Alt and Shift for free ${angle}, ${ctrl})`
+    ? `(${catches}hold Alt for free placement, Alt and Shift for free ${angle}, ${ctrl})`
     : `(hold Alt to snap to the grid, Shift for ${angle}, ${ctrl})`;
 }
 
@@ -104,6 +109,14 @@ export const WALL_BUTTONS: readonly ToolButton[] = [
     icon: 'wall',
     title: `Wall: click to drop connected wall segments that block vision; press Escape or your end-wall key (Space by default) to finish ${modifierHint('wall', 'walls')}. Each segment can be erased on its own`,
     hint: 'click to drop connected wall segments; Escape ends the wall.',
+  },
+  {
+    tool: 'freehand-wall',
+    label: 'Freehand wall',
+    icon: 'freehand-wall',
+    title:
+      'Freehand wall: drag to draw a wall that bends as you like, for caves and ruins; let go to finish, press Escape to drop it. Only its ends catch, on the end of a wall, along a wall or on its own start, which closes it (hold Alt to leave them free). Its shaking is smoothed and its loops are taken away. It is one wall, selected and moved as one. Small rings mark the ends of walls that meet no other',
+    hint: 'drag to draw; an end near a wall or its own start joins it, Alt leaves it free. Small rings mark loose ends.',
   },
   {
     tool: 'room-wall',

@@ -44,6 +44,7 @@ import { PingLayer } from './pixi/ping-layer';
 import { Ruler } from './pixi/ruler';
 import { MY_TEMPLATE, TemplateContext, TemplateLayer } from './pixi/template-layer';
 import { TemplateTool } from './pixi/template-tool';
+import { FreehandTool } from './pixi/freehand-tool';
 import { SegmentTool } from './pixi/segment-tool';
 import { StairsLayer } from './pixi/stairs-layer';
 import { StrokeLayer } from './pixi/stroke-layer';
@@ -68,7 +69,7 @@ import { DEFAULT_FADED_NAME_OPACITY, MoveDistances } from '../core/settings.serv
 export type { BoardCallbacks, RenderState } from './pixi/board-api';
 export { TOKEN_IMAGE_SIZE } from './pixi/board-api';
 export type { Tool } from './pixi/tools';
-export { ctrlSnapTarget, snapsToGridByDefault } from './pixi/tools';
+export { catchesWallEnds, ctrlSnapTarget, snapsToGridByDefault } from './pixi/tools';
 export { normalizeDegrees } from './pixi/turn-angle';
 
 /** The longest side a floor's texture is kept at, in pixels. */
@@ -160,6 +161,7 @@ export class PixiBoard {
   private readonly areas: AreaLayer;
   private readonly turning: Turning;
   private readonly segments: SegmentTool;
+  private readonly freehand: FreehandTool;
   private readonly pings: PingLayer;
   private readonly measures: MeasureLayer;
   private readonly ruler: Ruler;
@@ -252,6 +254,7 @@ export class PixiBoard {
     });
     this.turning = new Turning(board, this.tokens, this.objects);
     this.segments = new SegmentTool(board, this.preview);
+    this.freehand = new FreehandTool(board);
     this.pings = new PingLayer(this.view, this.renderScheduler, () => this.mapId);
     this.measures = new MeasureLayer(
       this.view,
@@ -289,6 +292,7 @@ export class PixiBoard {
       floorTool: this.floorTool,
       floorEditor: this.floorEditor,
       segments: this.segments,
+      freehand: this.freehand,
       eraser: this.eraser,
       pingHold: this.pingHold,
       tokens: this.tokens,
@@ -339,11 +343,11 @@ export class PixiBoard {
   // ---- public API ----
 
   /**
-   * Ends the running wall or line polyline, dropping the dangling preview without adding a segment, or drops the outline of a
-   * floor under way. Returns whether there was one, so the caller can decide to swallow the key press that triggered it.
+   * Ends the running wall or line polyline, dropping the dangling preview without adding a segment, or drops the freehand
+   * wall or the outline of a floor under way. Returns whether there was one, so the caller can decide to swallow the key press that triggered it.
    */
   endWallChain(): boolean {
-    return this.segments.end() || this.floorTool.cancel();
+    return this.pointer.cancelFreehand() || this.segments.end() || this.floorTool.cancel();
   }
 
   /** Closes the outline of the floor under way back to its first corner. Whether there was one that could be. */
@@ -900,6 +904,7 @@ export class PixiBoard {
     if (this.walls.sync(state)) {
       this.eraser.draw();
     }
+    this.freehand.sync();
     this.hatching.sync(state);
     this.stairs.sync();
     this.tokens.sync(state, this.fog.mask, this.turning.id);
@@ -981,6 +986,7 @@ export class PixiBoard {
     this.areas.cancel();
     this.strokes.reset();
     this.segments.reset();
+    this.freehand.reset();
     this.floorTool.cancel();
     this.floorEditor.cancel();
     this.preview.clear();
@@ -1020,6 +1026,7 @@ export class PixiBoard {
       this.notes.layer,
       this.turning.handle,
       this.preview,
+      this.freehand.layer,
       this.boxSelect.layer,
       this.areas.layer,
       this.floorEditor.layer,
@@ -1035,6 +1042,7 @@ export class PixiBoard {
       this.strokes.highlight,
       this.turning.handle,
       this.preview,
+      this.freehand.layer,
       this.boxSelect.layer,
       this.areas.layer,
       this.floorEditor.layer,
@@ -1075,6 +1083,7 @@ export class PixiBoard {
     this.tokens.fitNames();
     this.areas.fitToZoom();
     this.floorEditor.draw();
+    this.freehand.draw();
     this.objects.fitToZoom();
     this.stairs.sync();
     this.map.drawGrid();

@@ -37,6 +37,25 @@ describe('hit tests', () => {
     });
   });
 
+  it('takes a wall that bends along its bends, not along the line between its ends', () => {
+    const bent: Wall = { ...wall('b', 'WALL', 0, 0, 100, 100), bends: [100, 0] };
+    const cross = wall('c', 'WALL', 50, -20, 50, 20);
+
+    expect(wallAt([bent], { x: 98, y: 50 }, 6, () => 0)?.id).toBe('b');
+    expect(wallAt([bent], { x: 50, y: 50 }, 6, () => 0)).toBeUndefined();
+    expect(wallsTouching([bent], { left: 90, top: 40, right: 110, bottom: 60 })).toEqual([bent]);
+    expect(wallsTouching([bent], { left: 40, top: 40, right: 60, bottom: 60 })).toEqual([]);
+
+    const [whole] = wallsToErase([bent], { x: 98, y: 50 }, 6, false, new Set());
+    expect(whole.segments).toHaveLength(2);
+    // Cut by the wall that crosses it, not at its bend
+    const [piece] = wallsToErase([bent, cross], { x: 98, y: 50 }, 6, true, new Set());
+    expect(piece.segments.map((l) => [l.x1, l.y1, l.x2, l.y2])).toEqual([
+      [50, 0, 100, 0],
+      [100, 0, 100, 100],
+    ]);
+  });
+
   describe('wallAt', () => {
     const walls = [
       wall('w', 'WALL', 0, 0, 100, 0),
@@ -127,14 +146,14 @@ describe('hit tests', () => {
     it('takes every wall, door and window within reach, whole', () => {
       const taken = wallsToErase(walls, { x: 160, y: 2 }, 8, false, new Set());
       expect(taken.map(({ wall }) => wall.id)).toEqual(['long', 'door']);
-      expect(taken[0].segment).toBe(walls[0]);
+      expect(taken[0].segments[0]).toBe(walls[0]);
     });
 
     it('with Shift takes only the stretch of the nearest plain wall between the walls crossing it', () => {
       const taken = wallsToErase(walls, { x: 160, y: 2 }, 8, true, new Set());
       expect(taken).toHaveLength(1);
       expect(taken[0].wall.id).toBe('long');
-      expect(taken[0].segment).toMatchObject({ x1: 100, y1: 0, x2: 200, y2: 0 });
+      expect(taken[0].segments[0]).toMatchObject({ x1: 100, y1: 0, x2: 200, y2: 0 });
     });
 
     it('takes a thick wall anywhere on it, its half-width added to the reach', () => {

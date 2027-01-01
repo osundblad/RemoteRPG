@@ -56,7 +56,7 @@ public final class WallStop {
 
     /** The lines of the walls that stop tokens, of those given. */
     public static @NonNull List<Segment> stopping(List<Wall> walls) {
-        return walls.stream().filter(Wall::blocksTokens).map(Wall::segment).toList();
+        return walls.stream().filter(Wall::blocksTokens).flatMap(w -> w.segments().stream()).toList();
     }
 
     /**

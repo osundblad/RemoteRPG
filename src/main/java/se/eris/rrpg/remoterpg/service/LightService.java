@@ -287,7 +287,7 @@ public class LightService {
         FogCalculator.Memo memo = caches.walls().fogMemo(sessionId, map.getId());
         List<Lamp> lamps = lit.stream().map(Shining::lamp).toList();
         FogGrid board = board(map);
-        boolean heavy = FogThreads.isHeavy(0, lamps.size(), walls.size(), objects);
+        boolean heavy = FogThreads.isHeavy(0, lamps.size(), WallDto.lineCount(walls), objects);
         Function<Duration, FogThreads.Result<Shone>> work = most -> {
             long began = System.nanoTime();
             List<Boolean> open = lamps.stream().map(lamp -> {

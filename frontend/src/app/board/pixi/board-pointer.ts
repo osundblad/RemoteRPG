@@ -26,6 +26,7 @@ import { TemplateTool } from './template-tool';
 import { AreaLayer } from './area-layer';
 import { rectangleSegments, Segment } from '../geometry';
 import { circleOf, ellipseOf, WALL_SNAP } from './segment-points';
+import { FreehandTool } from './freehand-tool';
 import { SegmentTool } from './segment-tool';
 import { StrokeDrag } from './stroke-drag';
 import { WallDrag } from './wall-drag';
@@ -52,6 +53,7 @@ export type Mode =
   | 'none'
   | 'pan'
   | 'draw'
+  | 'freehand'
   | 'erase'
   | 'drag'
   | 'noteDrag'
@@ -79,6 +81,7 @@ export interface PointerParts {
   floorTool: FloorTool;
   floorEditor: FloorEditor;
   segments: SegmentTool;
+  freehand: FreehandTool;
   eraser: Eraser;
   pingHold: PingHold;
   tokens: TokenLayer;
@@ -220,6 +223,7 @@ export class BoardPointer {
     if (this.mode === 'floorDrag') {
       this.mode = 'none';
     }
+    this.cancelFreehand();
     if (this.mode === 'wallDrag') {
       this.parts.wallDrag.cancel();
       this.mode = 'none';
@@ -285,6 +289,16 @@ export class BoardPointer {
     }
   }
 
+  /** Drops the freehand wall being drawn (Escape). Whether there was one. */
+  cancelFreehand(): boolean {
+    const drawing = this.parts.freehand.cancel();
+    if (this.mode === 'freehand') {
+      this.mode = 'none';
+      this.updateCursor();
+    }
+    return drawing;
+  }
+
   /** Takes the viewer's measure away, under way or let go of (Escape). Whether there was one. */
   clearMeasure(): boolean {
     if (this.mode === 'measure') {
@@ -326,7 +340,7 @@ export class BoardPointer {
 
   /**
    * A finger touched the board. The second one starts a pinch: what the first one began is settled first (a token
-   * dragged stays where it got to; a line being drawn is dropped), and the second never reaches Pixi, so it cannot
+   * dragged stays where it got to; a line being drawn is dropped, a freehand wall kept as far as it got), and the second never reaches Pixi, so it cannot
    * start a drag of its own.
    */
   private readonly onTouchDown = (e: PointerEvent): void => {
@@ -468,6 +482,9 @@ export class BoardPointer {
       this.segments.place(e, WALL_SNAP / 2, true, (from, to) =>
         this.addPlainWalls([{ x1: from.x, y1: from.y, x2: to.x, y2: to.y }]),
       );
+    } else if (e.button === 0 && tool === 'freehand-wall' && isGm) {
+      this.mode = 'freehand';
+      this.parts.freehand.press(e);
     } else if (e.button === 0 && tool === 'line-select' && canDraw) {
       const under = strokeAt(
         this.board.state()?.strokes ?? [],
@@ -687,7 +704,11 @@ export class BoardPointer {
       this.segments.follow(e);
       return;
     }
-    // Before the first point of a line, wall or door, still show which end Ctrl would start it from.
+    if (isGm && tool === 'freehand-wall' && (this.mode === 'none' || this.mode === 'freehand')) {
+      this.parts.freehand.follow(e);
+      return;
+    }
+    // Before the first point of a line, wall or door, still show which end it would start from.
     if (this.mode === 'none' && ((isLineTool(tool) && canDraw) || (isWallTool(tool) && isGm))) {
       this.segments.hover(e);
       return;
@@ -781,6 +802,8 @@ export class BoardPointer {
       this.parts[this.mode].end();
     } else if (this.mode === 'draw') {
       this.strokes.finish();
+    } else if (this.mode === 'freehand') {
+      this.parts.freehand.finish();
     } else if (this.mode === 'erase') {
       this.eraser.finish();
     } else if (this.mode === 'drag') {
@@ -820,6 +843,7 @@ export class BoardPointer {
     this.onPlate = null;
     this.eraser.leave();
     this.parts.stairs.hover(null);
+    this.parts.freehand.leave();
     this.parts.land.leave();
     this.parts.hexes.leave();
     this.parts.sites.leave();
@@ -944,6 +968,7 @@ export class BoardPointer {
       this.parts.templates.modifiersChanged(alt);
       return true;
     }
+    this.parts.freehand.altChanged(alt);
     const marked = this.eraser.setAlt(alt);
     if (this.dragPointer && this.isDragging()) {
       this.dragOrTurn(this.dragPointer, alt);

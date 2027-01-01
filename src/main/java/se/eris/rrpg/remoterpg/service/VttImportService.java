@@ -170,7 +170,7 @@ public class VttImportService {
                 : removedIds.contains(wall.getObjectId())).toList();
         List<Wall> openings = openings(map, file);
         long mostWalls = limits.of(Limit.WALLS_PER_MAP);
-        long room = mostWalls - (present.size() - removed.size()) - openings.size();
+        long room = mostWalls - lines(present) + lines(removed) - openings.size();
         int objectRoom = Math.toIntExact(limits.of(Limit.OBJECTS_PER_MAP))
                 - (presentObjects.size() - removedObjects.size());
         // The lights go first: obstacles can be walls instead.
@@ -235,6 +235,11 @@ public class VttImportService {
             }
         }
         return events;
+    }
+
+    /** How many straight lines the walls are made of, as the map's limit counts them. */
+    private static long lines(List<Wall> walls) {
+        return walls.stream().mapToLong(Wall::lineCount).sum();
     }
 
     /** What an import adds to the map, not saved yet: walls (an obstacle's with it), and objects, lights among them. */

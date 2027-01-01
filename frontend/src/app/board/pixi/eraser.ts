@@ -1,16 +1,9 @@
+import { wallLines, wallStretch } from '../../core/walls';
 import { Graphics, Point, StrokeStyle } from 'pixi.js';
 import { Stroke, Wall } from '../../core/models';
 import { wallWidth } from './wall-shapes';
 import { parseColor } from '../color';
-import {
-  cutPolyline,
-  mergeSpans,
-  Segment,
-  segmentSpan,
-  Span,
-  wallSpans,
-  wallSteps,
-} from '../geometry';
+import { cutPolyline, mergeSpans, Segment, Span, wallSpans, wallSteps } from '../geometry';
 import type { BoardContext } from './board-context';
 import { mayErase, strokesToErase, wallsToErase } from './hit-tests';
 import { PING_HOLD_SLOP_PX } from './ping-hold';
@@ -382,7 +375,9 @@ export class Eraser {
   /** What the sweep over walls went over so far. */
   private sweptWalls(): Segment[] {
     return this.plainWalls().flatMap((wall) =>
-      (this.wallSweep?.spans.get(wall.id) ?? []).map((span) => segmentSpan(wall, span)),
+      (this.wallSweep?.spans.get(wall.id) ?? []).flatMap(([from, to]) =>
+        wallStretch(wall, from, to),
+      ),
     );
   }
 
@@ -392,12 +387,12 @@ export class Eraser {
    */
   private highlightWalls(eraser: EraserTool, p: BoardPoint): void {
     if (eraser === 'wall-eraser') {
-      this.markWhole(this.wallsToErase(p, false).map((w) => w.segment));
+      this.markWhole(this.wallsToErase(p, false).flatMap((w) => w.segments));
     } else if (this.wallSweep?.last) {
       this.markParts(this.sweptWalls());
     } else {
       const at = this.wallSweep?.start ?? p;
-      this.markWhole(this.wallsToErase(at, true).map((w) => w.segment));
+      this.markWhole(this.wallsToErase(at, true).flatMap((w) => w.segments));
       this.markParts(this.partsAt(at));
     }
   }
@@ -454,11 +449,14 @@ export class Eraser {
         this.eraseRadius(),
         this.altHeld,
         gridSnap(this.board.viewer.gridShape).step,
-      ).map((s) => segmentSpan(wall, s)),
+      ).flatMap(([from, to]) => wallStretch(wall, from, to)),
     );
   }
 
-  private wallsToErase(p: BoardPoint, piece: boolean): { wall: Wall; segment: Segment }[] {
+  private wallsToErase(
+    p: BoardPoint,
+    piece: boolean,
+  ): { wall: Wall; segments: readonly Segment[] }[] {
     const walls = this.board.state()?.walls ?? [];
     const { mediumWallThickness: medium, thickWallThickness: thick } = this.board.viewer;
     // A plain wall is taken anywhere on it, however thick it is drawn.
@@ -483,7 +481,7 @@ export class Eraser {
 
 /**
  * What the part eraser takes of a wall along a step of its path: what is in reach, or with Alt whole half squares (on a
- * hex map, whole halves of a hex's side).
+ * hex map, whole halves of a hex's side); as parts of its whole length, along its bends.
  */
 function spansAlong(
   wall: Wall,
@@ -492,11 +490,28 @@ function spansAlong(
   alt: boolean,
   step: number = WALL_SNAP,
 ): Span[] {
-  if (!alt) {
-    return wallSpans(wall, path, reach);
+  const ofLine = (line: Segment): Span[] => {
+    if (!alt) {
+      return wallSpans(line, path, reach);
+    }
+    const steps = wallSteps(line, path, reach, step);
+    return steps ? [steps] : [];
+  };
+  const lines = wallLines(wall);
+  if (lines.length === 1) {
+    return ofLine(wall);
   }
-  const steps = wallSteps(wall, path, reach, step);
-  return steps ? [steps] : [];
+  const lengths = lines.map((l) => Math.hypot(l.x2 - l.x1, l.y2 - l.y1));
+  const whole = lengths.reduce((sum, length) => sum + length, 0);
+  let start = 0;
+  const spans = lines.flatMap((line, i) => {
+    const before = start;
+    start += lengths[i];
+    // The last line ends at 1 exactly, which the server takes no more than
+    const along = (t: number) => Math.min(1, (before + t * lengths[i]) / whole);
+    return ofLine(line).map(([from, to]): Span => [along(from), along(to)]);
+  });
+  return mergeSpans(spans.filter(([from, to]) => from < to));
 }
 
 /** The point as it is sent: x and y, to two decimals. */

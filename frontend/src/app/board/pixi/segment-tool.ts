@@ -1,10 +1,11 @@
 import { FederatedPointerEvent, Graphics } from 'pixi.js';
 import type { Point } from '../../core/point';
 import type { BoardContext } from './board-context';
-import { rectangleSegments, Segment } from '../geometry';
+import { rectangleSegments, Segment, stretchesUnderDoor } from '../geometry';
+import { wallLines, wallStretch } from '../../core/walls';
 import { circleOf, drawSnapRing, ellipseOf, placedPoint } from './segment-points';
 import { paintStroke } from './stroke-layer';
-import { ctrlSnapTarget, isLineTool } from './tools';
+import { ctrlSnapTarget, isDoorTool, isLineTool } from './tools';
 import { colorNumber } from '../color';
 import {
   doorRectangle,
@@ -30,7 +31,7 @@ export class SegmentTool {
    * chain keeps going without re-clicking the start. Null when no chain is in progress. Escape or Space ends it.
    */
   private wallAnchor: Point | null = null;
-  /** The line end the next straight-line point snaps to while Ctrl is held; ringed in the preview. */
+  /** The end of a line or wall the next point snaps to (see {@link placedPoint}); ringed in the preview. */
   private lineSnap: Point | null = null;
 
   /** @param preview where the segment to come is shown, shared with the pen */
@@ -60,7 +61,7 @@ export class SegmentTool {
     return true;
   }
 
-  /** Forgets the line end Ctrl would snap to, and its ring, as another tool is taken. */
+  /** Forgets the end the next point would snap to, and its ring, as another tool is taken. */
   dropSnap(): void {
     if (this.lineSnap) {
       this.lineSnap = null;
@@ -123,7 +124,7 @@ export class SegmentTool {
     this.drawWallDraft();
   }
 
-  /** Before the first point of a line, wall or door: still shows which end Ctrl would start it from. */
+  /** Before the first point of a line, wall or door: still shows which end it would start from. */
   hover(e: FederatedPointerEvent): void {
     this.linePoint(e);
     this.preview.clear();
@@ -161,9 +162,12 @@ export class SegmentTool {
       this.drawSnapRing();
       return;
     }
-    // A door is previewed as the rectangle it will become; a secret door as the revealed-door look it takes on
+    // In a wall that bends, the stretch it takes the place of is marked under it. A door is previewed as the rectangle it will become; a secret door as the revealed-door look it takes on
     // (so its distinctive marking is clear up front); a plain wall stays a line.
     const color = wallColor;
+    if (isDoorTool(tool)) {
+      this.drawTaken(d);
+    }
     if (tool === 'door') {
       const corners = doorRectangle(d.x1, d.y1, d.x2, d.y2, doorThickness);
       this.preview.poly(corners).fill({ color, alpha: 0.5 });
@@ -204,6 +208,24 @@ export class SegmentTool {
     }
     this.drawWalls([d]);
     this.drawSnapRing();
+  }
+
+  /** Marks the stretch of a wall that bends which the door to come takes the place of, as the eraser marks what goes. */
+  private drawTaken(door: Segment): void {
+    const { eraseColors, mediumWallThickness, thickWallThickness } = this.board.viewer;
+    const widths = { medium: mediumWallThickness, thick: thickWallThickness };
+    for (const wall of this.board.state()?.walls ?? []) {
+      if (wall.kind !== 'WALL' || !wall.bends?.length) {
+        continue;
+      }
+      const width = wallWidth(wall.thickness, widths) + 4 / this.board.view.scale;
+      for (const [from, to] of stretchesUnderDoor(wallLines(wall), door)) {
+        const parts = wallStretch(wall, from, to);
+        this.preview.moveTo(parts[0].x1, parts[0].y1);
+        parts.forEach((p) => this.preview.lineTo(p.x2, p.y2));
+        this.preview.stroke({ width, color: eraseColors.part, alpha: 0.8, join: 'round' });
+      }
+    }
   }
 
   /**

@@ -1,10 +1,11 @@
+import { straightWalls } from '../../core/walls';
 import { inject, Injectable } from '@angular/core';
 import { EraserSweep, NoteMove, StrokeDraft } from '../../board/board-canvas';
 import { WallPart } from '../../board/pixi/board-api';
 import { BoardStore } from '../../core/board.store';
 import { DrawingCommands, StrokeStyleChange } from '../../core/commands/drawing-commands';
 import { NoteCommands } from '../../core/commands/note-commands';
-import { WallCommands, WallStyleChange } from '../../core/commands/wall-commands';
+import { WallCommands, WallStyleChange, wallPlaceOf } from '../../core/commands/wall-commands';
 import { offsetTo, pointSegments, turnedAround, turnedPoints } from '../../board/geometry';
 import { WALL_SNAP } from '../../board/pixi/segment-points';
 import { GridSnap, gridSnap } from '../../board/grid-snap';
@@ -141,7 +142,7 @@ export class BoardCommands {
     if (!walls.length || !degrees) {
       return;
     }
-    this.undo.wallsPlaced(walls.map(({ id, x1, y1, x2, y2 }) => ({ id, x1, y1, x2, y2 })));
+    this.undo.wallsPlaced(walls.map(wallPlaceOf));
     this.wallCommands.placeWalls(turnedAround(walls, degrees, WALL_SNAP, this.snap().pivot));
   }
 
@@ -154,7 +155,7 @@ export class BoardCommands {
     if (!walls.length) {
       return [];
     }
-    const { dx, dy } = offsetTo(walls, at, WALL_SNAP, this.snap().shift);
+    const { dx, dy } = offsetTo(straightWalls(walls), at, WALL_SNAP, this.snap().shift);
     const groups = new Map<string, { wall: Wall; segments: (WallSegment & { id: string })[] }>();
     for (const wall of walls) {
       const key = `${wall.kind}/${wall.color}/${wall.thickness ?? 'THIN'}/${wall.cap ?? 'ROUND'}`;
@@ -164,6 +165,9 @@ export class BoardCommands {
         y1: wall.y1 + dy,
         x2: wall.x2 + dx,
         y2: wall.y2 + dy,
+        ...(wall.bends?.length && {
+          bends: wall.bends.map((v, i) => v + (i % 2 === 0 ? dx : dy)),
+        }),
         id: crypto.randomUUID(),
       });
       groups.set(key, group);

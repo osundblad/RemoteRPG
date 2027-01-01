@@ -1,3 +1,4 @@
+import { wallPoints } from '../../core/walls';
 import type { BoardBox } from '../rect';
 import { FogMask } from '../fog-mask';
 import { listed } from '../../core/words';
@@ -41,7 +42,7 @@ export function leftOff(
     pcs: tokens.filter((t) => t.type === 'PC').length,
     npcs: tokens.filter((t) => t.type === 'NPC').length,
     objects: state.objects.filter((o) => gone(o.x, o.y)).length,
-    walls: state.walls.filter((w) => someGone([w.x1, w.y1, w.x2, w.y2])).length,
+    walls: state.walls.filter((w) => someGone(wallPoints(w))).length,
     floors: state.floors.filter((f) => someGone(f.points)).length,
     drawings: state.strokes.filter((s) => someGone(s.points)).length,
     notes: state.notes.filter((n) => gone(n.x, n.y)).length,

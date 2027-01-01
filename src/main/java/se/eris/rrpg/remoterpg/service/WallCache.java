@@ -29,7 +29,7 @@ public class WallCache extends MapItemsCache<Wall, WallDto> {
 
     /** The lines of all the walls of a map, open doors too, in the order they were drawn. */
     public List<Segment> lines(UUID sessionId, UUID mapId) {
-        return view(sessionId, mapId, "lines", walls -> walls.stream().map(Wall::segment).toList(), List.of());
+        return view(sessionId, mapId, "lines", walls -> walls.stream().flatMap(w -> w.segments().stream()).toList(), List.of());
     }
 
     /**

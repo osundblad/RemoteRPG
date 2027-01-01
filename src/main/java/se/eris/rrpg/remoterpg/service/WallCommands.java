@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.domain.WallThickness;
 import se.eris.rrpg.remoterpg.dto.AddWallCommand;
 import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.Points;
 import se.eris.rrpg.remoterpg.dto.WallDto;
 import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
@@ -18,6 +19,7 @@ import se.eris.rrpg.remoterpg.dto.EraseWallPieceCommand;
 import se.eris.rrpg.remoterpg.dto.MoveWallsCommand;
 import se.eris.rrpg.remoterpg.dto.PlaceWallsCommand;
 import se.eris.rrpg.remoterpg.dto.StyleWallsCommand;
+import se.eris.rrpg.remoterpg.fog.Polyline;
 import se.eris.rrpg.remoterpg.fog.Segment;
 import se.eris.rrpg.remoterpg.repository.WallRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
@@ -29,7 +31,10 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
 
@@ -71,25 +76,37 @@ public class WallCommands {
      * Adds a wall, door, secret door or window. A door, secret door or window placed along plain walls takes their
      * place: the stretch of each it lies along is erased, and what is left on either side stays as walls of their own
      * (put back with the command's undo id, which is kept for a door, secret door or window even when it cut nothing).
-     * The wall added comes first, then the walls it cut.
+     * The wall added comes first, then the walls it cut. A secret door put in a wall that bends gets that wall's look.
      */
     public List<BoardEvent> addWall(ParticipantPrincipal actor, UUID sessionId, UUID mapId, AddWallCommand cmd) {
         access.gmMap(actor, sessionId, mapId);
         requireWallKindAndColor(cmd.kind(), cmd.color());
-        requireWallSegment(cmd.x1(), cmd.y1(), cmd.x2(), cmd.y2());
+        requireWallLine(cmd.kind(), cmd.x1(), cmd.y1(), cmd.bends(), cmd.x2(), cmd.y2());
         Wall wall = withId(newWall(sessionId, mapId, cmd.x1(), cmd.y1(), cmd.x2(), cmd.y2(), cmd.kind(),
                 cmd.color(), cmd.thickness(), cmd.cap()), cmd.id());
-        Map<Wall, List<Segment>> cut = new LinkedHashMap<>();
+        wall.bendAt(rounded(cmd.bends()));
+        Map<Wall, List<Polyline>> cut = new LinkedHashMap<>();
         if (cmd.kind() != WallKind.WALL) {
+            Segment door = wall.segments().getFirst();
             for (Wall under : walls.findByMapIdOrderByCreatedAt(mapId)) {
-                double[] stretch = under.getKind() == WallKind.WALL
-                        ? WallPieces.stretchUnder(under.segment(), wall.segment()) : null;
-                if (stretch != null) {
-                    cut.put(under, WallPieces.left(under.segment(), List.<double[]>of(stretch)));
+                List<double[]> stretches = under.getKind() == WallKind.WALL
+                        ? WallPieces.stretchesUnder(under.line(), door) : List.of();
+                if (!stretches.isEmpty()) {
+                    cut.put(under, WallPieces.leftBeside(door, under.line(), stretches));
                 }
             }
         }
-        room.requireWallRoom(mapId, 1 + cut.values().stream().mapToLong(pieces -> pieces.size() - 1).sum());
+        if (cmd.kind() == WallKind.SECRET_DOOR) {
+            // In a curve it is in line with no wall the players could be shown it as, so it is kept which one it is in
+            cut.keySet().stream().filter(under -> under.curve() != null).findFirst().ifPresent(under -> {
+                wall.setCurveId(under.curve());
+                wall.setColor(under.getColor());
+                wall.setThickness(under.getThickness());
+                wall.setCap(under.getCap());
+            });
+        }
+        room.requireWallRoom(mapId, wall.lineCount()
+                + cut.entrySet().stream().mapToLong(e -> moreLines(e.getKey(), e.getValue())).sum());
         List<BoardEvent> removed = fog.wallsRemoved(mapId, cut.keySet());
         List<BoardEvent> events = new ArrayList<>();
         events.add(BoardEvent.wallAdded(mapId, WallDto.from(walls.save(wall))));
@@ -119,14 +136,16 @@ public class WallCommands {
             if (s == null) {
                 throw Errors.badRequest("Wall is required");
             }
-            requireWallSegment(s.x1(), s.y1(), s.x2(), s.y2());
+            requireWallLine(cmd.kind(), s.x1(), s.y1(), s.bends(), s.x2(), s.y2());
         }
-        room.requireWallRoom(mapId, segments.size());
+        room.requireWallRoom(mapId, segments.stream().mapToLong(s -> 1 + (s.bends() == null ? 0 : s.bends().size() / 2))
+                .sum());
         List<BoardEvent> events = new ArrayList<>();
         for (AddWallsCommand.WallSegment s : segments) {
-            Wall wall = walls.save(withId(newWall(sessionId, mapId, s.x1(), s.y1(), s.x2(), s.y2(), cmd.kind(),
-                    cmd.color(), cmd.thickness(), cmd.cap()), s.id()));
-            events.add(BoardEvent.wallAdded(mapId, WallDto.from(wall)));
+            Wall wall = withId(newWall(sessionId, mapId, s.x1(), s.y1(), s.x2(), s.y2(), cmd.kind(),
+                    cmd.color(), cmd.thickness(), cmd.cap()), s.id());
+            wall.bendAt(rounded(s.bends()));
+            events.add(BoardEvent.wallAdded(mapId, WallDto.from(walls.save(wall))));
         }
         // As in addWall: what was seen of a deleted wall with one of the client's ids is not of these
         fog.forgetSeenWalls(mapId, segments.stream().map(AddWallsCommand.WallSegment::id).filter(Objects::nonNull)
@@ -203,7 +222,8 @@ public class WallCommands {
 
     /**
      * Changes how walls already drawn look (their thickness, ends and color, each left as it is when not given), all of
-     * them or none; only the look, so the fog stays as it is. One event per wall.
+     * them or none; only the look, so the fog stays as it is. One event per wall, and one for each hidden secret door
+     * in a wall that bends which the players now see in another look, as that wall's.
      */
     public List<BoardEvent> styleWalls(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                        StyleWallsCommand cmd) {
@@ -213,6 +233,8 @@ public class WallCommands {
             requireWallColor(color);
         }
         List<Wall> styled = listedWalls(mapId, cmd.wallIds());
+        List<Wall> secretDoors = secretDoorsIn(styled, mapId);
+        Map<UUID, WallDto> shownBefore = shownAsWalls(secretDoors, mapId);
         List<BoardEvent> events = new ArrayList<>();
         for (Wall wall : styled) {
             if (cmd.thickness() != null) {
@@ -226,7 +248,31 @@ public class WallCommands {
             }
             events.add(BoardEvent.wallUpdated(mapId, WallDto.from(walls.save(wall))));
         }
+        Map<UUID, WallDto> shownNow = shownAsWalls(secretDoors, mapId);
+        for (Wall door : secretDoors) {
+            if (!shownNow.get(door.getId()).looksLike(shownBefore.get(door.getId()))) {
+                events.add(BoardEvent.wallUpdated(mapId, WallDto.from(door)));
+            }
+        }
         return events;
+    }
+
+    /** The hidden secret doors in the walls that bend which these walls are, or are pieces of; none that is listed. */
+    private List<Wall> secretDoorsIn(List<Wall> styled, UUID mapId) {
+        Set<UUID> curves = styled.stream().map(Wall::curve).filter(Objects::nonNull).collect(Collectors.toSet());
+        return curves.isEmpty() ? List.of() : walls.findByMapIdOrderByCreatedAt(mapId).stream()
+                .filter(wall -> wall.getKind() == WallKind.SECRET_DOOR && !wall.isRevealed()
+                        && curves.contains(wall.curve()) && !styled.contains(wall)).toList();
+    }
+
+    /** How the players see each of these hidden secret doors now, as a plain wall, by its id. */
+    private Map<UUID, WallDto> shownAsWalls(List<Wall> doors, UUID mapId) {
+        if (doors.isEmpty()) {
+            return Map.of();
+        }
+        List<WallDto> all = walls.findByMapIdOrderByCreatedAt(mapId).stream().map(WallDto::from).toList();
+        return doors.stream().map(WallDto::from).collect(Collectors.toMap(WallDto::id,
+                door -> door.asPlainWallAmong(all)));
     }
 
     /**
@@ -241,21 +287,24 @@ public class WallCommands {
         double dx = cmd.dx();
         double dy = cmd.dy();
         for (Wall wall : moved) {
-            requireWallSegment(wall.getX1() + dx, wall.getY1() + dy, wall.getX2() + dx, wall.getY2() + dy);
+            requireWallLine(wall.getKind(), wall.getX1() + dx, wall.getY1() + dy, movedBends(wall, dx, dy),
+                    wall.getX2() + dx, wall.getY2() + dy);
         }
         List<Boolean> playersKnew = moved.stream().map(wall -> fog.playerView(mapId, WallDto.from(wall)) != null)
                 .toList();
         for (Wall wall : moved) {
-            wall.setX1(round(wall.getX1() + dx));
-            wall.setY1(round(wall.getY1() + dy));
-            wall.setX2(round(wall.getX2() + dx));
-            wall.setY2(round(wall.getY2() + dy));
+            wall.movePoints(point -> new double[]{round(point[0] + dx), round(point[1] + dy)});
         }
         return movedWallEvents(mapId, moved, playersKnew);
     }
 
+    private static @NonNull List<Double> movedBends(Wall wall, double dx, double dy) {
+        double[] points = Points.parse(wall.getBends());
+        return IntStream.range(0, points.length).mapToObj(i -> points[i] + (i % 2 == 0 ? dx : dy)).toList();
+    }
+
     /**
-     * Puts walls already drawn where the command says, each its own ends (turned together, or put back as they were),
+     * Puts walls already drawn where the command says, each its own points (turned together, or put back as they were),
      * all of them or none (a wall off the board, or too short, is refused); the fog follows, as for
      * {@link #moveWalls}. One event per wall.
      */
@@ -267,8 +316,14 @@ public class WallCommands {
             throw Errors.badRequest("Wall is required");
         }
         List<Wall> placed = listedWalls(mapId, places.stream().map(PlaceWallsCommand.Place::id).toList());
-        for (PlaceWallsCommand.Place place : places) {
-            requireWallSegment(place.x1(), place.y1(), place.x2(), place.y2());
+        for (int i = 0; i < placed.size(); i++) {
+            PlaceWallsCommand.Place place = places.get(i);
+            int bends = place.bends() == null ? 0 : place.bends().size();
+            // Else a wall would be straightened by a client that knows nothing of bends, or grow past the map's limit
+            if (bends != Points.parse(placed.get(i).getBends()).length) {
+                throw Errors.badRequest("A wall keeps its bends when it is placed");
+            }
+            requireWallLine(placed.get(i).getKind(), place.x1(), place.y1(), place.bends(), place.x2(), place.y2());
         }
         List<Boolean> playersKnew = placed.stream().map(wall -> fog.playerView(mapId, WallDto.from(wall)) != null)
                 .toList();
@@ -279,6 +334,7 @@ public class WallCommands {
             wall.setY1(round(place.y1()));
             wall.setX2(round(place.x2()));
             wall.setY2(round(place.y2()));
+            wall.bendAt(rounded(place.bends()));
         }
         return movedWallEvents(mapId, placed, playersKnew);
     }
@@ -335,14 +391,14 @@ public class WallCommands {
         }
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
-        Segment segment = wall.segment();
+        Polyline line = wall.line();
         List<Segment> others = walls.findByMapIdOrderByCreatedAt(mapId).stream()
                 .filter(w -> !w.getId().equals(wall.getId()))
-                .map(Wall::segment)
+                .flatMap(w -> w.segments().stream())
                 .toList();
-        double[] piece = WallPieces.pieceAt(segment, others, cmd.x(), cmd.y());
-        List<Segment> left = WallPieces.left(segment, List.of(piece));
-        room.forWhatWasThere().requireWallRoomToErase(mapId, left.size() - 1);
+        double[] piece = WallPieces.pieceAt(line, others, cmd.x(), cmd.y());
+        List<Polyline> left = WallPieces.left(line, List.<double[]>of(piece));
+        room.forWhatWasThere().requireWallRoomToErase(mapId, moreLines(wall, left));
         UndoStash.Deleted undoable = undo.entry(cmd.undoId(), sessionId, mapId, actor.participantId());
         List<BoardEvent> events = replace(Map.of(wall, left), fog.wallsRemoved(mapId, List.of(wall)), undoable);
         fog.autoRecalculate(mapId);
@@ -370,7 +426,7 @@ public class WallCommands {
                 throw Errors.badRequest("Each wall can be listed once");
             }
         }
-        Map<Wall, List<Segment>> left = new LinkedHashMap<>();
+        Map<Wall, List<Polyline>> left = new LinkedHashMap<>();
         long more = 0;
         for (Map.Entry<UUID, List<double[]>> entry : erased.entrySet()) {
             Wall wall = walls.findByIdAndMapId(entry.getKey(), mapId).orElse(null);
@@ -380,9 +436,9 @@ public class WallCommands {
             if (wall.getKind() != WallKind.WALL) {
                 throw Errors.badRequest("Only plain walls can be erased in pieces");
             }
-            List<Segment> pieces = WallPieces.left(wall.segment(), entry.getValue());
+            List<Polyline> pieces = WallPieces.left(wall.line(), entry.getValue());
             left.put(wall, pieces);
-            more += pieces.size() - 1;
+            more += moreLines(wall, pieces);
         }
         room.forWhatWasThere().requireWallRoomToErase(mapId, more);
         if (left.isEmpty()) {
@@ -414,7 +470,7 @@ public class WallCommands {
     }
 
     /** Puts the pieces left of each wall in its place; {@code removed} are the events of the walls gone, in order. */
-    private List<BoardEvent> replace(Map<Wall, List<Segment>> left, List<BoardEvent> removed,
+    private List<BoardEvent> replace(Map<Wall, List<Polyline>> left, List<BoardEvent> removed,
                                      UndoStash.@Nullable Deleted undoable) {
         List<BoardEvent> events = new ArrayList<>();
         Iterator<BoardEvent> gone = removed.iterator();
@@ -423,7 +479,7 @@ public class WallCommands {
     }
 
     /** Puts the pieces left of a wall in its place; {@code removed} is the event of the wall gone. */
-    private List<BoardEvent> replace(Wall wall, List<Segment> pieces, UndoStash.@Nullable Deleted undoable,
+    private List<BoardEvent> replace(Wall wall, List<Polyline> pieces, UndoStash.@Nullable Deleted undoable,
                                      BoardEvent removed) {
         List<BoardEvent> events = new ArrayList<>();
         walls.delete(wall);
@@ -431,13 +487,17 @@ public class WallCommands {
             undoable.walls.add(wall);
         }
         events.add(removed);
-        for (Segment piece : pieces) {
-            Wall rest = new Wall(wall.getSessionId(), wall.getMapId(), round(piece.x1()), round(piece.y1()),
-                    round(piece.x2()), round(piece.y2()), WallKind.WALL);
+        for (Polyline piece : pieces) {
+            Segment first = piece.lines().getFirst();
+            Segment last = piece.lines().getLast();
+            Wall rest = new Wall(wall.getSessionId(), wall.getMapId(), round(first.x1()), round(first.y1()),
+                    round(last.x2()), round(last.y2()), WallKind.WALL);
+            rest.bendAt(bendsKept(rest, piece.bends()));
             rest.setColor(wall.getColor());
             rest.setThickness(wall.getThickness());
             rest.setCap(wall.getCap());
             rest.setObjectId(wall.getObjectId());
+            rest.setCurveId(wall.curve());
             Wall saved = walls.save(rest);
             if (undoable != null) {
                 undoable.addedWalls.add(saved.getId());
@@ -445,6 +505,33 @@ public class WallCommands {
             events.add(BoardEvent.wallAdded(wall.getMapId(), WallDto.from(saved)));
         }
         return events;
+    }
+
+    /**
+     * The bends of what is left of a wall, as they are kept: without those that rounding puts right where the point
+     * before or the end is, as a cut may come next to a bend.
+     */
+    private static double @NonNull [] bendsKept(Wall rest, double[] bends) {
+        List<Double> kept = new ArrayList<>();
+        double x = rest.getX1();
+        double y = rest.getY1();
+        for (int i = 0; i + 1 < bends.length; i += 2) {
+            double nextX = round(bends[i]);
+            double nextY = round(bends[i + 1]);
+            boolean atEnd = i + 2 == bends.length && nextX == rest.getX2() && nextY == rest.getY2();
+            if ((nextX != x || nextY != y) && !atEnd) {
+                kept.add(nextX);
+                kept.add(nextY);
+                x = nextX;
+                y = nextY;
+            }
+        }
+        return rounded(kept);
+    }
+
+    /** How many more straight lines the map's walls have once {@code pieces} are in the wall's place. */
+    private static long moreLines(Wall wall, List<Polyline> pieces) {
+        return pieces.stream().mapToLong(piece -> piece.lines().size()).sum() - wall.lineCount();
     }
 
     private Wall findWall(UUID mapId, WallIdCommand cmd) {

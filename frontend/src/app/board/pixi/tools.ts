@@ -15,6 +15,7 @@ export type Tool =
   | 'eraser'
   | 'part-eraser'
   | 'wall'
+  | 'freehand-wall'
   | 'circle-wall'
   | 'room-wall'
   | 'door'
@@ -53,14 +54,15 @@ export function templateShapeOf(tool: Tool): TemplateShape | null {
   return TEMPLATE_TOOLS[tool] ?? null;
 }
 
-/** Whether a line, wall or door point snaps to the grid unless Alt is held; Line is the other way round. */
+/** Whether a line, wall or door point snaps to the grid unless Alt is held; Line is the other way round, and a freehand wall never does. */
 export function snapsToGridByDefault(tool: Tool): boolean {
-  return tool !== 'line';
+  return tool !== 'line' && tool !== 'freehand-wall';
 }
 
 /** What Ctrl snaps a line, wall or door point to: the end of a drawn line, or of a wall or door. */
 export function ctrlSnapTarget(tool: Tool): 'line' | 'wall' {
   return tool === 'wall' ||
+    tool === 'freehand-wall' ||
     tool === 'circle-wall' ||
     tool === 'room-wall' ||
     tool === 'door' ||
@@ -94,9 +96,23 @@ export function isDoorTool(tool: Tool): boolean {
   return tool === 'door' || tool === 'secret' || tool === 'window';
 }
 
+/**
+ * Tools whose points catch on the ends of walls and doors without a key, where such an end is nearer than the grid's
+ * point: straight walls and doors. Not rooms and circles, as a corner or a center off the grid takes all of them off it.
+ */
+export function catchesWallEnds(tool: Tool): boolean {
+  return tool === 'wall' || isDoorTool(tool);
+}
+
 /** The tools only the game master has, that place walls, circle walls, rooms, doors and windows. */
 export function isWallTool(tool: Tool): boolean {
-  return tool === 'wall' || tool === 'circle-wall' || tool === 'room-wall' || isDoorTool(tool);
+  return (
+    tool === 'wall' ||
+    tool === 'freehand-wall' ||
+    tool === 'circle-wall' ||
+    tool === 'room-wall' ||
+    isDoorTool(tool)
+  );
 }
 
 /** The tools only the game master has, that lay floors and edit them. */

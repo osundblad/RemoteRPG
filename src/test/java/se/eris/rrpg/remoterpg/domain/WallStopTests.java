@@ -233,7 +233,7 @@ class WallStopTests {
             Wall open = wall(WallKind.DOOR, true, false);
             Wall closed = wall(WallKind.DOOR, false, false);
 
-            assertThat(WallStop.stopping(List.of(open, closed))).containsExactly(closed.segment());
+            assertThat(WallStop.stopping(List.of(open, closed))).containsExactly(closed.segments().getFirst());
         }
     }
 

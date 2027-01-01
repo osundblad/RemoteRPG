@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
+import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.repository.MapFloorRepository;
 import se.eris.rrpg.remoterpg.repository.MapObjectRepository;
 import se.eris.rrpg.remoterpg.repository.NoteRepository;
@@ -135,9 +136,12 @@ public class MapRoom {
         return tokens.countLightsOnMap(mapId) + objects.countLightsOnMap(mapId);
     }
 
-    /** Refuses {@code more} walls on the map past {@link Limit#WALLS_PER_MAP}. */
+    /**
+     * Refuses {@code more} walls on the map past {@link Limit#WALLS_PER_MAP}. A wall that bends counts as the straight
+     * lines it is made of ({@link Wall#lineCount}): those are what working out the view takes.
+     */
     void requireWallRoom(UUID mapId, long more) {
-        requireRoom(Limit.WALLS_PER_MAP, () -> walls.countByMapId(mapId), more, null);
+        requireRoom(Limit.WALLS_PER_MAP, () -> walls.countLinesByMapId(mapId), more, null);
     }
 
     /**
@@ -145,7 +149,7 @@ public class MapRoom {
      * erased stretch splits one in two.
      */
     void requireWallRoomToErase(UUID mapId, long more) {
-        if (noRoom(Limit.WALLS_PER_MAP, () -> walls.countByMapId(mapId), more) != null) {
+        if (noRoom(Limit.WALLS_PER_MAP, () -> walls.countLinesByMapId(mapId), more) != null) {
             throw Errors.badRequest("Erasing that would leave too many pieces; erase whole walls instead");
         }
     }

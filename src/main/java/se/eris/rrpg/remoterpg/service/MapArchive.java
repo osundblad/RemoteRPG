@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.service;
 
+import se.eris.rrpg.remoterpg.dto.Points;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -180,7 +181,8 @@ class MapArchive {
                 walls.findByMapIdOrderByCreatedAt(mapId).stream()
                         .map(w -> new WallEntry(w.getId(), w.getX1(), w.getY1(), w.getX2(), w.getY2(), w.getKind(),
                                 w.isDoorOpen(), w.isRevealed(), w.getColor(), w.getCreatedAt(), w.getObjectId(),
-                                w.getThickness(), w.getCap()))
+                                w.getThickness(), w.getCap(), w.getBends() == null ? null
+                                : Points.boxed(Points.parse(w.getBends())), w.getCurveId()))
                         .toList(),
                 strokes.findByMapIdOrderByCreatedAt(mapId).stream()
                         .map(s -> new StrokeEntry(s.getColor(), s.getWidth(), StrokeDto.from(s).pointList(),
@@ -624,16 +626,27 @@ class MapArchive {
     private Map<UUID, UUID> importWalls(UUID sessionId, UUID mapId, List<WallEntry> entries,
                                         Map<UUID, UUID> objectIds) {
         limit(entries, BoardValidation.MAX_WALLS_PER_MAP, "walls");
+        long lines = 0;
+        Map<UUID, UUID> curves = new HashMap<>();
         Map<UUID, UUID> ids = new HashMap<>();
         for (WallEntry entry : entries) {
             if (entry.kind() == null) {
                 throw Errors.badRequest("Wall kind is required");
             }
-            BoardValidation.requireWallSegment(entry.x1(), entry.y1(), entry.x2(), entry.y2());
+            BoardValidation.requireWallLine(entry.kind(), entry.x1(), entry.y1(), entry.bends(), entry.x2(),
+                    entry.y2());
+            lines += 1 + (entry.bends() == null ? 0 : entry.bends().size() / 2);
+            if (lines > BoardValidation.MAX_WALLS_PER_MAP) {
+                throw Errors.badRequest("The walls of a map can have at most " + BoardValidation.MAX_WALLS_PER_MAP
+                        + " straight lines");
+            }
             String color = entry.color() == null ? null : BoardValidation.wallColor(entry.color(), "Wall color");
             // Kept to two decimals, as the board keeps the walls drawn on it.
             Wall wall = new Wall(sessionId, mapId, BoardValidation.round(entry.x1()), BoardValidation.round(entry.y1()),
                     BoardValidation.round(entry.x2()), BoardValidation.round(entry.y2()), entry.kind());
+            wall.bendAt(BoardValidation.rounded(entry.bends()));
+            wall.setCurveId(entry.curveId() == null ? null
+                    : curves.computeIfAbsent(entry.curveId(), id -> UUID.randomUUID()));
             wall.setDoorOpen(entry.doorOpen());
             wall.setRevealed(entry.revealed());
             wall.setColor(color);

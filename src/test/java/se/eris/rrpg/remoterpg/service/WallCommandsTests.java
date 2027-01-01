@@ -83,7 +83,7 @@ class WallCommandsTests {
 
     @Test
     void aFullMapTakesNoMorePiecesButWallsCanStillBeShortened() {
-        when(walls.countByMapId(mapId)).thenReturn((long) BoardValidation.MAX_WALLS_PER_MAP);
+        when(walls.countLinesByMapId(mapId)).thenReturn((long) BoardValidation.MAX_WALLS_PER_MAP);
         EraseWallPartsCommand middle = Dtos.eraseWallParts(List.of(halfOf(wall(), 0.5)));
         EraseWallPartsCommand end = Dtos.eraseWallParts(List.of(halfOf(wall(), 0.75)));
 
@@ -96,7 +96,7 @@ class WallCommandsTests {
     /** Erasing the stretch between two crossings leaves a piece on either side: one wall more. */
     @Test
     void aFullMapTakesNoMorePieces_whenAStretchBetweenCrossingsIsErased() {
-        when(walls.countByMapId(mapId)).thenReturn((long) BoardValidation.MAX_WALLS_PER_MAP);
+        when(walls.countLinesByMapId(mapId)).thenReturn((long) BoardValidation.MAX_WALLS_PER_MAP);
         Wall wall = wall();
         Wall left = new Wall(sessionId, mapId, 100, -50, 100, 50, WallKind.WALL);
         Wall right = new Wall(sessionId, mapId, 300, -50, 300, 50, WallKind.WALL);

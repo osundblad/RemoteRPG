@@ -23,6 +23,11 @@ public class WallRepository extends MapPlayRepository<Wall> {
         return onMap(mapId, MADE);
     }
 
+    /** How many straight lines the map's walls are made of: one each, and one more for each bend. */
+    public long countLinesByMapId(UUID mapId) {
+        return findByMapIdOrderByCreatedAt(mapId).stream().mapToLong(Wall::lineCount).sum();
+    }
+
     /** The walls an object brought with it. */
     public List<Wall> findByObjectIdOrderByCreatedAt(UUID objectId) {
         UUID campaignId = state.campaignOf(Kinds.MAP_OBJECT, objectId);

@@ -21,6 +21,7 @@ function isWallCap(value: unknown): value is WallCap {
 /** Tools only the GM's own view offers. */
 const GM_TOOLS: readonly Tool[] = [
   'wall',
+  'freehand-wall',
   'circle-wall',
   'room-wall',
   'door',

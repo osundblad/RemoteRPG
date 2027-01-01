@@ -71,6 +71,46 @@ class FogCalculatorBenchmarkTests {
         assertThat(visible.cardinality()).isPositive();
     }
 
+    /** As many lines as a map may have, all in caves drawn freehand close together, and a party of PCs in them. */
+    @Test
+    void aMapFullOfCavesIsCalculatedWithinTheBudget() {
+        int corners = 50;
+        List<WallDto> caves = new ArrayList<>();
+        Random random = new Random(3);
+        for (int cave = 0; cave < WALLS / corners; cave++) {
+            double[] x = new double[corners + 1];
+            double[] y = new double[corners + 1];
+            for (int i = 0; i < corners; i++) {
+                double angle = 2 * Math.PI * i / corners;
+                double radius = 220 + random.nextInt(60);
+                x[i] = 400 + 600 * (cave % 8) + Math.cos(angle) * radius;
+                y[i] = 400 + 600 * (cave / 8) + Math.sin(angle) * radius;
+            }
+            List<Double> bends = new ArrayList<>();
+            for (int i = 1; i < corners - 1; i++) { // a way out is left between the last corner and the first
+                bends.add(x[i]);
+                bends.add(y[i]);
+            }
+            caves.add(new WallDto(UUID.randomUUID(), x[0], y[0], x[corners - 1], y[corners - 1], WallKind.WALL, false,
+                    false, null, null, null, bends, null));
+        }
+        List<FogCalculator.Eye> eyes = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            eyes.add(new FogCalculator.Eye(400 + 600 * i, 700, VISION, 0)); // between the caves
+        }
+        FogGrid visible = FogGrid.empty(0, 0, 4900, 3200);
+
+        for (int round = 0; round < 3; round++) {
+            long started = System.nanoTime();
+            assertTimeoutPreemptively(BUDGET,
+                    () -> FogCalculator.see(caves, List.of(), eyes, null, visible, SeenWalls.none()));
+            System.out.printf("Fog of %d PCs among %d caves of %d lines: %d ms%n", eyes.size(), caves.size(),
+                    corners - 1, (System.nanoTime() - started) / 1_000_000);
+        }
+
+        assertThat(visible.cardinality()).isPositive();
+    }
+
     /** Every wall passes the spot where the PCs stand, so each is in nearly every direction: some 50 times what it takes. */
     @Test
     void manyPcsWhereAllTheWallsMeetAreCalculatedWithinTheBudget() {

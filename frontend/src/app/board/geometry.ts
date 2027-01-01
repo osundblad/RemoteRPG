@@ -67,6 +67,97 @@ export function wallPieceAt(
   };
 }
 
+/**
+ * As {@link wallPieceAt}, of a wall that bends, made of {@code lines} end to end: the stretch as parts (0 to 1) of its
+ * whole length. The others cut it on any of its lines, its bends do not. Mirrors the server's WallPieces.
+ */
+export function bentPieceAt(
+  lines: readonly Segment[],
+  others: readonly Segment[],
+  px: number,
+  py: number,
+): Span {
+  const lengths = lines.map((l) => Math.hypot(l.x2 - l.x1, l.y2 - l.y1));
+  const whole = lengths.reduce((sum, length) => sum + length, 0);
+  const tolerance = PIECE_TOLERANCE_PX / whole;
+  const cuts: number[] = [];
+  let nearest = Infinity;
+  let at = 0;
+  let start = 0;
+  lines.forEach((line, i) => {
+    const length = lengths[i];
+    if (length === 0) {
+      return;
+    }
+    for (const other of others) {
+      for (const t of cutsBy(line, other, length)) {
+        const cut = (start + t * length) / whole;
+        const slack = PIECE_TOLERANCE_PX / length;
+        if (t >= -slack && t <= 1 + slack && cut > tolerance && cut < 1 - tolerance) {
+          cuts.push(cut);
+        }
+      }
+    }
+    const distance = distanceToSegment(px, py, line.x1, line.y1, line.x2, line.y2);
+    if (distance < nearest) {
+      nearest = distance;
+      const [dx, dy] = [line.x2 - line.x1, line.y2 - line.y1];
+      const t = ((px - line.x1) * dx + (py - line.y1) * dy) / (length * length);
+      at = (start + Math.max(0, Math.min(1, t)) * length) / whole;
+    }
+    start += length;
+  });
+  return [Math.max(0, ...cuts.filter((t) => t <= at)), Math.min(1, ...cuts.filter((t) => t > at))];
+}
+
+/** How near a wall that bends a door's ends are for the door to be in it, and how far round the wall may go between them. */
+const ON_WALL_PX = 2;
+const MOST_ROUND = 1.5;
+
+/**
+ * The stretches of a wall that bends, made of {@code lines} end to end, that a door or window between two points on it
+ * takes the place of, as parts (0 to 1) of its whole length: none when the wall goes much farther round between them
+ * than the door (the two sides of a passage), and two when it runs over the point a ring starts from. Mirrors the
+ * server's WallPieces, for the doors that are not in line with the wall.
+ */
+export function stretchesUnderDoor(lines: readonly Segment[], door: Segment): Span[] {
+  const lengths = lines.map((l) => Math.hypot(l.x2 - l.x1, l.y2 - l.y1));
+  const whole = lengths.reduce((sum, length) => sum + length, 0);
+  const placeOf = (x: number, y: number): number | null => {
+    let nearest = ON_WALL_PX;
+    let place: number | null = null;
+    let start = 0;
+    lines.forEach((l, i) => {
+      const distance = distanceToSegment(x, y, l.x1, l.y1, l.x2, l.y2);
+      if (lengths[i] > 0 && distance <= nearest && (place === null || distance < nearest)) {
+        const t =
+          ((x - l.x1) * (l.x2 - l.x1) + (y - l.y1) * (l.y2 - l.y1)) / (lengths[i] * lengths[i]);
+        nearest = distance;
+        place = (start + Math.max(0, Math.min(1, t)) * lengths[i]) / whole;
+      }
+      start += lengths[i];
+    });
+    return place;
+  };
+  const [a, b] = [placeOf(door.x1, door.y1), placeOf(door.x2, door.y2)];
+  if (a === null || b === null) {
+    return [];
+  }
+  const [from, to] = [Math.min(a, b), Math.max(a, b)];
+  const last = lines[lines.length - 1];
+  const overStart = lines[0].x1 === last.x2 && lines[0].y1 === last.y2 && to - from > 0.5;
+  const length = (overStart ? 1 - (to - from) : to - from) * whole;
+  if (length < 1 || length > MOST_ROUND * Math.hypot(door.x2 - door.x1, door.y2 - door.y1)) {
+    return [];
+  }
+  return overStart
+    ? [
+        [0, from],
+        [to, 1],
+      ]
+    : [[from, to]];
+}
+
 /** How close (in board pixels) another segment has to come to count as touching a wall. */
 const PIECE_TOLERANCE_PX = 0.5;
 
@@ -255,17 +346,18 @@ export function turnedPoints(
  * {@code pivot} puts it (a hex's middle, round which a sixth of a turn keeps walls on a hex map's grid); their ends kept
  * to two decimals, as the server keeps them.
  */
-export function turnedAround<T extends Segment & { id: string }>(
+export function turnedAround<T extends Segment & { id: string; bends?: readonly number[] | null }>(
   walls: readonly T[],
   degrees: number,
   step: number,
   pivot?: (x: number, y: number) => { x: number; y: number },
-): (Segment & { id: string })[] {
+): (Segment & { id: string; bends?: number[] })[] {
   if (!walls.length) {
     return [];
   }
-  const xs = walls.flatMap((w) => [w.x1, w.x2]);
-  const ys = walls.flatMap((w) => [w.y1, w.y2]);
+  const bendsOf = (w: T, side: number) => (w.bends ?? []).filter((_, k) => k % 2 === side);
+  const xs = walls.flatMap((w) => [w.x1, w.x2, ...bendsOf(w, 0)]);
+  const ys = walls.flatMap((w) => [w.y1, w.y2, ...bendsOf(w, 1)]);
   const { x: cx, y: cy } = turnCenter(xs, ys, step, pivot);
   const a = (degrees * Math.PI) / 180;
   const cos = Math.cos(a);
@@ -278,7 +370,11 @@ export function turnedAround<T extends Segment & { id: string }>(
   return walls.map((w) => {
     const [x1, y1] = turn(w.x1, w.y1);
     const [x2, y2] = turn(w.x2, w.y2);
-    return { id: w.id, x1, y1, x2, y2 };
+    const turned = { id: w.id, x1, y1, x2, y2 };
+    const { bends } = w;
+    return bends?.length
+      ? { ...turned, bends: bends.flatMap((x, k) => (k % 2 ? [] : turn(x, bends[k + 1]))) }
+      : turned;
   });
 }
 

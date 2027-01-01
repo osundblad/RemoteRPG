@@ -1,17 +1,23 @@
 import { inject, Injectable } from '@angular/core';
-import { WallCap, WallKind, WallSegment, WallThickness } from '../models';
+import { Wall, WallCap, WallKind, WallSegment, WallThickness } from '../models';
 import { batches } from './batches';
 
 /** How many walls the server takes in one command. */
 const WALLS_PER_COMMAND = 128;
 
-/** Where a wall goes: its two ends, in board pixels. */
+/** Where a wall goes: its two ends, in board pixels, and as many bends between them as it has. */
 export interface WallPlace {
   id: string;
   x1: number;
   y1: number;
   x2: number;
   y2: number;
+  bends?: readonly number[];
+}
+
+/** Where the wall is, to put it back there. */
+export function wallPlaceOf({ id, x1, y1, x2, y2, bends }: Wall): WallPlace {
+  return { id, x1, y1, x2, y2, ...(bends?.length && { bends }) };
 }
 
 /** A change to how walls look: each part left out stays as it is. */
