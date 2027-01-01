@@ -1,6 +1,7 @@
 import { Directive, inject } from '@angular/core';
 import { BoardStore } from './board.store';
 import { keepTabNameFor, NamedTabLink } from './named-tab';
+import { tabParticipant } from './tab-login';
 
 /** What the names of the tabs the picture tool is opened in start with; whose tab it is follows. */
 export const PICTURE_TOOL_TAB = 'rrpg-picture-tool-';
@@ -21,7 +22,8 @@ export class PictureToolTabLink extends NamedTabLink {
   protected override readonly sameTabWithCtrl = true;
 
   protected get name(): string {
-    return PICTURE_TOOL_TAB + (this.store.me()?.participantId ?? '');
+    // By the tab's login while the page has not read back who it is: each campaign has a tab of its own.
+    return PICTURE_TOOL_TAB + (this.store.me()?.participantId ?? tabParticipant() ?? '');
   }
 }
 

@@ -660,7 +660,7 @@ export class PictureToolPage implements HasUnsavedChanges {
         return;
       }
       this.work.show(file, opened);
-      const name = file.name.replace(/\.[^./\\]*$/, '') || 'picture';
+      const name = file.name.replace(/\.[^./\\]*$/, '').replace(/\p{Cc}/gu, '') || 'picture';
       this.name.set(cutTo(name, this.limits.limits().pictureNameLength));
       void this.sizeForKind();
       this.view.set('crop');
@@ -722,22 +722,19 @@ export class PictureToolPage implements HasUnsavedChanges {
       this.kindField()?.nativeElement.focus();
       return;
     }
-    // It is sent as a file's name: a slash there would be read as a folder, and a browser sends " as %22.
-    const name = this.name().replace(/[/\\]/g, '-').replace(/"/g, "'").trim() || 'picture';
     const given = this.name();
     this.adding.set(true);
     try {
       await this.sizing; // a token's size may still be on its way
       const last = this.lastAdded();
-      if (
-        last &&
-        last.of === this.work.wanted() &&
-        last.kind === use.type &&
-        [last.name, last.next].includes(this.name())
-      ) {
-        this.notices.info(`${last.name} is among the ${use.among} of ${me.sessionName} already.`);
-        return;
-      }
+      // Unchanged since it was added, it is sent under the same name: the server has it once, or again once deleted.
+      const same =
+        last?.of === this.work.wanted() &&
+        last?.kind === use.type &&
+        [last.name, last.next].includes(given);
+      // It is sent as a file's name: a slash there would be read as a folder, and a browser sends " as %22.
+      const typed = given.replace(/[/\\]/g, '-').replace(/"/g, "'").trim() || 'picture';
+      const name = same ? last.name : typed;
       const written = await this.work.finish();
       if (!written) {
         if (!this.work.problem()) {
@@ -756,6 +753,10 @@ export class PictureToolPage implements HasUnsavedChanges {
       const { type } = written.blob;
       const file = new File([written.blob], `${name}.${type.replace('image/', '')}`, { type });
       const id = await this.uploads.send(file, use.type, me.sessionId);
+      if (same && id === last.id) {
+        this.notices.info(`${name} is among the ${use.among} of ${me.sessionName} already.`);
+        return;
+      }
       tellTokensAdded(me.sessionId, [
         {
           id,

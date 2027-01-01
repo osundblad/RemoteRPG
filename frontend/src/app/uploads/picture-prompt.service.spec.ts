@@ -108,12 +108,11 @@ describe('PicturePrompt', () => {
     expect(await second).toBe(file);
   });
 
-  it('uploads the picture as without the tool, and says so, when the dialog cannot be loaded', async () => {
-    const { prompt, questions, uploads, notices } = setup({ loads: false });
-    expect(await prompt.choose(file, 'OBJECT')).toBe(file);
+  it('uploads nothing, and says so, when the dialog cannot be loaded: the picture might hold more than is to be seen', async () => {
+    const { prompt, questions, notices } = setup({ loads: false });
+    expect(await prompt.choose(file, 'OBJECT')).toBeNull();
     expect(questions.asked()).toBeNull();
     expect(notices()).toEqual([TOOL_NOT_LOADED]);
-    expect((await uploads.smaller(file, 'OBJECT', 's1'))?.name).toBe('small.jpg');
     expect(TestBed.inject(UnsavedWork).anyOpen()).toBe(false);
   });
 
@@ -124,7 +123,7 @@ describe('PicturePrompt', () => {
       const chosen = prompt.choose(file, 'OBJECT');
       expect(TestBed.inject(UnsavedWork).anyOpen()).toBe(true);
       await vi.advanceTimersByTimeAsync(DIALOG_WAIT_MS);
-      expect(await chosen).toBe(file);
+      expect(await chosen).toBeNull();
       expect(notices()).toEqual([TOOL_NOT_LOADED]);
       expect(TestBed.inject(UnsavedWork).anyOpen()).toBe(false);
     } finally {

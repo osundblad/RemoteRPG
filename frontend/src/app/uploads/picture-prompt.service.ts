@@ -25,9 +25,9 @@ export const PICTURE_DIALOG = new InjectionToken<() => Promise<Type<unknown>>>('
 /** How long the dialog may take to load, in milliseconds. */
 export const DIALOG_WAIT_MS = 10_000;
 
-/** Said when the dialog could not be loaded. */
+/** Said when the dialog could not be loaded: nothing is uploaded then. */
 export const TOOL_NOT_LOADED =
-  'The picture tool could not be loaded, so the picture is uploaded without it. Reload the page to get it back.';
+  'The picture tool could not be loaded, so nothing was uploaded. Reload the page, or turn the tool off in Settings, under Misc.';
 
 /** What a picture is chosen for, when it is not only its type that matters. */
 export interface PromptOptions {
@@ -125,9 +125,10 @@ export class PicturePrompt {
       return file;
     }
     if (!dialog) {
-      // A new version took the place of this one, or the network is away: the upload goes on as without the tool.
+      // A new version took the place of this one, or the network is away. The whole picture is not uploaded in its
+      // place: what was to be cut off may be a secret.
       this.notices.warning(TOOL_NOT_LOADED);
-      return file;
+      return null;
     }
     // Fails when the campaign is left, which closes the dialog too.
     const automatic = this.uploads.smaller(file, type, campaign, large).catch(() => null);

@@ -2287,6 +2287,7 @@ chosen a file with **Upload...**:
 - Untick **Show this at every upload** to turn the setting off from there.
 
 It does not open for a ZIP or map file, a picture from the library, or one that moves.
+Should the dialog not load, nothing is uploaded, and a notice says so: reload the page, or turn the setting off.
 
 ### Name
 

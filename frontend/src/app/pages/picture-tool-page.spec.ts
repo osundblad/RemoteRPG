@@ -393,12 +393,27 @@ describe('PictureToolPage', () => {
       await page.press('Add to Lost Mine');
       expect(page.field('pictureName').value).toBe('cave.big 2');
       await page.press('Add to Lost Mine');
-      expect(page.store.uploadImage).toHaveBeenCalledOnce();
+      // Sent again under the same name, as it may be deleted since: the server keeps one of the two.
+      expect(page.store.uploadImage.mock.lastCall![0].name).toBe('cave.big.jpeg');
       expect(page.told()).toContain('cave.big is among the handout pictures of Lost Mine already.');
+      expect(page.field('pictureName').value).toBe('cave.big 2');
+      expect(heard).toHaveBeenCalledOnce();
+
+      page.store.uploadImage.mockResolvedValue('i2');
+      await page.press('Add to Lost Mine');
+      expect(heard).toHaveBeenCalledTimes(2);
+      expect(heard.mock.lastCall![0].images[0]).toMatchObject({ id: 'i2', name: 'cave.big' });
       await page.type('crop-width', '100');
       await page.press('Add to Lost Mine');
       expect(page.store.uploadImage.mock.lastCall![0].name).toBe('cave.big 2.jpeg');
       expect(page.field('pictureName').value).toBe('cave.big 3');
+    });
+
+    it('leaves characters nobody sees out of the name of a file', async () => {
+      const page = await render({ role: 'GM', query: { kind: 'OBJECT' } });
+      await page.add(new File(['x'], ['a', 'b.png'].join(String.fromCharCode(10))));
+      await page.press('Add to Lost Mine');
+      expect(page.store.uploadImage.mock.calls[0][0].name).toBe('ab.jpeg');
     });
 
     it('asks what the picture is for before it is added', async () => {
