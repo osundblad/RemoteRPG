@@ -52,8 +52,17 @@ describe('LostTextNotices', () => {
     expect(open).toHaveBeenCalledExactlyOnceWith('h1');
   });
 
+  it('names only the first of many', () => {
+    const { lostTexts, notices } = setup();
+    lostTexts.next([LETTER, INN, CRYPT, INN, INN]);
+    expect(notices.notices()[0].text).toContain(
+      '5 texts were saved: Letter, Inn, Crypt (on Cave) and 2 more.',
+    );
+  });
+
   it('takes the notice away as the GM sees the board as the players, who may not know of it', () => {
     const { lostTexts, seesAsGm, notices } = setup();
+    lostTexts.next([LETTER]);
     lostTexts.next([CRYPT]);
     TestBed.tick();
     expect(notices.notices()).toHaveLength(1);

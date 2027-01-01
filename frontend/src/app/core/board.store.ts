@@ -380,16 +380,28 @@ export class BoardStore {
         onCleanup(() => window.removeEventListener('beforeunload', ask));
       }
     });
+    // A text that was only late, or is what another GM wrote too, leaves nothing to save. That is looked at as the thing
+    // comes anew, not as it is typed in: a text may be like the saved one on the way to another, the GM's to save.
+    let compared = new Map<string, object | undefined>();
+    effect(() => {
+      const board = this.board();
+      if (board && this.maySaveTexts()) {
+        const before = compared;
+        const unsaved = untracked(this.unsaved);
+        compared = new Map([...unsaved].map(([key, { of }]) => [key, of.on(board)]));
+        for (const [key, { edit }] of unsaved) {
+          const thing = compared.get(key);
+          if (thing !== before.get(key) && isOn(thing, edit)) {
+            untracked(() => this.discardUnsaved(key));
+          }
+        }
+      }
+    });
     effect(() => {
       const board = this.board();
       if (board && this.maySaveTexts()) {
         const gone = [...this.unsaved()].filter(([, { of }]) => !of.on(board));
-        // Late, or what another GM wrote too: nothing is left to save
-        const there = [...this.unsaved()].filter(([, { of, edit }]) => isOn(of.on(board), edit));
-        untracked(() => {
-          gone.forEach(([key]) => this.forgetDeleted(key));
-          there.forEach(([key]) => this.discardUnsaved(key));
-        });
+        untracked(() => gone.forEach(([key]) => this.forgetDeleted(key)));
       }
     });
     if (typeof document !== 'undefined') {
@@ -1240,8 +1252,11 @@ export class BoardStore {
   }
 
   private onServerError(error: ServerError): void {
-    // The connection works, and what was refused is told now: a later drop of it loses none of what was sent
-    this.sentTexts.clear();
+    // The connection works, and what was refused is told now: a later drop of it loses none of what was sent. What was
+    // sent over the one before is still to be compared with the board.
+    if (!this.sentUnchecked) {
+      this.sentTexts.clear();
+    }
     this.showError(error.message);
     if (error.limit) {
       void this.limits.refresh();
@@ -1425,7 +1440,7 @@ export class BoardStore {
     }
     const typed = this.takeTyped(key);
     if (typed) {
-      this.noteSent(key, typed);
+      this.noteSent(key, { ...typed, edit: pickFrom({ ...typed.edit, ...edit }, typed.edit) });
     }
     of.save({ ...typed?.edit, ...edit });
   }
@@ -1749,6 +1764,11 @@ interface Typed {
 /** What was typed and could not be saved. */
 interface Unsaved extends Typed {
   readonly why: Exclude<UnsavedWhy, 'changed'>;
+}
+
+/** The fields of {@code from} that {@code fields} has. */
+function pickFrom(from: object, fields: object): object {
+  return Object.fromEntries(Object.entries(from).filter(([field]) => field in fields));
 }
 
 /** Whether the thing says exactly what was typed. */

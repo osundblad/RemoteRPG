@@ -3,6 +3,7 @@ import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { boardSession, campaignSnapshot, GM, SentCommand } from '../../../testing/board-session';
 import { NoticeService } from '../../ui/notices';
+import { withNotePosition } from '../board-state';
 import { BoardSnapshot, Note, UpdateNoteCommand } from '../models';
 import { NoteCommands, NoteTexts } from './note-commands';
 
@@ -462,6 +463,33 @@ describe('NoteCommands', () => {
       serve(of(theirs));
       await reconnect();
       expect(notes.unsavedWhy('n1')).toBe('changed');
+    });
+
+    it('still has the GM save what is typed through the text that is saved', async () => {
+      const { store, notes, sent, serve, reconnect } = await typedInSilence();
+      serve(of(withNote({ playerText: '', revealed: true })));
+      await reconnect();
+      TestBed.tick();
+      for (const playerText of ['', 'Secret']) {
+        notes.typeNote('n1', { playerText });
+        store.updateBoard((board) => withNotePosition(board, 'm1', 'other', 1, 1)); // play goes on
+        TestBed.tick();
+      }
+      notes.leaveNote('n1');
+      vi.advanceTimersByTime(20_000);
+      expect(updates(sent)).toEqual([]);
+      expect(notes.unsavedOf('n1')).toEqual({ playerText: 'Secret' });
+    });
+
+    it('finds a lost text though a command was refused before the board of the GM was here', async () => {
+      const { store, notes, refuse, reconnect } = await typedInSilence();
+      store.setViewAsPlayers(true);
+      await reconnect();
+      refuse('No');
+      await vi.advanceTimersByTimeAsync(0);
+      store.setViewAsPlayers(false);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(notes.unsavedWhy('n1')).toBe('lost');
     });
 
     it('does not tell of a text the server refused as lost when the connection drops later', async () => {

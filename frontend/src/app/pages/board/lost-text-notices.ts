@@ -9,6 +9,9 @@ interface TextWindows {
   open(id: string): void;
 }
 
+/** At most this many things are named in a notice. */
+const MOST_NAMED = 3;
+
 /**
  * Tells the GM which texts a dropped connection lost of the things whose windows are closed: an open window says so
  * itself. One has a button that opens it, on its map; several are marked in their lists. Made by the board page, in its
@@ -42,6 +45,7 @@ export class LostTextNotices {
   }
 
   private tell(lost: readonly LostText[]): void {
+    this.dismiss(); // one at a time, so that none is left behind; the lists mark what it was about
     const closed = lost.filter((text) => !this.windows[text.kind]()?.isOpen(text.id));
     if (closed.length === 1) {
       const [text] = closed;
@@ -51,7 +55,9 @@ export class LostTextNotices {
         { label: 'Open', run: () => this.open(text) },
       );
     } else if (closed.length) {
-      const names = closed.map((text) => this.placed(text)).join(', ');
+      const named = closed.slice(0, MOST_NAMED).map((text) => this.placed(text));
+      const more = closed.length - named.length;
+      const names = named.join(', ') + (more ? ` and ${more} more` : '');
       this.shown = this.notices.warning(
         `The connection dropped before ${closed.length} texts were saved: ${names}. They are marked in their lists.`,
       );
