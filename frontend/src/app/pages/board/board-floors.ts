@@ -252,6 +252,7 @@ export class BoardFloors {
       this.pictures.upload(file, 'FLOOR', (original, small) => {
         remember(original);
         this.swapTexture(small, { imageId: original, name });
+        return true; // among the textures at least
       }),
     );
     if (imageId) {

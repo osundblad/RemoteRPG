@@ -315,6 +315,40 @@ describe('BoardMapFiles', () => {
       vi.unstubAllGlobals();
     });
 
+    it('gives way to a picture chosen for the same map while it is made smaller', async () => {
+      const { mapFiles, pictures, lighten, shownMap } = withPictures();
+      const finish: ((small: File) => void)[] = [];
+      const slowly = () => new Promise<File>((resolve) => finish.push(resolve));
+      lighten.mockImplementationOnce(slowly).mockImplementationOnce(slowly);
+      const first = mapFiles.uploadMap(new File(['x'], 'large.png'));
+      shownMap.set('m2');
+      const other = mapFiles.uploadMap(new File(['x'], 'other map.png'));
+      shownMap.set('m1');
+      const second = new File(['x'], 'small.png');
+      await mapFiles.uploadMap(second);
+      const small = new File(['x'], 'small.jpg');
+      finish.forEach((done) => done(small));
+      await Promise.all([first, other]);
+      expect(
+        (pictures.setMapImage.mock.calls as unknown[][]).map(([file, map]) => [file, map]),
+      ).toEqual([
+        [second, 'm1'],
+        [small, 'm2'],
+      ]);
+    });
+
+    it('is uploaded without an error when the campaign is left just then', async () => {
+      const { mapFiles, pictures, lighten, store } = withPictures();
+      lighten.mockResolvedValueOnce(new File(['x'], 'cave.jpg'));
+      pictures.setMapImage.mockImplementationOnce(async () => {
+        store.requireSessionId = () => {
+          throw new Error('Not in a session');
+        };
+        return 'img-new';
+      });
+      await expect(mapFiles.uploadMap(new File(['xxx'], 'cave.png'))).resolves.toBeUndefined();
+    });
+
     describe('made smaller, and the original asked for', () => {
       async function asked(since: Partial<MapState>) {
         const made = withPictures();

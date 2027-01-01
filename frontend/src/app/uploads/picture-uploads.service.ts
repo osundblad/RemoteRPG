@@ -19,8 +19,18 @@ export const LARGE_BYTES = 1024 * 1024;
 /** The same for a picture that is a whole map, which has more in it to see. */
 export const LARGE_MAP_BYTES = 5 * 1024 * 1024;
 
-/** Puts the original picture ({@code original}) where the one made smaller ({@code small}) still is. */
-export type UseOriginal = (original: string, small: string) => void | Promise<void>;
+/**
+ * Puts the original picture ({@code original}) where the one made smaller ({@code small}) still is; gives whether it
+ * still was anywhere.
+ */
+export type UseOriginal = (original: string, small: string) => boolean | Promise<boolean>;
+
+/** Said when the original was asked for and the smaller picture is no longer where it was put. */
+export const PICTURE_CHANGED_SINCE =
+  'The picture has been changed since the upload, so it was left as it is.';
+
+/** Said when the original is asked for in Player view, in which the board shown lacks what players do not see. */
+export const LEAVE_PLAYER_VIEW = 'Leave Player view to use the original picture.';
 
 /**
  * Uploads pictures for everything but tokens (which have a size of their own, see TokenUploads): maps, objects, floors,
@@ -73,21 +83,36 @@ export class PictureUploads {
    */
   tell(file: File, bytes: number, putBack: () => Promise<void>, most = Infinity): void {
     const offered = file.size <= most && !this.limits.sizeProblem('uploadBytes', file.size);
-    this.notices.info(
-      `Picture made smaller: ${fileSize(file.size)} to ${fileSize(bytes)}.`,
-      offered ? { label: 'Use the original', run: () => void putBack() } : undefined,
-    );
+    const say = (text: string) =>
+      this.notices.info(text, offered ? { label: 'Use the original', run } : undefined);
+    const run = () => {
+      if (this.store.viewAsPlayers()) {
+        say(LEAVE_PLAYER_VIEW);
+      } else {
+        void putBack();
+      }
+    };
+    say(`Picture made smaller: ${fileSize(file.size)} to ${fileSize(bytes)}.`);
   }
 
-  /** Uploads the original to the campaign it was chosen in and hands its id to {@code use}; says why when it cannot. */
+  /**
+   * Uploads the original to the campaign it was chosen in and hands its id to {@code use}; says why when it cannot, and
+   * when {@code use} gives false, that the picture has been changed since.
+   */
   async putBack(
     file: File,
     type: ImageType,
     campaign: string,
-    use: (original: string) => void | Promise<void>,
+    use: (original: string) => void | boolean | Promise<void | boolean>,
   ): Promise<void> {
     try {
-      await use(await this.send(file, type, campaign));
+      const original = await this.send(file, type, campaign);
+      if (this.store.viewAsPlayers()) {
+        throw new Error('leave Player view first');
+      }
+      if ((await use(original)) === false) {
+        this.notices.info(PICTURE_CHANGED_SINCE);
+      }
     } catch (e) {
       this.notices.error(uploadFailure('picture', e));
     }

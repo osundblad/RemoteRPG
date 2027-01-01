@@ -57,6 +57,20 @@ describe('BoardObjects', () => {
     ]);
   });
 
+  it('gives an object its picture though another map is shown once that is uploaded', async () => {
+    const { objects, store, maps, shownMap, upload } = setup();
+    const inn = { id: 'inn', name: 'Inn', imageId: null, overheadImageId: null };
+    maps.update(([m1, m2]) => [{ ...m1, objects: [inn] } as unknown as MapState, m2]);
+    const done = objects.setObjectPicture({ objectId: 'inn', file: new File(['x'], 'inn.png') });
+    shownMap.set('m2');
+    await upload('img');
+    await done;
+    expect(store.updateObject).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ objectId: 'inn', imageId: 'img' }),
+      'm1',
+    );
+  });
+
   it('puts the original of a picture made smaller where that still is, when asked', async () => {
     const { objects, store, maps, shownMap, upload, lighten } = setup();
     const all = [

@@ -22,6 +22,7 @@ function setup(tokenPictureSize?: number) {
           me,
           board: signal({ settings: { tokenPictureSize } }),
           requireSessionId: () => me()!.sessionId,
+          viewAsPlayers: () => false,
         },
       },
       { provide: CampaignImages, useValue: { uploadImage } },

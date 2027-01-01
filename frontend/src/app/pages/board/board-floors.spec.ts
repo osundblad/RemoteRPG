@@ -41,6 +41,7 @@ describe('BoardFloors', () => {
     const store = {
       me: signal({ sessionId: 's1' }),
       requireSessionId: () => 's1',
+      viewAsPlayers: signal(false),
       activeMap: map,
       board: computed(() => ({ maps: [map()] })),
       activeMapId: computed(() => map()?.id),

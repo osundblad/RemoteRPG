@@ -131,14 +131,17 @@ export class BoardObjects {
   }
 
   async setObjectPicture({ objectId, file, overhead }: ObjectPictureFile): Promise<void> {
+    const mapId = this.store.activeMap()?.id; // another may be shown once the picture is there
     try {
       const imageId = await this.pictures.upload(file, 'OBJECT', (original, small) =>
         this.swapPicture(small, original),
       );
-      const object = this.store.activeMap()?.objects.find((o) => o.id === objectId);
+      const map = this.store.board()?.maps.find((m) => m.id === mapId);
+      const object = map?.objects.find((o) => o.id === objectId);
       if (object) {
         this.objectCommands.updateObject(
           objectCommand(object, overhead ? { overheadImageId: imageId } : { imageId }),
+          mapId,
         );
       }
     } catch (e) {
@@ -146,8 +149,9 @@ export class BoardObjects {
     }
   }
 
-  /** Gives the objects that have one picture, on any map, beneath the tokens or over them, another. */
-  private swapPicture(from: string, to: string): void {
+  /** Gives the objects that have one picture, on any map, beneath the tokens or over them, another; whether any had. */
+  private swapPicture(from: string, to: string): boolean {
+    let found = false;
     for (const { id: mapId, objects } of this.store.board()?.maps ?? []) {
       for (const object of objects) {
         const { imageId, overheadImageId } = object;
@@ -157,9 +161,11 @@ export class BoardObjects {
             overheadImageId: overheadImageId === from ? to : overheadImageId,
           };
           this.objectCommands.updateObject(objectCommand(object, change), mapId);
+          found = true;
         }
       }
     }
+    return found;
   }
 
   /**

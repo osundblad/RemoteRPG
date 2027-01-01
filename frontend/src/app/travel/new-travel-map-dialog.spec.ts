@@ -13,7 +13,7 @@ describe('NewTravelMapDialog', () => {
     const uploadImage = vi.fn(
       async (_file: File, _type: string, _useOriginal: UseOriginal, _large?: number) => 'up-1',
     );
-    const swapPicture = vi.fn();
+    const swapPicture = vi.fn(() => true);
     TestBed.configureTestingModule({
       providers: [
         { provide: CampaignImages, useValue: {} },

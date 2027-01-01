@@ -18,6 +18,8 @@ const WORTH_IT = 0.7;
 const QUALITY = 0.8;
 /** The quality of a picture that keeps its pixels, which is looked at closely: as the server's own small copies. */
 const FULL_SIZE_QUALITY = 0.85;
+/** A larger file is not read at all: it could take all the memory the page has. */
+export const MAX_READ_BYTES = 200 * 1024 * 1024;
 /** How many pixels are looked at before the page gets its turn. */
 const PIXELS_AT_A_TIME = 4_000_000;
 /** The most passes a JPEG may take to be read here, as many as the server takes; programs write some ten. */
@@ -138,8 +140,11 @@ export async function lightenPicture(file: File, large: number): Promise<File | 
   }
 }
 
-/** The picture of a file that is to be written anew; null when it is animated or would take too long to read. */
+/** The picture of a file that is to be written anew; null when it is animated, or too large or slow to read. */
 async function read(file: File): Promise<{ source: Source; isJpeg: boolean } | null> {
+  if (file.size > MAX_READ_BYTES) {
+    return null;
+  }
   const data = new Uint8Array(await file.arrayBuffer());
   if (!isStillPicture(data)) {
     return null;

@@ -4,7 +4,7 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
-import { PictureUploads } from '../uploads/picture-uploads.service';
+import { PICTURE_CHANGED_SINCE, PictureUploads } from '../uploads/picture-uploads.service';
 import { BoardStore } from '../core/board.store';
 import { CampaignImages } from '../core/commands/campaign-images';
 import { HandoutCommands, HandoutTexts } from '../core/commands/handout-commands';
@@ -67,6 +67,7 @@ describe('BoardHandouts', () => {
     const store = {
       me: signal({ sessionId: 's1' }),
       requireSessionId: () => 's1',
+      viewAsPlayers: signal(false),
       isGm: signal(isGm),
       imageUrl: (id: string) => `/img/${id}`,
       openedHandouts: new Subject<Handout>(),
@@ -337,6 +338,8 @@ describe('BoardHandouts', () => {
       await settle();
       const update = expect(commands.update);
       (given ? update : update.not).toHaveBeenCalledWith({ handoutId: 'a', imageId: 'original' });
+      const told = notices.notices().some((n) => n.text === PICTURE_CHANGED_SINCE);
+      expect(told).toBe(!given);
     });
 
     it('tells when the picture could not be uploaded', async () => {

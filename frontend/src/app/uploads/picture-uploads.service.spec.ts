@@ -5,7 +5,14 @@ import { BoardStore } from '../core/board.store';
 import { CampaignImages } from '../core/commands/campaign-images';
 import type { lightenPicture } from '../tokens/shrink-picture';
 import { NoticeService } from '../ui/notices';
-import { LARGE_MAP_BYTES, PICTURE_LIGHTENER, PictureUploads } from './picture-uploads.service';
+import {
+  LARGE_MAP_BYTES,
+  LEAVE_PLAYER_VIEW,
+  PICTURE_CHANGED_SINCE,
+  PICTURE_LIGHTENER,
+  PictureUploads,
+  UseOriginal,
+} from './picture-uploads.service';
 
 const lighten = vi.fn<typeof lightenPicture>();
 const small = new File(['x'.repeat(2048)], 'cave.jpg');
@@ -13,10 +20,14 @@ const original = new File(['x'.repeat(10_240)], 'cave.png');
 
 function setup() {
   const uploadImage = vi.fn(async (file: File, _type: string) => `id of ${file.name}`);
+  const viewAsPlayers = signal(false);
   const me = signal<{ sessionId: string } | null>({ sessionId: 'mine' });
   TestBed.configureTestingModule({
     providers: [
-      { provide: BoardStore, useValue: { me, requireSessionId: () => me()!.sessionId } },
+      {
+        provide: BoardStore,
+        useValue: { me, viewAsPlayers, requireSessionId: () => me()!.sessionId },
+      },
       { provide: CampaignImages, useValue: { uploadImage } },
       { provide: PICTURE_LIGHTENER, useValue: lighten },
     ],
@@ -26,7 +37,8 @@ function setup() {
     notices: TestBed.inject(NoticeService),
     uploadImage,
     me,
-    useOriginal: vi.fn(),
+    viewAsPlayers,
+    useOriginal: vi.fn<UseOriginal>(() => true),
   };
 }
 
@@ -58,6 +70,38 @@ describe('PictureUploads', () => {
     expect(lighten).toHaveBeenCalledWith(original, 5 * 1024 * 1024);
     expect(uploadImage.mock.calls).toEqual([[original, 'BACKGROUND']]);
     expect(notices.notices()).toEqual([]);
+  });
+
+  it('says so when the smaller picture is no longer where it was put', async () => {
+    const { uploads, notices, useOriginal } = setup();
+    useOriginal.mockReturnValue(false);
+    await uploads.upload(original, 'OBJECT', useOriginal);
+    notices.act(notices.notices()[0].id);
+    await vi.waitFor(() => expect(notices.notices()[0]?.text).toBe(PICTURE_CHANGED_SINCE));
+  });
+
+  it('puts no original in place in Player view, which does not show everything, but offers it again', async () => {
+    const { uploads, notices, uploadImage, viewAsPlayers, useOriginal } = setup();
+    await uploads.upload(original, 'OBJECT', useOriginal);
+    viewAsPlayers.set(true);
+    notices.act(notices.notices()[0].id);
+    const [again] = notices.notices();
+    expect(again).toMatchObject({ text: LEAVE_PLAYER_VIEW, action: { label: 'Use the original' } });
+    expect(uploadImage).toHaveBeenCalledOnce();
+
+    // Nor when that is chosen while the original is on its way.
+    viewAsPlayers.set(false);
+    uploadImage.mockImplementationOnce(async () => {
+      viewAsPlayers.set(true);
+      return 'original';
+    });
+    notices.act(again.id);
+    await vi.waitFor(() =>
+      expect(notices.notices()[0]?.text).toBe(
+        'Could not upload the picture: leave Player view first',
+      ),
+    );
+    expect(useOriginal).not.toHaveBeenCalled();
   });
 
   it('says so when the original could not be put back', async () => {

@@ -157,9 +157,11 @@ export class CampaignPictureEditor {
   protected async upload(file: File): Promise<void> {
     await this.saveRun.run(async () => {
       const imageId = await this.pictures.upload(file, 'BACKGROUND', async (original, small) => {
-        if (this.currentId() === small) {
+        const still = this.currentId() === small;
+        if (still) {
           await this.campaignCommands.setCampaignPicture(original);
         }
+        return still;
       });
       await this.campaignCommands.setCampaignPicture(imageId);
     }, 'Could not upload the picture.');

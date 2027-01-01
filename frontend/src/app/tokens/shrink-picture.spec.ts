@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { recordingContext, RecordingContext } from '../../testing/recording-context';
 import { jpegOf } from '../../testing/jpeg';
-import { isStillPicture, lightenPicture, shrinkPicture, tokenPictureSize } from './shrink-picture';
+import {
+  MAX_READ_BYTES,
+  isStillPicture,
+  lightenPicture,
+  shrinkPicture,
+  tokenPictureSize,
+} from './shrink-picture';
 
 const bytes = (text: string) => Uint8Array.from(text, (c) => c.charCodeAt(0));
 const PNG = '\x89PNG\r\n\x1a\n';
@@ -177,6 +183,15 @@ describe('shrinkPicture', () => {
       expect(light).toMatchObject({ name: 'My orc.v2.jpg', type: 'image/jpeg', size: 100 });
       expect(drawn).toHaveLength(1);
       expect(drawn[0].ctx.canvas).toEqual({ width: 2000, height: 1000 });
+    });
+
+    it('does not read one so large that it could take all the memory', async () => {
+      const sized = (size: number) => Object.defineProperty(file(5000), 'size', { value: size });
+      const huge = sized(MAX_READ_BYTES + 1);
+      const reading = vi.spyOn(huge, 'arrayBuffer');
+      expect(await lightenPicture(huge, 1)).toBeNull();
+      expect(reading).not.toHaveBeenCalled();
+      expect(await lightenPicture(sized(MAX_READ_BYTES), 1)).not.toBeNull();
     });
 
     it('does not even read one that is not large', async () => {

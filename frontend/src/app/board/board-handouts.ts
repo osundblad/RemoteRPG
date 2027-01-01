@@ -317,9 +317,11 @@ export class BoardHandouts {
   protected async upload(id: string, file: File): Promise<void> {
     try {
       const imageId = await this.pictures.upload(file, 'HANDOUT', (original, small) => {
-        if (this.handouts().find((h) => h.id === id)?.imageId === small) {
+        const still = this.handouts().find((h) => h.id === id)?.imageId === small;
+        if (still) {
           this.save(id, { imageId: original });
         }
+        return still;
       });
       this.save(id, { imageId });
     } catch (e) {

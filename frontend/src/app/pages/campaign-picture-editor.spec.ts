@@ -4,7 +4,7 @@ import { By } from '@angular/platform-browser';
 import { HttpErrorResponse } from '@angular/common/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
-import { PictureUploads } from '../uploads/picture-uploads.service';
+import { PICTURE_CHANGED_SINCE, PictureUploads } from '../uploads/picture-uploads.service';
 import { NoticeService } from '../ui/notices';
 import { ImageSelector } from '../board/image-selector';
 import { CampaignPictureEditor } from './campaign-picture-editor';
@@ -40,6 +40,7 @@ describe('CampaignPictureEditor', () => {
         ...provideBoardStore({
           me: signal({ sessionId: 's1' }),
           requireSessionId: () => 's1',
+          viewAsPlayers: signal(false),
           board,
           setCampaignPicture,
           uploadImage,
@@ -122,6 +123,7 @@ describe('CampaignPictureEditor', () => {
     await vi.waitFor(() => expect(uploadImage).toHaveBeenLastCalledWith(original, 'BACKGROUND'));
     await settle();
     expect(setCampaignPicture).not.toHaveBeenCalled();
+    expect(notices.notices().map((n) => n.text)).toContain(PICTURE_CHANGED_SINCE);
   });
 
   it('does nothing for the empty choice, and offers no maps when none has a picture', async () => {

@@ -376,13 +376,19 @@ export class TravelCommands {
     this.store.sendToMap('travel/picture', picture, mapId);
   }
 
-  /** Paints the maps painted over one picture over another of the same size in pixels, which lies as that did. */
-  swapPicture(from: string, to: string): void {
+  /**
+   * Paints the maps painted over one picture over another of the same size in pixels, which lies as that did; whether
+   * there were any.
+   */
+  swapPicture(from: string, to: string): boolean {
+    let found = false;
     for (const { id, travel } of this.store.board()?.maps ?? []) {
       if (travel?.picture?.imageId === from) {
         this.setPicture(id, { ...travel.picture, imageId: to });
+        found = true;
       }
     }
+    return found;
   }
 
   setRules(mapId: string, rules: TravelRules): void {
