@@ -9,6 +9,7 @@ import { boardErrors, provideBoardStore } from '../../../testing/board-store';
 import { BoardFloors } from './board-floors';
 import { PicturePrompt } from '../../uploads/picture-prompt.service';
 import { PictureUploads } from '../../uploads/picture-uploads.service';
+import { tellTokensAdded } from '../../core/token-maker-tab';
 import { NoticeService } from '../../ui/notices';
 import { BoardSelection } from './board-selection';
 import { BoardUndo } from './board-undo';
@@ -41,6 +42,7 @@ describe('BoardFloors', () => {
     const map = signal({ id: 'm1', floors } as unknown as MapState);
     const store = {
       me: signal({ sessionId: 's1' }),
+      isGm: signal(true),
       requireSessionId: () => 's1',
       viewAsPlayers: signal(false),
       boardIsCurrent: signal(true),
@@ -223,6 +225,16 @@ describe('BoardFloors', () => {
       await floors.upload(file);
       expect(choose).toHaveBeenLastCalledWith(file, 'FLOOR');
       expect(store.uploadImage).toHaveBeenCalledExactlyOnceWith(cropped, 'FLOOR');
+    });
+
+    it('added in another tab is among the textures, once they have been read', async () => {
+      const { floors, store } = setup([image('old')]);
+      await floors.ensureTextures();
+      tellTokensAdded('s1', [image('new')]);
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(store.listFloorImages).toHaveBeenCalledTimes(2);
+      });
     });
 
     it('made smaller at the upload is the original again when asked, on the floors that have it', async () => {

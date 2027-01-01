@@ -15,7 +15,11 @@ import { WRITE_DELAY_MS } from './picture-work';
 const MB = 1024 * 1024;
 
 /** The dialog asking about a picture of 1400 by 700 pixels; a file written has a byte for each ten pixels. */
-async function ask(asked: Partial<PictureQuestion> = {}, mostBytes = 50 * MB) {
+async function ask(
+  asked: Partial<PictureQuestion> = {},
+  mostBytes = 50 * MB,
+  playersBytes?: number,
+) {
   const maker = {
     draw: vi.fn(async (_s: Source, _crop: Box, size: { width: number; height: number }) => ({
       canvas: Object.assign(document.createElement('canvas'), size),
@@ -28,13 +32,19 @@ async function ask(asked: Partial<PictureQuestion> = {}, mostBytes = 50 * MB) {
   };
   TestBed.configureTestingModule({
     providers: [
-      ...provideBoardStore({ board: signal({ settings: { tokenPictureSize: 128 } }) }),
+      ...provideBoardStore({
+        board: signal({ settings: { tokenPictureSize: 128 } }),
+        me: signal({ role: playersBytes ? 'PLAYER' : 'GM' }),
+      }),
       { provide: PictureMaker, useValue: maker },
       { provide: TokenPictures, useValue: { writesWebp: async () => true } },
       {
         provide: LimitsService,
         useValue: {
-          sizeProblem: (_: string, bytes: number) => (bytes > mostBytes ? 'Too large' : null),
+          sizeProblem: (limit: string, bytes: number) =>
+            bytes > (limit === 'playerPictureBytes' ? playersBytes! : mostBytes)
+              ? 'Too large'
+              : null,
         },
       },
     ],
@@ -125,6 +135,36 @@ describe('PictureDialog', () => {
     expect(maker.write).toHaveBeenLastCalledWith(expect.anything(), 'webp', 0.8);
     await press('Use this');
     expect(answers).toHaveLength(1);
+  });
+
+  it('uploads no token larger than one may be as it is, however it was cropped', async () => {
+    const { el, maker, button, pick, answers } = await ask({ type: 'TOKEN' });
+    maker.write.mockResolvedValue(new Blob([new Uint8Array(3 * MB)], { type: 'image/png' }));
+    await pick('512 pixels');
+    expect(el.querySelector('[role=alert]')?.textContent).toContain(
+      "A token's picture can be at most 2 MB",
+    );
+    expect(button('Use this').disabled).toBe(true);
+    expect(answers).toEqual([]);
+  });
+
+  it("holds a player's picture to what players may upload", async () => {
+    const { button, pick } = await ask({ type: 'TOKEN' }, 50 * MB, 4000);
+    expect(button('Use the original').disabled).toBe(true); // 5000 bytes
+    await pick('512 pixels');
+    expect(button('Use this').disabled).toBe(true);
+    await pick('128 pixels');
+    expect(button('Use the original').disabled).toBe(true);
+  });
+
+  it('says no more what went wrong once everything is as it was', async () => {
+    const { el, maker, button, pick } = await ask();
+    maker.draw.mockRejectedValue(new Error('No room for it.'));
+    await pick('50%');
+    expect(el.querySelector('[role=alert]')?.textContent).toContain('No room for it.');
+    await pick('100%');
+    expect(el.querySelector('[role=alert]')).toBeNull();
+    expect(button('Use this').disabled).toBe(false);
   });
 
   it('says how many squares a map gets wide, once that changes', async () => {

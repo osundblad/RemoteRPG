@@ -8,6 +8,7 @@ import { PictureQuestions } from '../pictures/picture-question';
 import { NoticeService } from '../ui/notices';
 import { UnsavedWork } from '../ui/unsaved-work';
 import {
+  DIALOG_WAIT_MS,
   PICTURE_DIALOG,
   PICTURE_READER,
   PicturePrompt,
@@ -15,7 +16,7 @@ import {
 } from './picture-prompt.service';
 import { PICTURE_LIGHTENER, PICTURE_SHRINKER, PictureUploads } from './picture-uploads.service';
 
-function setup({ on = true, readable = true, loads = true } = {}) {
+function setup({ on = true, readable = true, loads = true as boolean | 'never' } = {}) {
   const me = signal({ sessionId: 's1' });
   const source = { image: document.createElement('img'), width: 40, height: 30 };
   const lighten = vi.fn(async () => new File(['s'], 'small.jpg'));
@@ -25,7 +26,10 @@ function setup({ on = true, readable = true, loads = true } = {}) {
         me,
         board: signal(null),
       }),
-      provideRouter([{ path: '**', children: [] }]),
+      provideRouter([
+        { path: 'kept', children: [], canActivate: [() => false] },
+        { path: '**', children: [] },
+      ]),
       {
         provide: PICTURE_READER,
         useValue: () =>
@@ -33,7 +37,12 @@ function setup({ on = true, readable = true, loads = true } = {}) {
       },
       {
         provide: PICTURE_DIALOG,
-        useValue: () => (loads ? Promise.resolve(class {}) : Promise.reject(new Error('gone'))),
+        useValue: () =>
+          loads === 'never'
+            ? new Promise(() => undefined)
+            : loads
+              ? Promise.resolve(class {})
+              : Promise.reject(new Error('gone')),
       },
       { provide: PICTURE_LIGHTENER, useValue: lighten },
       { provide: PICTURE_SHRINKER, useValue: lighten },
@@ -99,13 +108,37 @@ describe('PicturePrompt', () => {
     expect(await second).toBe(file);
   });
 
-  it('uploads the picture as without the tool, and says so, when the dialog cannot be loaded', async () => {
-    const { prompt, questions, uploads, notices } = setup({ loads: false });
-    expect(await prompt.choose(file, 'OBJECT')).toBe(file);
+  it('uploads nothing, and says so, when the dialog cannot be loaded: the picture might hold more than is to be seen', async () => {
+    const { prompt, questions, notices } = setup({ loads: false });
+    expect(await prompt.choose(file, 'OBJECT')).toBeNull();
     expect(questions.asked()).toBeNull();
     expect(notices()).toEqual([TOOL_NOT_LOADED]);
-    expect((await uploads.smaller(file, 'OBJECT', 's1'))?.name).toBe('small.jpg');
     expect(TestBed.inject(UnsavedWork).anyOpen()).toBe(false);
+  });
+
+  it('waits only so long for the dialog, and holds a reload back meanwhile', async () => {
+    vi.useFakeTimers();
+    try {
+      const { prompt, notices } = setup({ loads: 'never' });
+      const chosen = prompt.choose(file, 'OBJECT');
+      expect(TestBed.inject(UnsavedWork).anyOpen()).toBe(true);
+      await vi.advanceTimersByTimeAsync(DIALOG_WAIT_MS);
+      expect(await chosen).toBeNull();
+      expect(notices()).toEqual([TOOL_NOT_LOADED]);
+      expect(TestBed.inject(UnsavedWork).anyOpen()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stays when the user is asked about leaving the page, and stays there', async () => {
+    const { prompt, questions } = setup();
+    const chosen = prompt.choose(file, 'OBJECT');
+    await vi.waitFor(() => expect(questions.asked()).not.toBeNull());
+    await TestBed.inject(Router).navigateByUrl('/kept');
+    expect(questions.asked()).not.toBeNull();
+    questions.answer(file);
+    expect(await chosen).toBe(file);
   });
 
   it('is canceled when the page is left', async () => {
