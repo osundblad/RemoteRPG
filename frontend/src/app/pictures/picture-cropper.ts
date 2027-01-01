@@ -60,6 +60,13 @@ const ARROWS: Partial<Record<string, readonly [number, number]>> = {
         (pointercancel)="letGo($event)"
         (keydown)="press($event)"
       >
+        @if (circle()) {
+          <span
+            class="circle"
+            [style.width.%]="across().width"
+            [style.height.%]="across().height"
+          ></span>
+        }
         @for (handle of handles; track handle) {
           <span [class]="'handle ' + handle" [attr.data-handle]="handle"></span>
         }
@@ -75,7 +82,7 @@ const ARROWS: Partial<Record<string, readonly [number, number]>> = {
     .picture {
       position: relative;
       overflow: hidden;
-      width: min(100%, 65vh * var(--ratio), max(20rem, var(--own-width)));
+      width: min(100%, var(--most-height, 65vh) * var(--ratio), max(20rem, var(--own-width)));
       background: repeating-conic-gradient(#8a8a8a 0 25%, #b5b5b5 0 50%) 0 0 / 16px 16px;
       user-select: none;
     }
@@ -96,6 +103,17 @@ const ARROWS: Partial<Record<string, readonly [number, number]>> = {
     }
     .frame:focus-visible {
       outline-color: var(--accent);
+    }
+    /* What is seen of a token, in the middle of the frame. */
+    .circle {
+      position: absolute;
+      inset: 0;
+      box-sizing: border-box;
+      margin: auto;
+      border: 1px solid rgb(255 255 255 / 60%);
+      border-radius: 50%;
+      outline: 1px solid rgb(0 0 0 / 40%);
+      pointer-events: none;
     }
     /* Inside the frame, so that they are whole when it is all of the picture. */
     .handle {
@@ -140,12 +158,21 @@ export class PictureCropper {
   /** The part that is kept, in the picture's pixels. */
   readonly crop = input.required<Box>();
   readonly shape = input.required<CropShape>();
+  /** Draws the circle a token shows of the part. */
+  readonly circle = input(false);
   /** The part asked for, all along a drag. */
   readonly cropChange = output<Box>();
 
   private readonly picture = viewChild.required<ElementRef<HTMLElement>>('picture');
   protected readonly drag = signal<Drag | null>(null);
   protected readonly handles = HANDLES;
+
+  /** The circle's size in percent of the frame: as wide as its shorter side. */
+  protected readonly across = computed(() => {
+    const { width, height } = this.crop();
+    const side = 100 * Math.min(width, height);
+    return { width: side / width, height: side / height };
+  });
 
   /** The frame's place on the picture, in percent of it. */
   protected readonly share = computed(() => {

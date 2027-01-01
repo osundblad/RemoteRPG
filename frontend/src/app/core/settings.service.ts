@@ -207,6 +207,7 @@ interface StoredSettings {
   shortcuts?: Partial<Record<ActionId, string>>;
   selectionFollow?: SelectionFollow;
   pingOnHold?: boolean;
+  pictureToolAtUploads?: boolean;
   moveDistances?: MoveDistances;
   wallsStopMyDrags?: boolean;
   paletteColors?: string[];
@@ -288,6 +289,7 @@ export class SettingsService {
       : 'open',
   );
   private readonly pingOnHoldState = signal(this.stored.pingOnHold !== false);
+  private readonly pictureToolAtUploadsState = signal(this.stored.pictureToolAtUploads === true);
   private readonly moveDistancesState = signal<MoveDistances>(
     MOVE_DISTANCES.includes(this.stored.moveDistances as MoveDistances)
       ? (this.stored.moveDistances as MoveDistances)
@@ -315,6 +317,8 @@ export class SettingsService {
   readonly selectionFollow = this.selectionFollowState.asReadonly();
   /** Whether pressing and holding on the board pings; Alt+click does either way. */
   readonly pingOnHold = this.pingOnHoldState.asReadonly();
+  /** Whether a picture chosen for upload is shown in the picture tool first; off until the user asks for it. */
+  readonly pictureToolAtUploads = this.pictureToolAtUploadsState.asReadonly();
   /** Which dragged PCs/NPCs show how far they went on this screen; none until the user picks. */
   readonly moveDistances = this.moveDistancesState.asReadonly();
   /** The GM's choice: walls stop the PCs and NPCs they drag, as they stop the players'. */
@@ -415,6 +419,11 @@ export class SettingsService {
     this.persist();
   }
 
+  setPictureToolAtUploads(show: boolean): void {
+    this.pictureToolAtUploadsState.set(show);
+    this.persist();
+  }
+
   setMoveDistances(shown: MoveDistances): void {
     this.moveDistancesState.set(shown);
     this.persist();
@@ -446,6 +455,7 @@ export class SettingsService {
       customDice: [...this.customDiceState()],
       selectionFollow: this.selectionFollowState(),
       pingOnHold: this.pingOnHoldState(),
+      pictureToolAtUploads: this.pictureToolAtUploadsState(),
       moveDistances: this.moveDistancesState(),
       wallsStopMyDrags: this.wallsStopMyDragsState(),
       fadedNameOpacity: this.fadedNameOpacityState(),

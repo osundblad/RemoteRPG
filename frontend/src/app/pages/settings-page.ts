@@ -129,7 +129,7 @@ const ERASE_COLORS: readonly {
 
 /**
  * The user's own preferences (shortcuts, the palettes offered in the color pickers, eraser colors, pencil width, what selecting does,
- * whether a long click pings, how strongly partly covered PC/NPC names show), kept in this browser, and for the GM the door and wall thicknesses, which are the campaign's. What else the campaign shares with
+ * whether a long click pings, whether uploads show the picture tool, how strongly partly covered PC/NPC names show), kept in this browser, and for the GM the door and wall thicknesses, which are the campaign's. What else the campaign shares with
  * everybody in it is on the Campaign page.
  */
 @Component({
@@ -373,6 +373,25 @@ const ERASE_COLORS: readonly {
                   tipId="ping-on-hold-info"
                   label="About ping on long click"
                   text="Pressing and holding on the map for half a second pings the spot. When this is off, Alt+click still pings; a touch screen then has no way to ping."
+              /></span>
+            </label>
+          </section>
+
+          <section>
+            <label class="field check">
+              <input
+                type="checkbox"
+                aria-label="Show the picture tool when I upload a picture"
+                aria-describedby="picture-tool-info"
+                [checked]="settings.pictureToolAtUploads()"
+                (change)="settings.setPictureToolAtUploads(checkedOf($event))"
+              />
+              <span
+                >Show the picture tool when I upload a picture
+                <app-info-tip
+                  tipId="picture-tool-info"
+                  label="About the picture tool at uploads"
+                  text="Crop it and choose its size first. When this is off, large pictures are made smaller by themselves."
               /></span>
             </label>
           </section>

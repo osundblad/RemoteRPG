@@ -59,6 +59,7 @@ interface PaintedOver extends PictureSize {
           <app-image-selector
             class="field"
             imageType="BACKGROUND"
+            [large]="largeMap"
             title="Paint over a picture (players never see it)"
             [loadImages]="loadBackgrounds"
             [imageUrl]="imageUrl"
@@ -222,6 +223,7 @@ export class NewTravelMapDialog {
   private readonly travel = inject(TravelCommands);
 
   protected readonly min = MIN_SIDE;
+  protected readonly largeMap = LARGE_MAP_BYTES;
   protected readonly limits = inject(LimitsService).limits;
   protected readonly valueOf = valueOf;
   protected readonly name = signal('');

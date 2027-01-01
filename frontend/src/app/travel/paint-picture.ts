@@ -3,8 +3,10 @@ import { ImageSelector } from '../board/image-selector';
 import { MAX_IMAGE_OFFSET } from '../board/line-up';
 import { LineUpControls } from '../board/line-up-controls';
 import { THUMBNAIL_SIZE } from '../core/api-urls';
+import { BoardStore } from '../core/board.store';
 import { BoardActions } from '../pages/board/board-actions';
 import { BoardTravel } from '../pages/board/board-travel';
+import { LARGE_MAP_BYTES } from '../uploads/picture-uploads.service';
 import { numberOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
 import { RetryingPicture } from '../ui/retrying-picture';
@@ -94,6 +96,8 @@ import {
           </div>
           <app-image-selector
             imageType="BACKGROUND"
+            [large]="largeMap"
+            [resetKey]="mapId()"
             title="Replace"
             [loadImages]="actions.loadBackgrounds"
             [imageUrl]="actions.imageUrl"
@@ -112,6 +116,8 @@ import {
         <app-image-selector
           class="body"
           imageType="BACKGROUND"
+          [large]="largeMap"
+          [resetKey]="mapId()"
           title="Players never see it"
           [loadImages]="actions.loadBackgrounds"
           [imageUrl]="actions.imageUrl"
@@ -192,6 +198,9 @@ export class PaintPicture {
   protected readonly travel = inject(BoardTravel);
   protected readonly actions = inject(BoardActions);
   protected readonly through = inject(PictureThrough);
+  protected readonly largeMap = LARGE_MAP_BYTES;
+  private readonly store = inject(BoardStore);
+  protected readonly mapId = computed(() => this.store.activeMap()?.id ?? null);
   protected readonly thumbnailSize = THUMBNAIL_SIZE;
   protected readonly mostThrough = MOST_THROUGH;
   protected readonly minScale = MIN_PICTURE_PERCENT;

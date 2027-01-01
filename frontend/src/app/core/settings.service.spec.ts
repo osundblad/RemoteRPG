@@ -111,6 +111,15 @@ describe('SettingsService ping on long click', () => {
     expect(TestBed.inject(SettingsService).pingOnHold()).toBe(true);
   });
 
+  it('shows the picture tool at uploads only once they pick so, and remembers it', () => {
+    localStorage.setItem('rrpg.settings', '{"pictureToolAtUploads":"yes"}');
+    const settings = TestBed.inject(SettingsService);
+    expect(settings.pictureToolAtUploads()).toBe(false);
+    settings.setPictureToolAtUploads(true);
+    TestBed.resetTestingModule();
+    expect(TestBed.inject(SettingsService).pictureToolAtUploads()).toBe(true);
+  });
+
   it("has walls stop the GM's drags only once they pick so, and remembers it", () => {
     const settings = TestBed.inject(SettingsService);
     expect(settings.wallsStopMyDrags()).toBe(false);

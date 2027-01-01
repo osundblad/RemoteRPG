@@ -2,6 +2,7 @@ import {
   booleanAttribute,
   Component,
   computed,
+  DestroyRef,
   effect,
   inject,
   input,
@@ -20,6 +21,8 @@ import { Icon } from '../ui/icon';
 import { ConfirmDialog } from './confirm-dialog';
 import { MAP_UPLOAD_ACCEPT, mapFileKind, PICTURE_ACCEPT } from './map-file-kind';
 import { valueOf } from '../ui/dom-events';
+import { PicturePrompt } from '../uploads/picture-prompt.service';
+import { LARGE_BYTES, PictureUploads } from '../uploads/picture-uploads.service';
 import { RetryingPicture } from '../ui/retrying-picture';
 
 /**
@@ -247,6 +250,9 @@ export class ImageSelector {
    */
   readonly acceptMapFiles = input(false, { transform: booleanAttribute });
 
+  /** A file larger than this is made smaller at upload, as its parent uploads it. */
+  readonly large = input(LARGE_BYTES);
+
   /** A file to upload for this image. */
   readonly fileChosen = output<File>();
   /** A map file chosen with Upload..., with {@link acceptMapFiles}. */
@@ -258,6 +264,10 @@ export class ImageSelector {
   /** The user confirmed removing the image currently in use. */
   readonly cleared = output<void>();
 
+  private readonly prompt = inject(PicturePrompt);
+  private readonly uploads = inject(PictureUploads);
+  /** Set once the component is gone, which may be while the picture tool is open. */
+  private gone = false;
   private readonly campaignImages = inject(CampaignImages);
   private readonly store = inject(BoardStore);
   private readonly addedTokens = inject(JustAddedTokens);
@@ -406,6 +416,7 @@ export class ImageSelector {
   });
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => (this.gone = true));
     // Load the list once a current image is set, so its name can show in the heading right away; and again, once, for
     // an image the loaded list does not hold (uploaded meanwhile, here or by someone else).
     effect(() => {
@@ -522,14 +533,34 @@ export class ImageSelector {
   protected onFile(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
+    input.value = ''; // so choosing the same file again asks again
     if (file && this.acceptMapFiles() && mapFileKind(file) !== 'picture') {
       this.mapFileChosen.emit(file);
+    } else if (file && this.prompt.shows()) {
+      void this.askAbout(file);
     } else if (file) {
-      // Show the name the server will store (the filename without its path or extension), not the raw filename.
-      this.chosenName.set(imageNameFromFilename(file.name));
-      this.fileChosen.emit(file);
+      this.use(file);
     }
-    input.value = '';
+  }
+
+  /** Shows the picture tool for the file first; what it is for may be another thing by the time that is answered. */
+  private async askAbout(file: File): Promise<void> {
+    const key = this.resetKey();
+    const chosen = await this.prompt.choose(file, this.imageType(), {
+      large: this.large(),
+      isMap: this.acceptMapFiles(),
+    });
+    if (chosen && !this.gone && this.resetKey() === key) {
+      this.use(chosen);
+    } else if (chosen) {
+      this.uploads.tellGivenUp(file);
+    }
+  }
+
+  private use(file: File): void {
+    // Show the name the server will store (the filename without its path or extension), not the raw filename.
+    this.chosenName.set(imageNameFromFilename(file.name));
+    this.fileChosen.emit(file);
   }
 }
 

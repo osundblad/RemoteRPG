@@ -8,6 +8,8 @@ import { keepTokenMakerTabForTokenMaker } from './core/token-maker-tab';
 import { PageScroll } from './core/page-scroll';
 import { SafetyCardHost } from './board/safety-card-notices';
 import { guardBrowserMenu } from './core/browser-menu';
+import { PictureDialog } from './pictures/picture-dialog';
+import { PictureQuestions } from './pictures/picture-question';
 import { ConfirmHost } from './ui/confirm';
 import { NoticeHost } from './ui/notices';
 
@@ -22,8 +24,8 @@ import { NoticeHost } from './ui/notices';
  */
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, ConfirmHost, NoticeHost, SafetyCardHost],
-  // The safety cards load with the first one open, off the app's first download.
+  imports: [RouterOutlet, ConfirmHost, NoticeHost, PictureDialog, SafetyCardHost],
+  // The safety cards and the picture tool load with the first one open, off the app's first download.
   template: `
     <router-outlet />
     <app-notice-host>
@@ -31,12 +33,20 @@ import { NoticeHost } from './ui/notices';
         <app-safety-card-host />
       }
     </app-notice-host>
+    @defer (when questions.question()) {
+      @if (questions.question(); as question) {
+        <app-picture-dialog [question]="question" />
+      }
+    }
     <app-confirm-host />
   `,
 })
 export class App {
   /** The campaign's board, with the safety cards open. */
   protected readonly store = inject(BoardStore);
+
+  /** The picture chosen for upload that the picture tool is to show. */
+  protected readonly questions = inject(PictureQuestions);
 
   constructor() {
     inject(DestroyRef).onDestroy(guardBrowserMenu(inject(DOCUMENT)));

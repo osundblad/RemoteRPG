@@ -103,6 +103,14 @@ export class PictureUploads {
   /** The originals uploaded but not put in place yet, as the board was not loaded: where each was sent, and its id. */
   private readonly waiting = new WeakMap<File, { to: string; imageId: string }>();
 
+  /** The files that are to be uploaded as they are: the user chose their size. */
+  private readonly asTheyAre = new WeakSet<File>();
+
+  /** Notes that the user has chosen how large the file is to be, so that it is not made smaller. */
+  takeAsItIs(file: File): void {
+    this.asTheyAre.add(file);
+  }
+
   /**
    * Notes a choice of a picture, or of none, for a thing ({@code place}); what it gives tells whether it is still the
    * latest. One that fails does not bring back the one before: the user gave that up, and the server may have done what
@@ -222,6 +230,9 @@ export class PictureUploads {
     large = LARGE_BYTES,
   ): Promise<File | null> {
     this.requireStillIn(campaign);
+    if (this.asTheyAre.has(file)) {
+      return null;
+    }
     const small = await (type === 'TOKEN'
       ? this.shrink(file, tokenPictureSize(this.store.board()?.settings?.tokenPictureSize))
       : this.lighten(file, large));

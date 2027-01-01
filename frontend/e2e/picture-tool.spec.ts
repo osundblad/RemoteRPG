@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, Page, test } from '@playwright/test';
+import { boardOf, createGame, dismissGettingStarted, expectConnected, show } from './board-helpers';
 
 /**
  * A PNG of four colors, one in each quarter: red, green, blue, and white or, when it is to be see-through, nothing.
@@ -69,11 +70,14 @@ test('a picture is cropped with the mouse, made smaller and downloaded', async (
   // What is shown is the decoded picture: nothing is found at its address any more.
   const shown = page.getByRole('img', { name: 'The picture', exact: true });
   await expect(shown).toBeVisible();
-  const found = await shown.evaluate((img: HTMLImageElement) =>
-    fetch(img.src).then(
-      () => true,
-      () => false,
-    ),
+  const found = await shown.evaluate(
+    (img: HTMLImageElement) =>
+      new Promise((resolve) => {
+        const again = new Image();
+        again.onload = () => resolve(true);
+        again.onerror = () => resolve(false);
+        again.src = img.src;
+      }),
   );
   expect(found).toBe(false);
 
@@ -133,4 +137,59 @@ test('a see-through picture stays so, square, and leaving asks first', async ({ 
   expect(seen.bottomRight[3]).toBe(0);
   await page.getByRole('link', { name: 'Home' }).click();
   await expect(page).toHaveURL(/#\/$/);
+});
+
+test('the picture tool shows at an upload once the GM has asked for it, until it is told not to', async ({
+  page: gm,
+}) => {
+  await gm.goto('/');
+  await createGame(gm, 'Cropped pictures');
+  await expectConnected(gm);
+  await dismissGettingStarted(gm);
+  await gm.evaluate(() => {
+    const kept = JSON.parse(localStorage.getItem('rrpg.settings') ?? '{}');
+    localStorage.setItem('rrpg.settings', JSON.stringify({ ...kept, pictureToolAtUploads: true }));
+  });
+  await gm.reload();
+  await expectConnected(gm);
+
+  const pictureOf = async (label: string) => {
+    const me = await (await gm.request.get('/api/me')).json();
+    const token = (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === label);
+    return token?.imageId
+      ? gm.evaluate(async (url) => {
+          const blob = await (await fetch(url)).blob();
+          const { width, height } = await createImageBitmap(blob);
+          return `${blob.type} ${width}x${height}`;
+        }, `/api/sessions/${me.sessionId}/images/${token.imageId}`)
+      : null;
+  };
+  const picture = await quarters(gm, 1000, 1500);
+  await show(gm, 'PCs/NPCs');
+  await gm.getByRole('button', { name: 'New NPC' }).click();
+  await gm.getByLabel('Name', { exact: true }).fill('Orc');
+  const choose = () =>
+    gm
+      .getByLabel('Choose token image')
+      .setInputFiles({ name: 'orc.png', mimeType: 'image/png', buffer: picture });
+  const dialog = gm.getByRole('dialog', { name: 'Crop and resize the picture' });
+
+  // Canceled, no picture is chosen.
+  await choose();
+  await expect(dialog.getByText('256 × 384')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(dialog).toBeHidden();
+
+  await choose();
+  await dialog.getByText('Square', { exact: true }).click();
+  await dialog.getByText('512', { exact: true }).click();
+  await expect(dialog.getByText('512 × 512')).toBeVisible();
+  await dialog.getByLabel('Show this at every upload').uncheck();
+  await dialog.getByRole('button', { name: 'Use this' }).click();
+  await expect(
+    gm.locator('app-notice-card').getByText('The picture tool no longer shows at uploads.'),
+  ).toBeVisible();
+  await gm.getByRole('button', { name: 'Add to board' }).click();
+  // As large as chosen, and not made smaller again to the campaign's size.
+  await expect.poll(() => pictureOf('Orc')).toBe('image/webp 512x512');
 });
