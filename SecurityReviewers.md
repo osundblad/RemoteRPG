@@ -120,7 +120,10 @@ lets them.
   reviewed and about to be, and for another urgent one already open, and gives way to the fix of a hole. As the
   owner's fix of a deployed hole, or the pull request they called urgent in the session, is pushed, never before (it
   would point at the hole), the open one is made a draft (`gh pr ready N --undo`) and it is opened ready in its place,
-  without another review of the commit reviewed before it was pushed. Anyone else's pull requests, Dependabot's too,
+  without another review of the commit reviewed before it was pushed. A fix of Low holes only need not go first: it
+  waits for the owner's open pull request, which is not made a draft for it, and stays unpushed meanwhile; then it gets
+  `main`, what that brought in is reviewed with it, and it goes as the fix of any deployed hole does (below). When one
+  of its holes is medium or worse, the whole fix goes first. Anyone else's pull requests, Dependabot's too,
   stand outside all this: they are reviewed once their checks pass, and no other waits for them. Anything changed
   after the review, the fixes included, is reviewed again by fresh sub-agents: the changed part only, counted from the
   last commit whose review both reviewers finished, never from one whose review a later push cut short; the whole
