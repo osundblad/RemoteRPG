@@ -422,11 +422,24 @@ public class TravelMaps {
     }
 
     /**
-     * GM only: adds a site, or changes what the one with its id is, says and leads to. The client gives the id, so it can
-     * open it at once. It never moves a site on the map nor shows a hidden one, as whoever types in it may not have heard
-     * of the latest: {@link #moveSite} and {@link #hideSite} do.
+     * GM only: adds a site that was never there before. The client gives the id, so it can open it at once. In a hex the
+     * players have explored it is hidden until the GM shows it.
+     */
+    public @NonNull BoardEvent addSite(ParticipantPrincipal actor, UUID sessionId, UUID mapId, TravelSiteDto wanted) {
+        return saveSite(actor, sessionId, mapId, wanted, true);
+    }
+
+    /**
+     * GM only: changes what a site is, says and leads to, or puts one back that was taken off the map. It never moves a
+     * site on the map nor shows a hidden one, as whoever types in it may not have heard of the latest: {@link #moveSite}
+     * and {@link #hideSite} do. One put back so late that nobody knows any more whether it was hidden is hidden.
      */
     public @NonNull BoardEvent saveSite(ParticipantPrincipal actor, UUID sessionId, UUID mapId, TravelSiteDto wanted) {
+        return saveSite(actor, sessionId, mapId, wanted, false);
+    }
+
+    private @NonNull BoardEvent saveSite(ParticipantPrincipal actor, UUID sessionId, UUID mapId, TravelSiteDto wanted,
+                                         boolean isNew) {
         GameMap map = access.gmTravelMap(actor, sessionId, mapId);
         TravelMap land = require(mapId);
         TravelGrid grid = land.grid(map.getGridShape());
@@ -439,8 +452,8 @@ public class TravelMaps {
         TravelKnowledge before = TravelKnowledge.of(land, grid, List.of(),
                 site == null ? List.of() : List.of(site), owners);
         requireLengths(wanted, site == null ? removed.lengthsOf(mapId, wanted.id()) : SiteLengths.of(site));
-        if (site == null) {
-            site = added(sessionId, land, grid, onMap, wanted);
+        if (site == null || isNew) {
+            site = added(sessionId, land, grid, onMap, wanted, isNew);
         } else if (wanted.hidden()) { // as a page from before hideSite asks for it
             if (!site.isHidden()) {
                 hiddenByMoves.forget(mapId, site.getId()); // one left by a move that was not saved
@@ -456,14 +469,15 @@ public class TravelMaps {
 
     /** A site new to the map, or put back on it, in the hex wanted; not saved yet, nor with its name and texts. */
     private TravelSite added(UUID sessionId, TravelMap land, TravelGrid grid, List<TravelSite> onMap,
-                             TravelSiteDto wanted) {
+                             TravelSiteDto wanted, boolean isNew) {
         UUID mapId = land.getMapId();
         // Looked for again last: one put back meanwhile is let go of only when it is there.
         if (sites.existsById(wanted.id()) || removed.isKeptElsewhere(mapId, wanted.id())
                 || sites.existsById(wanted.id())) {
             throw Errors.badRequest("Site already exists");
         }
-        if (!removed.isKept(mapId, wanted.id())) {
+        boolean kept = removed.isKept(mapId, wanted.id());
+        if (!kept) {
             limits.requireRoom(Limit.SITES_PER_MAP, onMap.size(), 1);
         } else if (onMap.size() >= MAX_SITES) { // one put back finds room for as long as there can be any
             throw tooManySites();
@@ -473,8 +487,9 @@ public class TravelMaps {
         put(site, grid, wanted.hex(), wanted.place());
         // Whoever puts it back may not have heard yet that it was hidden when it went; and nobody may have heard that the
         // players have explored the hex: as when it is moved, they are shown there only what they knew.
-        site.setHidden(wanted.hidden() || removed.wasHidden(mapId, wanted.id())
-                || land.isExplored(site.getHex()) && !removed.wasKnown(mapId, wanted.id()));
+        boolean explored = land.isExplored(site.getHex());
+        boolean shown = isNew && !kept ? !explored : removed.mayBeShownAgain(mapId, wanted.id(), explored);
+        site.setHidden(wanted.hidden() || !shown);
         return site;
     }
 

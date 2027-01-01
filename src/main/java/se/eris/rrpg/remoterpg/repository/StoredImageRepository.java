@@ -7,6 +7,7 @@ import org.springframework.data.repository.query.Param;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
+import se.eris.rrpg.remoterpg.dto.PictureKind;
 
 import java.util.HashMap;
 import java.util.List;
@@ -26,6 +27,11 @@ public interface StoredImageRepository extends JpaRepository<StoredImage, UUID> 
     /** The content type of a campaign's image, without loading the picture. */
     @Query("select i.contentType from StoredImage i where i.id = :id and i.sessionId = :sessionId")
     Optional<String> contentTypeOf(@Param("id") UUID id, @Param("sessionId") UUID sessionId);
+
+    /** The content type and the type of a campaign's image, without loading the picture. */
+    @Query("select new se.eris.rrpg.remoterpg.dto.PictureKind(i.contentType, i.type) from StoredImage i"
+            + " where i.id = :id and i.sessionId = :sessionId")
+    Optional<PictureKind> kindOf(@Param("id") UUID id, @Param("sessionId") UUID sessionId);
 
     @SuppressWarnings("BooleanMethodIsAlwaysInverted")
     boolean existsByIdAndSessionId(UUID id, UUID sessionId);

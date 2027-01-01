@@ -103,7 +103,7 @@ class UndoForgettingTests {
                 new MapObjectRepository(play.state()), new MapFloorRepository(play.state()),
                 mock(BackgroundDesignRepository.class), sessions, new HandoutRepository(play.state()),
                 mock(HandoutCommands.class), new CampaignCreatureRepository(play.state()),
-                new TravelMapRepository(play.state()));
+                new TravelMapRepository(play.state()), new KnownPictures(images));
         ImageService imageService = new ImageService(images, mock(ImageDataRepository.class), references, stash,
                 play.state(), maps, sessions, DataSize.ofGigabytes(1), mock(EntityManager.class),
                 new KnownPictures(images), TestLimits.asBuilt());

@@ -458,6 +458,7 @@ export class BoardTravel {
         hidden: Land.of(travel).isExplored(hex),
         localMapId: null,
       },
+      isNew: true,
     });
     this.newSiteId.set(id);
     this.open(id);

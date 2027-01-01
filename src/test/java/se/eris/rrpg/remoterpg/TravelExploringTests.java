@@ -50,8 +50,10 @@ import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -103,6 +105,9 @@ class TravelExploringTests {
     UUID sessionId;
     UUID boardId;
     UUID travelId;
+
+    /** The sites {@link #save} has added. */
+    private final Set<UUID> added = new HashSet<>();
 
     @BeforeEach
     void setUp() {
@@ -475,7 +480,22 @@ class TravelExploringTests {
             assertThat(heard(explore(true, CORNER)).sites()).as("nor as its hex is explored").isNull();
         }
 
-        /** As by a page that has not heard that the hex is explored, or puts back one the server knows no more. */
+        /** As by a page that puts one back long after it was removed: here one the server never heard of. */
+        @Test
+        void onePutBackThatNobodyKnowsAnyMore_isHiddenWhereverItIs() {
+            show();
+            TravelSiteDto cave = site(MIDDLE, false, null);
+
+            BoardEvent back = travelMaps.saveSite(gm, sessionId, travelId, cave);
+
+            assertThat(back.travelChange().sites()).containsExactly(with(cave, MIDDLE, true));
+            assertThat(heard(explore(true, MIDDLE)).sites()).isNull();
+            refused(() -> travelMaps.addSite(gm, sessionId, travelId, cave), HttpStatus.BAD_REQUEST, "already exists");
+            refused(() -> travelMaps.addSite(player, sessionId, travelId, site(1, false, null)),
+                    HttpStatus.FORBIDDEN, "Only the game master");
+        }
+
+        /** As by a page that has not heard that the hex is explored. */
         @Test
         void oneNewInAnExploredHex_isHiddenUntilTheGmShowsIt() {
             show();
@@ -664,8 +684,10 @@ class TravelExploringTests {
                 site.localMapId(), 0);
     }
 
+    /** Adds the site, and after that saves it, as the GM's page does. */
     private BoardEvent save(TravelSiteDto site) {
-        return travelMaps.saveSite(gm, sessionId, travelId, site);
+        return added.add(site.id()) ? travelMaps.addSite(gm, sessionId, travelId, site)
+                : travelMaps.saveSite(gm, sessionId, travelId, site);
     }
 
     private BoardEvent move(TravelSiteDto site, int hex) {
