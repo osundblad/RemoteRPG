@@ -661,10 +661,22 @@ public class FogService {
      * out. The undo of a picture change compares it with what it was then (see {@link UndoStash.Left#isOn}).
      */
     String shownOnExploredLand(GameMap map) {
-        CampaignRows rows = state.current(map.getSessionId(), Set.copyOf(SHOWN_ON_EXPLORED_LAND));
+        return shownOnExploredLand(state.current(map.getSessionId(), Set.copyOf(SHOWN_ON_EXPLORED_LAND)), map.getId());
+    }
+
+    /** What {@link #shownOnExploredLand(GameMap)} gives for these maps of the campaign, which is read once for all. */
+    Map<UUID, String> shownOnExploredLand(UUID sessionId, Set<UUID> mapIds) {
+        if (mapIds.isEmpty()) {
+            return Map.of();
+        }
+        CampaignRows rows = state.current(sessionId, Set.copyOf(SHOWN_ON_EXPLORED_LAND));
+        return mapIds.stream().collect(Collectors.toMap(Function.identity(), id -> shownOnExploredLand(rows, id)));
+    }
+
+    private static String shownOnExploredLand(CampaignRows rows, UUID mapId) {
         MessageDigest digest = sha256();
         for (Kind<?> kind : SHOWN_ON_EXPLORED_LAND) {
-            List<byte[]> things = rows.group(kind, map.getId()).stream()
+            List<byte[]> things = rows.group(kind, mapId).stream()
                     .map(Stored::row)
                     .filter(row -> !(row instanceof StrokeRow stroke && stroke.playerDrawn()))
                     .map(Record::toString)

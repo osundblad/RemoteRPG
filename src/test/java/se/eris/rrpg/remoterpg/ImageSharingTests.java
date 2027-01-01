@@ -2,15 +2,21 @@ package se.eris.rrpg.remoterpg;
 
 import com.sun.management.ThreadMXBean;
 import jakarta.persistence.EntityManager;
+import jakarta.transaction.Synchronization;
 import org.hibernate.Session;
 import org.hibernate.engine.spi.EntityKey;
+import org.hibernate.engine.spi.SharedSessionContractImplementor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.core.Ordered;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
 import se.eris.rrpg.remoterpg.domain.TokenType;
@@ -63,9 +69,11 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.lang.management.ManagementFactory;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 
@@ -771,9 +779,95 @@ class ImageSharingTests {
             tokens.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(token(goblin), UUID.randomUUID()));
 
             for (UUID picture : List.of(cave, letter)) {
-                refused(() -> makeSmaller(picture, png(200, 150, 90)), HttpStatus.BAD_REQUEST, "as many pixels");
+                refused(() -> makeSmaller(picture, png(200, 150, 90)), HttpStatus.CONFLICT, "Undo could still");
             }
             assertThat(described(makeSmaller(goblin, png(200, 150, 90)).imageId()).name()).isEqualTo("goblin");
+        }
+
+        /**
+         * The database has the original's type a moment before memory has the map's picture: a player who asks just
+         * then, as both are changed, is refused as before and after.
+         */
+        @Test
+        void theOriginalOfAHiddenMapsPictureStaysHidden_alsoWhileThePicturesChangePlaces() {
+            ParticipantPrincipal player = new TestCampaign(sessionId, gm, null, mapId,
+                    sessionRepository.findById(sessionId).orElseThrow().getJoinCode()).join(members, "Ann");
+            UUID cave = upload("cave.png", png(400, 300, 900), ImageType.OBJECT);
+            maps.setImage(gm, sessionId, maps.addMap(gm, sessionId, null).mapId(), cave, 400, 300);
+            List<Boolean> loaded = new ArrayList<>();
+            Runnable ask = () -> loaded.add(CompletableFuture.supplyAsync(() -> {
+                try {
+                    return images.bytes(player, sessionId, cave).length > 0;
+                } catch (ResponseStatusException e) {
+                    return false;
+                }
+            }).join());
+            ask.run(); // also so that its type is known
+
+            UUID small = transactions.execute(_ -> {
+                askAsThisCommits(ask);
+                return makeSmaller(cave, png(400, 300, 90)).imageId();
+            });
+            // Not asked between, which would have its type known: it is read as the way back commits
+            transactions.executeWithoutResult(_ -> {
+                askAsThisCommits(ask);
+                images.putOriginalBack(sessionId, cave, small);
+            });
+            ask.run();
+
+            assertThat(loaded).hasSize(6).containsOnly(false);
+        }
+
+        /** Runs it when the database has committed, and again when memory has the new state too. */
+        private void askAsThisCommits(Runnable ask) {
+            entityManager.unwrap(SharedSessionContractImplementor.class).getTransactionCoordinator()
+                    .getLocalSynchronizations().registerSynchronization(new Synchronization() {
+                @Override
+                public void beforeCompletion() {
+                    // nothing to do
+                }
+
+                @Override
+                public void afterCompletion(int status) {
+                    ask.run();
+                }
+            });
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public int getOrder() {
+                    return Ordered.HIGHEST_PRECEDENCE + 1;
+                }
+
+                @Override
+                public void afterCommit() {
+                    ask.run();
+                }
+            });
+        }
+
+        /** A name alone makes no pair. */
+        @Test
+        void picturesOfOtherShapesAreNoPair() {
+            UUID goblin = upload("goblin.png", png(200, 200, 90), ImageType.TOKEN);
+            UUID other = upload("goblin (original).png", png(400, 300, 900), ImageType.TOKEN);
+
+            refused(() -> images.putOriginalBack(sessionId, other, goblin), HttpStatus.CONFLICT, "changed since");
+            refused(() -> makeSmaller(other, png(200, 200, 90)), HttpStatus.CONFLICT, "already");
+            token(other);
+            refused(() -> makeSmaller(other, png(200, 200, 90)), HttpStatus.BAD_REQUEST, "shape");
+            assertThat(images.list(sessionId)).hasSize(2);
+        }
+
+        /** The map was lined up with the smaller one. */
+        @Test
+        void aSmallerPictureAMapHasSinceIsNotTakenBack() {
+            UUID goblin = upload("goblin.png", png(400, 300, 900), ImageType.TOKEN);
+            token(goblin);
+            UUID small = makeSmaller(goblin, png(200, 150, 90)).imageId();
+            maps.setImage(gm, sessionId, mapId, small, 200, 150);
+
+            refused(() -> images.putOriginalBack(sessionId, goblin, small), HttpStatus.CONFLICT, "since");
+            assertThat(mapRepository.findById(mapId)).get().extracting(m -> m.getMapImageId()).isEqualTo(small);
         }
 
         /** A phone's photo may lie on its side and say so, and is upright once it is written anew. */

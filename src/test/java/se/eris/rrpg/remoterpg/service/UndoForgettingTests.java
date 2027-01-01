@@ -107,7 +107,7 @@ class UndoForgettingTests {
                 mock(PartyPlayers.class));
         ImageService imageService = new ImageService(images, mock(ImageDataRepository.class), references, stash,
                 play.state(), maps, sessions, DataSize.ofGigabytes(1), mock(EntityManager.class),
-                new KnownPictures(images), TestLimits.asBuilt(), new PicturesGiven());
+                new KnownPictures(images), TestLimits.asBuilt(), new PicturesGiven(), mock(FogService.class));
         FloorCommands floors = new FloorCommands(mock(BoardAccess.class), new MapFloorRepository(play.state()), images,
                 imageService, stash, room(), mock(FogService.class), TestLimits.asBuilt());
 

@@ -7,6 +7,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
+import org.springframework.mock.web.MockMultipartFile;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.WallKind;
@@ -436,6 +437,28 @@ class MapImageScaleTests {
 
             assertThat(fog.context(town).explored().at(700, 700)).isFalse();
             assertThat(shownToPlayers()).doesNotContain(door);
+        }
+
+        /** The object is where it was: only its picture has another file. */
+        @ParameterizedTest
+        @ValueSource(booleans = {false, true})
+        void aSmallerFileOfAnObjectsPictureSince_keepsTheFog(boolean alsoTakenBack) {
+            UUID chest = images.store(gm, sessionId, new MockMultipartFile("file", "chest.png", "image/png",
+                    TestImages.pngWithData(40, 30, new byte[900])), ImageType.OBJECT);
+            objectCommands.addObject(gm, sessionId, town,
+                    new AddObjectCommand("Chest", chest, 140, 140, 1, 1, false, null, null));
+            ariaExploredAround(700, 700);
+            UUID undoId = UUID.randomUUID();
+            maps.setImage(gm, sessionId, town, picture("cave.png"), 1400, 1400, undoId);
+            UUID small = images.makeSmaller(sessionId, chest, new MockMultipartFile("file", "x.png", "image/png",
+                    TestImages.pngWithData(40, 30, new byte[90]))).imageId();
+            if (alsoTakenBack) {
+                images.putOriginalBack(sessionId, chest, small);
+            }
+
+            undo(gm, undoId);
+
+            assertThat(fog.context(town).explored().at(700, 700)).isTrue();
         }
 
         @Test
