@@ -170,7 +170,7 @@ function named(blob: Blob, file: File): File {
  * Whether all of the canvas is seen, some of it is see-through, or nothing is on it. It is read some rows at a time, as
  * the pixels of a large map take hundreds of megabytes, and the page gets its turn in between.
  */
-async function howMuchIsSeen(
+export async function howMuchIsSeen(
   ctx: CanvasRenderingContext2D,
   width: number,
   height: number,

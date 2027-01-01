@@ -241,6 +241,7 @@ describe('HomePage links', () => {
         'Background generator #/backgrounds',
         'Object generator #/objects',
         'Token maker #/tokens',
+        'Picture tool #/picture-tool',
         'Image library #/library',
       ],
       ['About RemoteRPG', 'About #/about', 'Terms & privacy #/terms', 'Feedback #/feedback'],

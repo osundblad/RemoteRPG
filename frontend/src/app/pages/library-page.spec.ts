@@ -40,10 +40,11 @@ describe('LibraryPage', () => {
     expect(el.querySelector('input[name="libraryUpload"]')).toBeNull();
   });
 
-  it('links to the token maker, for tokens the library does not have', async () => {
+  it('links to the tools, for pictures the library does not have', async () => {
     const el = (await render(false)).nativeElement as HTMLElement;
     const link = [...el.querySelectorAll('a')].find((a) => a.textContent === 'Token maker');
     expect(link?.getAttribute('href')).toBe('/tokens');
+    expect(el.querySelector('a[href="/picture-tool"]')?.textContent).toBe('Picture tool');
   });
 
   it('tells its library when another tab has added pictures, until it is left', async () => {

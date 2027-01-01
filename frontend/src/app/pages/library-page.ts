@@ -22,6 +22,9 @@ import { PageHeader } from '../ui/page-header';
         <a class="button" routerLink="/tokens" title="Cut round tokens out of your own pictures"
           >Token maker</a
         >
+        <a class="button" routerLink="/picture-tool" title="Crop a picture or make its file smaller"
+          >Picture tool</a
+        >
       </app-page-header>
       <app-library-browser [canEdit]="canEdit()" [canDownloadSeveral]="canDownloadSeveral()" />
     </main>

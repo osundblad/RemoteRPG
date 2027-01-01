@@ -542,10 +542,11 @@ describe('CampaignPicturesPage', () => {
     ]);
   });
 
-  it('links to the token maker on the Tokens tab only', async () => {
+  it('links to the picture tool on every tab, and to the token maker on the Tokens tab only', async () => {
     const { root, chooseTab } = await render();
     await chooseTab('Backgrounds');
     expect(root.querySelector('a[href="/tokens"]')).toBeNull();
+    expect(root.querySelector('a[href="/picture-tool"]')?.textContent).toBe('Picture tool');
     await chooseTab('Tokens');
     expect(root.querySelector('a[href="/tokens"]')?.textContent).toBe('Token maker');
   });

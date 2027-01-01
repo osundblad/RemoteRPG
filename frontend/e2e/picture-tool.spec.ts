@@ -1,0 +1,125 @@
+import { readFileSync } from 'node:fs';
+import { expect, Page, test } from '@playwright/test';
+
+/**
+ * A PNG of four colors, one in each quarter: red, green, blue, and white or, when it is to be see-through, nothing.
+ * Some noise on it makes its file as large as a drawn picture's.
+ */
+async function quarters(page: Page, width: number, height: number, seeThrough = false) {
+  const base64 = await page.evaluate(
+    ({ w, h, seeThrough }) => {
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [w, h];
+      const ctx = canvas.getContext('2d')!;
+      ['#ff0000', '#00ff00', '#0000ff', seeThrough ? 'transparent' : '#ffffff'].forEach((c, i) => {
+        ctx.fillStyle = c;
+        ctx.fillRect(((i % 2) * w) / 2, (Math.floor(i / 2) * h) / 2, w / 2, h / 2);
+      });
+      for (let i = 0; i < 20_000; i++) {
+        ctx.fillStyle = `rgb(${i % 50} ${i % 70} ${i % 90} / 10%)`;
+        ctx.fillRect((i * 37) % (w / 2), (i * 91) % (h / 2), 3, 3);
+      }
+      return canvas.toDataURL('image/png').split(',')[1];
+    },
+    { w: width, h: height, seeThrough },
+  );
+  return Buffer.from(base64, 'base64');
+}
+
+/** What the browser sees in a file: its size, and the colors at shares of its width and height. */
+function seenIn(page: Page, file: Buffer, type: string) {
+  return page.evaluate(
+    async ({ base64, type }) => {
+      const image = new Image();
+      image.src = `data:${type};base64,${base64}`;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      const [w, h] = [image.naturalWidth, image.naturalHeight];
+      [canvas.width, canvas.height] = [w, h];
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      const at = (x: number, y: number) => [
+        ...ctx.getImageData(Math.floor(x * w), Math.floor(y * h), 1, 1).data,
+      ];
+      return { size: [w, h], topRight: at(0.9, 0.1), bottomRight: at(0.9, 0.9) };
+    },
+    { base64: file.toString('base64'), type },
+  );
+}
+
+const add = async (page: Page, name: string, buffer: Buffer) =>
+  page.locator('input[name=picture]').setInputFiles({ name, mimeType: 'image/png', buffer });
+
+const download = async (page: Page) => {
+  const waiting = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download' }).click();
+  const file = await waiting;
+  return { name: file.suggestedFilename(), bytes: readFileSync((await file.path())!) };
+};
+
+test('a picture is cropped with the mouse, made smaller and downloaded', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Picture tool' }).click();
+  await expect(page.getByText('Add a map, a portrait or any other picture')).toBeVisible();
+  await add(page, 'map.png', await quarters(page, 1600, 1200));
+  await expect(page.getByText('Automatic saves it as JPEG.')).toBeVisible();
+
+  // The left side is pulled to the middle: the right half is left.
+  const frame = page.getByRole('group', { name: 'The part that is kept' });
+  const box = (await frame.boundingBox())!;
+  await page.mouse.move(box.x + 5, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 5 + box.width / 2, box.y + box.height / 2 + 30, { steps: 4 });
+  await page.mouse.up();
+  const width = page.getByRole('spinbutton', { name: 'Width', exact: true });
+  await expect(width).toHaveValue(/^(79|80)\d$/);
+  await width.fill('800');
+  await width.press('Enter');
+  // It is moved to the edge by the keyboard, as far as it goes.
+  await frame.focus();
+  for (let i = 0; i < 3; i++) {
+    await page.keyboard.press('Shift+ArrowRight');
+  }
+  await expect(page.getByRole('spinbutton', { name: 'Left' })).toHaveValue('800');
+  await page.getByText('50%', { exact: true }).click();
+  await expect(page.getByRole('spinbutton', { name: 'Width, pixels' })).toHaveValue('400');
+
+  const file = await download(page);
+  expect(file.name).toBe('map.jpg');
+  const seen = await seenIn(page, file.bytes, 'image/jpeg');
+  expect(seen.size).toEqual([400, 600]);
+  expect(seen.topRight[1]).toBeGreaterThan(230);
+  expect(seen.topRight[0]).toBeLessThan(30);
+  expect(Math.min(...seen.bottomRight)).toBeGreaterThan(240);
+
+  // The result at its own size, and what it was made of in the same place.
+  await page.getByText('Result', { exact: true }).first().click();
+  const result = page.getByRole('img', { name: 'The picture as it is saved' });
+  expect((await result.boundingBox())!.width).toBe(400);
+  await page.getByRole('button', { name: 'Show the original' }).click();
+  await expect(result).toBeHidden();
+  expect((await page.locator('.result canvas').boundingBox())!.width).toBe(400);
+  expect(errors).toEqual([]);
+});
+
+test('a see-through picture stays so, square, and leaving asks first', async ({ page }) => {
+  await page.goto('/#/picture-tool');
+  await add(page, 'ghost.png', await quarters(page, 600, 400, true));
+  await expect(page.getByText('as parts of it are see-through')).toBeVisible();
+  await page.getByText('Square', { exact: true }).click();
+  await expect(page.getByRole('spinbutton', { name: 'Width, pixels' })).toHaveValue('400');
+
+  await page.getByRole('link', { name: 'Home' }).click();
+  await expect(page.getByText('Leave without saving the changes?')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+
+  const file = await download(page);
+  expect(file.name).toBe('ghost.webp');
+  const seen = await seenIn(page, file.bytes, 'image/webp');
+  expect(seen.size).toEqual([400, 400]);
+  expect(seen.bottomRight[3]).toBe(0);
+  await page.getByRole('link', { name: 'Home' }).click();
+  await expect(page).toHaveURL(/#\/$/);
+});

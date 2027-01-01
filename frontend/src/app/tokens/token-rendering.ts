@@ -55,7 +55,7 @@ export function makeCanvas(
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) {
-    throw new Error('This browser cannot draw the token.');
+    throw new Error('This browser cannot draw the picture.');
   }
   ctx.imageSmoothingQuality = 'high';
   return { canvas, ctx };
@@ -185,7 +185,7 @@ export function colorAt(source: Source, at: Point): string | null {
 export function encoded(canvas: HTMLCanvasElement, type: string, quality?: number): Promise<Blob> {
   return new Promise((resolve, reject) =>
     canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error('This browser cannot save the token.'))),
+      (blob) => (blob ? resolve(blob) : reject(new Error('This browser cannot save the picture.'))),
       type,
       quality,
     ),
