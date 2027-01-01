@@ -164,6 +164,9 @@ public class UndoStash {
             if (kept != null) {
                 size += kept.size();
             }
+            for (Wall wall : walls) {
+                size += length(wall.getBends());
+            }
             return size + 200L * stairsMade.size() + 300L * objects.size()
                     + 100L * walls.size() + 50L * addedWalls.size() + 50L * addedStrokes.size();
         }

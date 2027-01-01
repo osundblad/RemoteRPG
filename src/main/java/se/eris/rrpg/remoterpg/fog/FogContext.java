@@ -189,8 +189,29 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, @Nu
         if (!enabled) {
             return plain;
         }
-        double[] extent = seenWalls.extent(wall.id(), wall.length());
-        return extent == null ? null : plain.between(extent[0], extent[1]);
+        List<WallDto.Stretch> seen = seenStretches(wall);
+        return seen.isEmpty() ? null : plain.seen(seen);
+    }
+
+    /**
+     * What the PCs have seen of each straight line of the wall, in order: from the first to the last seen piece of the
+     * line, as what lies between two spots of a straight line is no secret. What lies between two lines is one: of a
+     * wall that bends, lines not seen are left out.
+     */
+    private @NonNull List<WallDto.Stretch> seenStretches(WallDto wall) {
+        List<WallDto.Stretch> seen = new ArrayList<>();
+        int firstPiece = 0;
+        List<Segment> lines = wall.segments();
+        for (int i = 0; i < lines.size(); i++) {
+            double length = lines.get(i).length();
+            double[] extent = lines.size() == 1 ? seenWalls.extent(wall.id(), length)
+                    : seenWalls.extent(wall.id(), firstPiece, length);
+            if (extent != null) {
+                seen.add(new WallDto.Stretch(i, extent[0], extent[1]));
+            }
+            firstPiece += SeenWalls.count(length);
+        }
+        return seen;
     }
 
     private boolean centerExplored(WallDto wall) {
@@ -199,7 +220,7 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, @Nu
         // looked at the door there, which tells it on a large board's coarser cells too.
         double cx = (wall.x1() + wall.x2()) / 2;
         double cy = (wall.y1() + wall.y2()) / 2;
-        double[] normal = wall.segment().normal(FogGrid.BASE_CELL);
+        double[] normal = wall.segments().getFirst().normal(FogGrid.BASE_CELL);
         double nx = normal[0];
         double ny = normal[1];
         return explored.at(cx, cy) || explored.at(cx + nx, cy + ny) || explored.at(cx - nx, cy - ny)
@@ -216,11 +237,33 @@ public record FogContext(boolean enabled, FogGrid visible, FogGrid explored, @Nu
             if (wall.isOpenable() && centerExplored(wall)) {
                 known.add(new KnownWallDto(wall.id(), 0, 1));
             } else if (wall.kind() == null || !wall.kind().isDoorOrWindow()) {
-                double[] extent = seenWalls.extent(wall.id(), wall.length());
-                if (extent != null) {
-                    known.add(new KnownWallDto(wall.id(), extent[0], extent[1]));
-                }
+                known.addAll(known(wall));
             }
+        }
+        return known;
+    }
+
+    /** The seen stretches of the wall as parts of its whole length, those that meet at a bend as one. */
+    private @NonNull List<KnownWallDto> known(WallDto wall) {
+        List<WallDto.Stretch> seen = seenStretches(wall);
+        List<Segment> lines = wall.segments();
+        if (lines.size() == 1) {
+            return seen.stream().map(s -> new KnownWallDto(wall.id(), s.from(), s.to())).toList();
+        }
+        double[] starts = new double[lines.size() + 1];
+        for (int i = 0; i < lines.size(); i++) {
+            starts[i + 1] = starts[i] + lines.get(i).length();
+        }
+        double whole = starts[lines.size()];
+        List<KnownWallDto> known = new ArrayList<>();
+        for (WallDto.Stretch s : seen) {
+            double length = lines.get(s.line()).length();
+            double from = (starts[s.line()] + s.from() * length) / whole;
+            double to = s.to() >= 1 ? starts[s.line() + 1] / whole : (starts[s.line()] + s.to() * length) / whole;
+            if (!known.isEmpty() && known.getLast().to() == from) {
+                from = known.removeLast().from();
+            }
+            known.add(new KnownWallDto(wall.id(), from, to));
         }
         return known;
     }

@@ -1,0 +1,186 @@
+package se.eris.rrpg.remoterpg;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import se.eris.rrpg.remoterpg.domain.WallKind;
+import se.eris.rrpg.remoterpg.dto.AddWallCommand;
+import se.eris.rrpg.remoterpg.dto.AddWallsCommand;
+import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand;
+import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand.Part;
+import se.eris.rrpg.remoterpg.dto.EraseWallPartsCommand.Span;
+import se.eris.rrpg.remoterpg.dto.MoveWallsCommand;
+import se.eris.rrpg.remoterpg.dto.PlaceWallsCommand;
+import se.eris.rrpg.remoterpg.dto.PlaceWallsCommand.Place;
+import se.eris.rrpg.remoterpg.dto.RestoreCommand;
+import se.eris.rrpg.remoterpg.dto.WallDto;
+import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
+import se.eris.rrpg.remoterpg.service.BoardSnapshots;
+import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.UndoService;
+import se.eris.rrpg.remoterpg.service.WallCommands;
+
+import java.util.Collections;
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.IntStream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
+import static se.eris.rrpg.remoterpg.Refusals.refused;
+import static se.eris.rrpg.remoterpg.TestCampaign.board;
+
+/** One wall with many points: kept, moved, placed, erased in part and put back whole. */
+@ApplicationTest
+class BentWallTests {
+
+    @Autowired
+    SessionService sessions;
+    @Autowired
+    CampaignMembers members;
+    @Autowired
+    BoardSnapshots snapshots;
+    @Autowired
+    WallCommands wallCommands;
+    @Autowired
+    UndoService undoService;
+    @Autowired
+    JdbcTemplate jdbc;
+
+    ParticipantPrincipal gm;
+    UUID sessionId;
+    UUID mapId;
+
+    @BeforeEach
+    void setUp() {
+        TestCampaign campaign = TestCampaign.create(sessions, members, snapshots, "Bent walls", "Alice");
+        sessionId = campaign.sessionId();
+        gm = campaign.gm();
+        mapId = campaign.mapId();
+    }
+
+    private List<WallDto> walls() {
+        return board(snapshots, gm, sessionId).maps().getFirst().walls();
+    }
+
+    private static AddWallCommand command(WallKind kind, double x1, double y1, List<Double> bends, double x2,
+                                          double y2, UUID undoId) {
+        return new AddWallCommand(x1, y1, x2, y2, kind, null, null, undoId, null, null, bends);
+    }
+
+    /** 100 right, 100 down, 200 right: 400 long. */
+    private UUID bent() {
+        return wallCommands.addWall(gm, sessionId, mapId,
+                command(WallKind.WALL, 0, 0, List.of(100.0, 0.0, 100.0, 100.0), 300, 100, null))
+                .getFirst().wall().id();
+    }
+
+    @Test
+    void isKeptWithItsBends_toTwoDecimals() {
+        UUID id = wallCommands.addWall(gm, sessionId, mapId,
+                command(WallKind.WALL, 0, 0, List.of(100.004, 0.006), 300, 100, null)).getFirst().wall().id();
+
+        assertThat(walls()).singleElement().extracting(WallDto::bends).isEqualTo(List.of(100.0, 0.01));
+        assertThat(jdbc.queryForObject("select bends from wall where id = ?", String.class, id))
+                .isEqualTo("100.0,0.01");
+    }
+
+    @Test
+    void movesAndIsPlacedWithItsBends() {
+        UUID id = bent();
+
+        wallCommands.moveWalls(gm, sessionId, mapId, new MoveWallsCommand(List.of(id), 35, 70));
+        assertThat(walls()).singleElement().extracting(WallDto::x1, WallDto::bends, WallDto::y2)
+                .containsExactly(35.0, List.of(135.0, 70.0, 135.0, 170.0), 170.0);
+
+        wallCommands.placeWalls(gm, sessionId, mapId, new PlaceWallsCommand(List.of(
+                new Place(id, 0, 0, 300, 100, List.of(100.0, 0.0, 100.0, 100.0)))));
+        assertThat(walls()).singleElement().extracting(WallDto::x1, WallDto::bends)
+                .containsExactly(0.0, List.of(100.0, 0.0, 100.0, 100.0));
+
+        refused(() -> wallCommands.placeWalls(gm, sessionId, mapId,
+                new PlaceWallsCommand(List.of(new Place(id, 0, 0, 300, 100)))), HttpStatus.BAD_REQUEST, "its bends");
+    }
+
+    @Test
+    void severalAreAddedAtOnce_asCopiesPasted() {
+        wallCommands.addWalls(gm, sessionId, mapId, new AddWallsCommand(List.of(
+                new AddWallsCommand.WallSegment(0, 0, 70, 70, null, List.of(70.0, 0.0)),
+                new AddWallsCommand.WallSegment(0, 140, 70, 140, null)), WallKind.WALL, null));
+
+        assertThat(walls()).extracting(WallDto::bends).containsExactlyInAnyOrder(List.of(70.0, 0.0), null);
+    }
+
+    @Test
+    void erasedInPartLeavesBentPieces_andUndoPutsItBackWhole() {
+        UUID id = bent();
+        WallDto before = walls().getFirst();
+        UUID undoId = UUID.randomUUID();
+
+        wallCommands.eraseWallParts(gm, sessionId, mapId, new EraseWallPartsCommand(
+                List.of(new Part(id, List.of(new Span(0.625, 0.75)))), undoId));
+        assertThat(walls()).extracting(WallDto::bends)
+                .containsExactlyInAnyOrder(List.of(100.0, 0.0, 100.0, 100.0), null);
+
+        undoService.restore(gm, sessionId, new RestoreCommand(undoId));
+        assertThat(walls()).containsExactly(before);
+    }
+
+    @Test
+    void aCutNextToABendLeavesNoPointTwice_soThePieceCanStillBeMoved() {
+        UUID id = bent();
+
+        wallCommands.eraseWallParts(gm, sessionId, mapId, new EraseWallPartsCommand(
+                List.of(new Part(id, List.of(new Span(0, 0.2499999)))), null));
+
+        WallDto left = walls().getFirst();
+        assertThat(left.bends()).containsExactly(100.0, 100.0);
+        wallCommands.moveWalls(gm, sessionId, mapId, new MoveWallsCommand(List.of(left.id()), 35, 0));
+    }
+
+    @Test
+    void aDoorAlongOneOfItsLinesTakesThatStretch() {
+        bent();
+
+        wallCommands.addWall(gm, sessionId, mapId, command(WallKind.DOOR, 150, 100, null, 200, 100,
+                UUID.randomUUID()));
+
+        assertThat(walls()).filteredOn(w -> w.kind() == WallKind.WALL).extracting(WallDto::x1, WallDto::x2)
+                .containsExactlyInAnyOrder(tuple(0.0, 150.0),
+                        tuple(200.0, 300.0));
+    }
+
+    @Test
+    void aRingIsAWall_butADoorThatBendsOrAPointTwiceOrTooManyAreRefused() {
+        wallCommands.addWall(gm, sessionId, mapId,
+                command(WallKind.WALL, 0, 0, List.of(70.0, 0.0, 70.0, 70.0), 0, 0, null));
+
+        refused(() -> wallCommands.addWall(gm, sessionId, mapId,
+                command(WallKind.DOOR, 0, 0, List.of(70.0, 0.0), 70, 70, null)), HttpStatus.BAD_REQUEST,
+                "Only plain walls can bend");
+        refused(() -> wallCommands.addWall(gm, sessionId, mapId,
+                command(WallKind.WALL, 0, 0, List.of(70.0, 0.0, 70.001, 0.0), 70, 70, null)),
+                HttpStatus.BAD_REQUEST, "too short");
+        refused(() -> wallCommands.addWall(gm, sessionId, mapId,
+                command(WallKind.WALL, 0, 0, Collections.nCopies(1002, 5.0), 70, 70, null)), HttpStatus.BAD_REQUEST,
+                "Invalid bends");
+        refused(() -> wallCommands.addWall(gm, sessionId, mapId,
+                command(WallKind.WALL, 0, 0, List.of(70.0, 1e12), 70, 70, null)), HttpStatus.BAD_REQUEST,
+                "Coordinate out of range");
+    }
+
+    @Test
+    void countsAsItsLinesTowardTheMapsWalls() {
+        List<Double> bends = IntStream.range(0, 1000).mapToObj(i -> i % 2 == 0 ? i + 1.0 : i % 4 * 10.0).toList();
+        for (int i = 0; i < 3; i++) {
+            wallCommands.addWall(gm, sessionId, mapId, command(WallKind.WALL, 0, 0, bends, 2000, 0, null));
+        }
+
+        // 3 x 501 lines are there; a fourth wall would make 2004
+        refused(() -> wallCommands.addWall(gm, sessionId, mapId,
+                command(WallKind.WALL, 0, 0, bends, 2000, 0, null)), HttpStatus.BAD_REQUEST, "wall");
+    }
+}

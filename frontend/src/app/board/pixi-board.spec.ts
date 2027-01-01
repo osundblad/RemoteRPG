@@ -311,6 +311,24 @@ describe('PixiBoard', () => {
       },
     );
 
+    it('takes parts of a wall that bends, told along its whole length', async () => {
+      const { board, app, callbacks, naturalSize } = await makeBoard();
+      // 200 right, then 200 down
+      const bent = wall({ id: 'w1', x1: 100, y1: 100, x2: 300, y2: 300, bends: [300, 100] });
+      board.render(renderState({ walls: [bent] }));
+      naturalSize();
+      board.setTool('wall-part-eraser');
+
+      app.stage.emit('pointerdown', pointer(260, 200));
+      app.stage.emit('globalpointermove', pointer(340, 200));
+      app.stage.emit('pointerup', pointer(340, 200));
+
+      const [part] = callbacks.eraseWallParts.mock.calls[0][0];
+      expect(part.spans).toHaveLength(1);
+      const [from, to] = part.spans[0];
+      expect((from + to) / 2).toBeCloseTo(0.75);
+    });
+
     it('takes the half squares dragged over with Alt', async () => {
       const { app, callbacks } = await wallBoard('wall-part-eraser');
 

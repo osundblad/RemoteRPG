@@ -1,3 +1,4 @@
+import { wallPoints } from '../../core/walls';
 import type { BoardBox } from '../rect';
 import { boundsOf, pointsOf } from '../floor-geometry';
 import { rotatedHalfExtents } from '../object-footprint';
@@ -40,12 +41,10 @@ export function contentBoundsOf(
     add(object.x - halfWidth, object.y - halfHeight, object.x + halfWidth, object.y + halfHeight);
   }
   for (const wall of state.walls) {
-    add(
-      Math.min(wall.x1, wall.x2),
-      Math.min(wall.y1, wall.y2),
-      Math.max(wall.x1, wall.x2),
-      Math.max(wall.y1, wall.y2),
-    );
+    const points = wallPoints(wall);
+    for (let i = 0; i < points.length; i += 2) {
+      add(points[i], points[i + 1], points[i], points[i + 1]);
+    }
   }
   for (const stroke of state.strokes) {
     for (let i = 0; i + 1 < stroke.points.length; i += 2) {

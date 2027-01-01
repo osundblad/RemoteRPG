@@ -1,5 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
+import se.eris.rrpg.remoterpg.fog.Polyline;
+import se.eris.rrpg.remoterpg.domain.WallKind;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.domain.BoardPoint;
@@ -74,6 +76,8 @@ public final class BoardValidation {
     public static final int MAX_TOKENS_PER_PLAYER = 10;
 
     static final int MAX_WALLS_PER_MAP = 2_000;
+    /** How many points a wall may have between its ends. */
+    static final int MAX_BENDS = 500;
 
     static final int MAX_WALLS_PER_COMMAND = 128;
 
@@ -228,6 +232,36 @@ public final class BoardValidation {
         if (Math.hypot(x2 - x1, y2 - y1) < 1) {
             throw Errors.badRequest("Wall is too short");
         }
+    }
+
+    /**
+     * Checks a wall that may bend: {@code bends} are the points between its ends (x, y, x, y, ...), null or none for a
+     * straight one. Only a plain wall bends, at most {@link #MAX_BENDS} times, and no two points next to each other are
+     * the same as they are kept; its ends may be, which makes it a ring.
+     */
+    static void requireWallLine(WallKind kind, double x1, double y1, @Nullable List<Double> bends, double x2,
+                                double y2) {
+        if (bends == null || bends.isEmpty()) {
+            requireWallSegment(x1, y1, x2, y2);
+            return;
+        }
+        if (kind != WallKind.WALL) {
+            throw Errors.badRequest("Only plain walls can bend");
+        }
+        PointValues.require(bends, 2 * MAX_BENDS, "Invalid bends of a wall");
+        requireCoordinate(x1);
+        requireCoordinate(y1);
+        requireCoordinate(x2);
+        requireCoordinate(y2);
+        Polyline line = Polyline.of(round(x1), round(y1), rounded(bends), round(x2), round(y2));
+        if (line.lines().stream().anyMatch(s -> s.length() == 0) || line.length() < 1) {
+            throw Errors.badRequest("Wall is too short");
+        }
+    }
+
+    /** The points, kept to two decimals as {@link #round} does; none for null. */
+    static double @NonNull [] rounded(@Nullable List<Double> points) {
+        return points == null ? new double[0] : points.stream().mapToDouble(BoardValidation::round).toArray();
     }
 
     /**

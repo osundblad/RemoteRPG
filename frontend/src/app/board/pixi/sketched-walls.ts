@@ -1,7 +1,7 @@
 import rough from 'roughjs';
 import type { Op } from 'roughjs/bin/core';
 import type { Floor, Wall, WallCap } from '../../core/models';
-import { isOpening } from '../../core/walls';
+import { isOpening, straightWalls } from '../../core/walls';
 import { HATCH_WIDTH, hatching } from './hatching';
 import { LineCap, LineEnds, PencilLine, polylines } from './pencil';
 import type { Rect } from '../rect';
@@ -154,7 +154,7 @@ function pencilCap(cap: WallCap | undefined): LineCap {
  * hatched, as on Dyson Logos's maps (see {@link hatching}), in quick strokes.
  */
 export function sketchedWalls(
-  walls: readonly Wall[],
+  drawn: readonly Wall[],
   doorThickness: number,
   isGm: boolean,
   area: Rect,
@@ -162,6 +162,7 @@ export function sketchedWalls(
   floors: readonly Floor[] = [],
   hatchingColor: string | null = null,
 ): PencilColor[] {
+  const walls = straightWalls(drawn);
   const byColor = new Map<number, PencilLine[]>();
   /** Adds the lines near the area, as wide as {@code width} and drawn as {@code style} says. */
   const put = (

@@ -1,6 +1,6 @@
 import { Container, Graphics } from 'pixi.js';
 import type { Floor, Wall } from '../../core/models';
-import { isThinWall } from '../../core/walls';
+import { isThinWall, straightWalls } from '../../core/walls';
 import { BoardBox, boxesMeet } from '../rect';
 import type { RenderState } from './board-api';
 import { BoardContext, GRID_SIZE } from './board-context';
@@ -100,7 +100,7 @@ export class HatchingLayer {
     this.lastFloors = floors;
     this.lastIsGm = state.isGm;
     this.lastColor = state.hatchingColor;
-    const thin = state.walls.filter(isThinWall);
+    const thin = straightWalls(state.walls).filter(isThinWall);
     const wanted = floors.length > 0 ? this.chunksNear(thin) : new Map<string, [number, number]>();
     for (const [key, chunk] of this.chunks) {
       if (!wanted.has(key)) {

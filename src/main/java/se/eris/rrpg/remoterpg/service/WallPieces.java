@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import se.eris.rrpg.remoterpg.fog.Polyline;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
 import java.util.ArrayList;
@@ -59,11 +60,64 @@ final class WallPieces {
     }
 
     /**
+     * As {@link #pieceAt(Segment, List, double, double)}, of a wall that may bend: the others cut it on any of its lines,
+     * its bends do not.
+     */
+    static double @NonNull [] pieceAt(Polyline wall, List<Segment> others, double px, double py) {
+        if (wall.lines().size() == 1) {
+            return pieceAt(wall.lines().getFirst(), others, px, py);
+        }
+        double whole = wall.length();
+        double tolerance = TOLERANCE / whole;
+        double from = 0;
+        double to = 1;
+        double nearest = Double.POSITIVE_INFINITY;
+        double at = 0;
+        List<Double> cuts = new ArrayList<>();
+        double start = 0;
+        for (Segment line : wall.lines()) {
+            double length = line.length();
+            if (length == 0) {
+                continue;
+            }
+            for (Segment other : others) {
+                for (double t : cutsBy(line, other, length)) {
+                    double cut = (start + t * length) / whole;
+                    // A cut beyond the line's own end is of no spot of the wall; at a bend it is the bend
+                    if (t >= -TOLERANCE / length && t <= 1 + TOLERANCE / length && cut > tolerance
+                            && cut < 1 - tolerance) {
+                        cuts.add(cut);
+                    }
+                }
+            }
+            double distance = line.distanceTo(px, py);
+            if (distance < nearest) {
+                nearest = distance;
+                at = (start + line.along(px, py) * length) / whole;
+            }
+            start += length;
+        }
+        for (double cut : cuts) {
+            if (cut <= at) {
+                from = Math.max(from, cut);
+            } else {
+                to = Math.min(to, cut);
+            }
+        }
+        return new double[]{from, to};
+    }
+
+    /** What is left of a straight wall: see {@link #left(Polyline, List)}. */
+    static List<Segment> left(Segment wall, List<double[]> erased) {
+        return left(new Polyline(wall), erased).stream().map(piece -> piece.lines().getFirst()).toList();
+    }
+
+    /**
      * What is left of {@code wall} without the stretches in {@code erased}, each {@code [from, to]} as fractions along
      * it, in any order and overlapping or not. Pieces too short to be a wall go too.
      */
-    static List<Segment> left(Segment wall, List<double[]> erased) {
-        List<Segment> pieces = new ArrayList<>();
+    static List<Polyline> left(Polyline wall, List<double[]> erased) {
+        List<Polyline> pieces = new ArrayList<>();
         double at = 0;
         for (double[] span : erased.stream().sorted(Comparator.comparingDouble(s -> s[0])).toList()) {
             addPiece(pieces, wall, at, span[0]);
@@ -73,14 +127,34 @@ final class WallPieces {
         return pieces;
     }
 
-    private static void addPiece(List<Segment> pieces, Segment wall, double from, double to) {
+    private static void addPiece(List<Polyline> pieces, Polyline wall, double from, double to) {
         if (from >= to) {
             return;
         }
-        Segment piece = wall.between(from, to);
+        Polyline piece = wall.between(from, to);
         if (piece.length() >= MIN_LENGTH) {
             pieces.add(piece);
         }
+    }
+
+    /**
+     * The stretches of a wall that may bend which a door or window lies along, as fractions along the whole wall: on
+     * each of its lines as {@link #stretchUnder(Segment, Segment)} has it; none when it lies along none.
+     */
+    static @NonNull List<double[]> stretchesUnder(Polyline wall, Segment door) {
+        double whole = wall.length();
+        List<double[]> stretches = new ArrayList<>();
+        double start = 0;
+        for (Segment line : wall.lines()) {
+            double length = line.length();
+            double[] stretch = stretchUnder(line, door);
+            if (stretch != null) {
+                stretches.add(wall.lines().size() == 1 ? stretch : new double[]{
+                        (start + stretch[0] * length) / whole, (start + stretch[1] * length) / whole});
+            }
+            start += length;
+        }
+        return stretches;
     }
 
     /**

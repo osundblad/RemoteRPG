@@ -121,7 +121,7 @@ public class ObjectCommands {
         room.requireObjectRoom(mapId, 1);
         room.requireLightRoom(mapId, original.getLight() == null ? 0 : 1, original.isDarkness() ? 1 : 0);
         List<Wall> originalWalls = walls.findByObjectIdOrderByCreatedAt(original.getId());
-        room.requireWallRoom(mapId, originalWalls.size());
+        room.requireWallRoom(mapId, originalWalls.stream().mapToLong(Wall::lineCount).sum());
         double x = cmd.x() == null ? offset(original.getX()) : round(cmd.x());
         double y = cmd.y() == null ? offset(original.getY()) : round(cmd.y());
         MapObject copy = new MapObject(sessionId, mapId, original.getName(), original.getImageId(), x, y,
@@ -150,8 +150,10 @@ public class ObjectCommands {
         ObjectFrame from = ObjectFrame.of(original);
         ObjectFrame to = ObjectFrame.of(copy);
         for (Wall wall : originalWalls) {
-            double[] ends = followed(wall, from, to);
-            Wall twin = new Wall(sessionId, mapId, ends[0], ends[1], ends[2], ends[3], wall.getKind());
+            Wall twin = new Wall(sessionId, mapId, wall.getX1(), wall.getY1(), wall.getX2(), wall.getY2(),
+                    wall.getKind());
+            twin.setBends(wall.getBends());
+            follow(twin, from, to);
             twin.setDoorOpen(wall.isDoorOpen());
             twin.setRevealed(wall.isRevealed());
             twin.setColor(wall.getColor());
@@ -257,11 +259,7 @@ public class ObjectCommands {
         List<UUID> moved = new ArrayList<>();
         for (Wall wall : walls.findByObjectIdOrderByCreatedAt(object.getId())) {
             boolean playersKnew = fog.playerView(object.getMapId(), WallDto.from(wall)) != null;
-            double[] ends = followed(wall, before, after);
-            wall.setX1(ends[0]);
-            wall.setY1(ends[1]);
-            wall.setX2(ends[2]);
-            wall.setY2(ends[3]);
+            follow(wall, before, after);
             events.add(BoardEvent.wallUpdated(object.getMapId(), WallDto.from(walls.save(wall)), playersKnew));
             moved.add(wall.getId());
         }
@@ -270,13 +268,14 @@ public class ObjectCommands {
     }
 
     /**
-     * Where the ends of a wall of an object that was at {@code from} lie once it is at {@code to}, kept to two
-     * decimals: x1, y1, x2 and y2.
+     * Puts a wall of an object that was at {@code from} where it lies once the object is at {@code to}, its points kept
+     * to two decimals.
      */
-    private static double @NonNull [] followed(Wall wall, ObjectFrame from, ObjectFrame to) {
-        double[] start = to.follow(from, wall.getX1(), wall.getY1());
-        double[] end = to.follow(from, wall.getX2(), wall.getY2());
-        return new double[]{round(start[0]), round(start[1]), round(end[0]), round(end[1])};
+    private static void follow(Wall wall, ObjectFrame from, ObjectFrame to) {
+        wall.movePoints(point -> {
+            double[] at = to.follow(from, point[0], point[1]);
+            return new double[]{round(at[0]), round(at[1])};
+        });
     }
 
     /**

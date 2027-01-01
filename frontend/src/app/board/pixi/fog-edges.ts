@@ -1,5 +1,5 @@
 import type { Fog, Wall } from '../../core/models';
-import { blocksView } from '../../core/walls';
+import { blocksView, straightWalls } from '../../core/walls';
 import type { Segment } from '../geometry';
 
 /** The cells a picture is of: how many, how large, and from which corner. */
@@ -43,7 +43,7 @@ export function fogPicture(
   walls: readonly Wall[],
   fineness = FOG_FINENESS,
 ): FogPicture {
-  const nearby = wallsNearCells(fog, walls.filter(blocksView));
+  const nearby = wallsNearCells(fog, straightWalls(walls).filter(blocksView));
   return fogPictureAmong(fog, alphas, color, { grid: fog, nearby }, fineness);
 }
 
@@ -55,7 +55,7 @@ export interface WallsAmong {
 
 /** The walls near each of the grid's cells that stop the view. */
 export function wallsAmong(grid: CellGrid, walls: readonly Wall[]): WallsAmong {
-  return { grid, nearby: wallsNearCells(grid, walls.filter(blocksView)) };
+  return { grid, nearby: wallsNearCells(grid, straightWalls(walls).filter(blocksView)) };
 }
 
 /**
@@ -105,7 +105,7 @@ export class FogPainter {
     color: number,
     walls: readonly Wall[],
   ): { picture: FogPicture; changed: boolean } {
-    const blocking = walls.filter(blocksView);
+    const blocking = straightWalls(walls).filter(blocksView);
     const last = this.last;
     if (!last || !sameCells(last.fog, fog) || last.color !== color) {
       const picture = blankPicture(fog, color, FOG_FINENESS);
@@ -142,8 +142,25 @@ export function sameWalls(a: readonly Wall[], b: readonly Wall[]): boolean {
     a.length === b.length &&
     a.every((w, i) => {
       const v = b[i];
-      return w === v || (w.x1 === v.x1 && w.y1 === v.y1 && w.x2 === v.x2 && w.y2 === v.y2);
+      return (
+        w === v ||
+        (w.x1 === v.x1 &&
+          w.y1 === v.y1 &&
+          w.x2 === v.x2 &&
+          w.y2 === v.y2 &&
+          sameNumbers(w.bends, v.bends) &&
+          sameNumbers(w.gaps, v.gaps))
+      );
     })
+  );
+}
+
+function sameNumbers(
+  a: readonly number[] | null | undefined,
+  b: readonly number[] | null | undefined,
+): boolean {
+  return (
+    a === b || ((a?.length ?? 0) === (b?.length ?? 0) && (a ?? []).every((n, i) => n === b![i]))
   );
 }
 

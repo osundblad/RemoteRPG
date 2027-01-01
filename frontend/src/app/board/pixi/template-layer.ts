@@ -1,7 +1,7 @@
 import { Container, Graphics, Point } from 'pixi.js';
 import type { SquareScale, TemplateShape, Token, Wall } from '../../core/models';
 import { sizeOf } from '../../core/token-size';
-import { blocksView } from '../../core/walls';
+import { blocksView, straightWalls } from '../../core/walls';
 import { BoardPoint, distanceLabel } from '../distances';
 import { riseText } from '../elevation';
 import { parseColor } from '../color';
@@ -357,7 +357,7 @@ export class TemplateLayer {
     const crossings = wallCrossings(
       template.origin,
       template.toward,
-      context.walls.filter(blocksView),
+      straightWalls(context.walls).filter(blocksView),
     );
     for (const crossing of crossings) {
       this.markWall(outline, this.view.toScreen(new Point(crossing.x, crossing.y)));

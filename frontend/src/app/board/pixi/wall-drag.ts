@@ -1,3 +1,4 @@
+import { wallLines } from '../../core/walls';
 import { Graphics } from 'pixi.js';
 import { Wall } from '../../core/models';
 import { BoardContext, SELECTION_COLOR } from './board-context';
@@ -20,14 +21,15 @@ export class WallDrag extends SelectionDrag<Wall> {
 
   protected drawGhost(g: Graphics, walls: readonly Wall[], dx: number, dy: number): void {
     for (const wall of walls) {
-      g.moveTo(wall.x1 + dx, wall.y1 + dy)
-        .lineTo(wall.x2 + dx, wall.y2 + dy)
-        .stroke({
-          width: this.walls.drawnWidth(wall),
-          color: SELECTION_COLOR,
-          alpha: 0.6,
-          cap: 'round',
-        });
+      for (const { x1, y1, x2, y2 } of wallLines(wall)) {
+        g.moveTo(x1 + dx, y1 + dy).lineTo(x2 + dx, y2 + dy);
+      }
+      g.stroke({
+        width: this.walls.drawnWidth(wall),
+        color: SELECTION_COLOR,
+        alpha: 0.6,
+        cap: 'round',
+      });
     }
   }
 

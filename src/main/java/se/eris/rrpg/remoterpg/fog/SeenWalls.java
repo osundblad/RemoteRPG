@@ -14,7 +14,9 @@ import java.util.UUID;
 
 /**
  * Which parts of which walls the PCs have looked at. Each wall is cut into pieces of {@link #PIECE} board pixels
- * (half a square, the step walls snap to), and a piece counts as seen once any of it has been in view.
+ * (half a square, the step walls snap to), and a piece counts as seen once any of it has been in view. A wall that
+ * bends is cut up line by line, the pieces counted on from one line to the next, so that no piece goes round a bend:
+ * seeing a wall up to a bend tells nothing of where it goes from there.
  *
  * <p>Stored as, for each wall: its 16-byte id, a 2-byte length, and that many bytes of piece bits
  * ({@link BitSet#toByteArray()}). The walls are written in the order of their ids, so the same pieces are always the
@@ -42,10 +44,18 @@ public final class SeenWalls {
 
     /** Marks the part of the wall from {@code from} to {@code to} (0 at its first end, 1 at its second) as seen. */
     public void mark(UUID wall, double length, double from, double to) {
+        mark(wall, 0, length, from, to);
+    }
+
+    /**
+     * As {@link #mark(UUID, double, double, double)}, of one straight line of the wall, {@code length} long, whose
+     * pieces start at number {@code firstPiece} of the wall's.
+     */
+    public void mark(UUID wall, int firstPiece, double length, double from, double to) {
         int count = count(length);
         int first = Math.clamp((int) Math.floor(from * length / PIECE + ROUNDING), 0, count - 1);
         int last = Math.clamp((int) Math.ceil(to * length / PIECE - ROUNDING) - 1, first, count - 1);
-        pieces.computeIfAbsent(wall, id -> new BitSet()).set(first, last + 1);
+        pieces.computeIfAbsent(wall, id -> new BitSet()).set(firstPiece + first, firstPiece + last + 1);
     }
 
     /**
@@ -62,6 +72,25 @@ public final class SeenWalls {
         int last = Math.min(bits.length() - 1, count - 1);
         return length == 0 ? new double[]{0, 1}
                 : new double[]{first * PIECE / length, Math.min(1, (last + 1) * PIECE / length)};
+    }
+
+    /**
+     * As {@link #extent(UUID, double)}, of one straight line of the wall, {@code length} long, whose pieces start at
+     * number {@code firstPiece} of the wall's.
+     */
+    public double @Nullable [] extent(UUID wall, int firstPiece, double length) {
+        BitSet bits = pieces.get(wall);
+        if (bits == null) {
+            return null;
+        }
+        int end = firstPiece + count(length);
+        int first = bits.nextSetBit(firstPiece);
+        if (first < 0 || first >= end) {
+            return null;
+        }
+        int last = bits.previousSetBit(end - 1);
+        return length == 0 ? new double[]{0, 1} : new double[]{(first - firstPiece) * PIECE / length,
+                Math.min(1, (last - firstPiece + 1) * PIECE / length)};
     }
 
     /** Whether the piece of the wall at {@code at} along it (0 at its first end, 1 at its second) has been seen. */
@@ -99,7 +128,8 @@ public final class SeenWalls {
         return new SeenWalls(renamed);
     }
 
-    private static int count(double length) {
+    /** How many pieces a straight line {@code length} long is cut into. */
+    static int count(double length) {
         return Math.max(1, (int) Math.ceil(length / PIECE));
     }
 

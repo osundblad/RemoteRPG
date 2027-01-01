@@ -17,7 +17,12 @@ import { FloorCommands } from '../../core/commands/floor-commands';
 import { ObjectCommands } from '../../core/commands/object-commands';
 import { TableCommands } from '../../core/commands/table-commands';
 import { TokenCommands } from '../../core/commands/token-commands';
-import { WallCommands, WallPlace, WallStyleChange } from '../../core/commands/wall-commands';
+import {
+  WallCommands,
+  WallPlace,
+  WallStyleChange,
+  wallPlaceOf,
+} from '../../core/commands/wall-commands';
 import { errorText } from '../../core/api-error';
 import { JourneyCommands } from '../../core/commands/journey-commands';
 import { TravelCommands, TravelStep } from '../../core/commands/travel-commands';
@@ -313,7 +318,7 @@ export class BoardUndo {
         const left = step.walls.filter((place) => {
           const now = map?.walls.find((w) => w.id === place.id);
           if (now) {
-            back.push({ id: now.id, x1: now.x1, y1: now.y1, x2: now.x2, y2: now.y2 });
+            back.push(wallPlaceOf(now));
           }
           return !!now;
         });

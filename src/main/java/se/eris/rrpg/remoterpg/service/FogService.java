@@ -794,7 +794,7 @@ public class FogService {
         // In the campaign's turn: what is stored is what the caller read in it, unless the caller deleted it since.
         // The PCs that stand where they stood, and the lamps, see and light what they did: kept with the walls.
         return new Scene(board, eyes, lamps, stored(id), caches.walls().committedFogMemo(sessionId, id),
-                FogThreads.isHeavy(eyes.size(), lamps == null ? 0 : lamps.size(), board.walls().size(),
+                FogThreads.isHeavy(eyes.size(), lamps == null ? 0 : lamps.size(), WallDto.lineCount(board.walls()),
                         board.objects()));
     }
 
@@ -897,7 +897,7 @@ public class FogService {
         FogCalculator.Eye eye = new FogCalculator.Eye(x, y, radius, dark ? map.ambientVision(radius) : 0);
         // What the lamps light is worked out already, more often than not.
         FogCalculator.Memo memo = caches.walls().fogMemo(sessionId, mapId);
-        boolean heavy = FogThreads.isHeavy(1, lamps == null ? 0 : lamps.size(), walls.size(), mapObjects);
+        boolean heavy = FogThreads.isHeavy(1, lamps == null ? 0 : lamps.size(), WallDto.lineCount(walls), mapObjects);
         return threads.onRequest(sessionId, heavy, mostSeeing, most -> {
             FogGrid visible = base.visible().copy();
             FogGrid explored = base.explored().copy();

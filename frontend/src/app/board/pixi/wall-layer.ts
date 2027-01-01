@@ -1,3 +1,4 @@
+import { wallLines } from '../../core/walls';
 import { Container, Graphics } from 'pixi.js';
 import type { Floor, Wall } from '../../core/models';
 import type { RenderState } from './board-api';
@@ -75,9 +76,11 @@ export class WallLayer {
     const g = this.highlight.clear();
     for (const wall of this.selectedWalls()) {
       const width = this.drawnWidth(wall);
-      g.moveTo(wall.x1, wall.y1)
-        .lineTo(wall.x2, wall.y2)
-        .stroke({ width: width + 12, color: SELECTION_COLOR, alpha: 0.55, cap: 'round' });
+      for (const { x1, y1, x2, y2 } of wallLines(wall)) {
+        g.moveTo(x1, y1).lineTo(x2, y2);
+      }
+      // One stroke of all its lines, so they are no brighter where they meet
+      g.stroke({ width: width + 12, color: SELECTION_COLOR, alpha: 0.55, cap: 'round' });
     }
   }
 
@@ -139,7 +142,7 @@ export class WallLayer {
         const cap = wall.cap ?? 'ROUND';
         const key = `${color}/${alpha}/${width}/${cap}`;
         const run = runs.get(key) ?? { width, color, alpha, cap, segments: [] };
-        run.segments.push([wall.x1, wall.y1, wall.x2, wall.y2]);
+        run.segments.push(...wallLines(wall).map((l) => [l.x1, l.y1, l.x2, l.y2]));
         runs.set(key, run);
       }
     }
