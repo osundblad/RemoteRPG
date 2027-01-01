@@ -99,6 +99,11 @@ public interface ImageDataRepository extends JpaRepository<ImageData, UUID> {
     @Query("select coalesce(sum(d.size), 0) from ImageData d where d.sessionId = :sessionId")
     long totalSizeBySessionId(@Param("sessionId") UUID sessionId);
 
+    /** How many bytes the campaign's pictures are, each counted whole though others show the same bytes. */
+    @Query("select coalesce(sum(d.size), 0) from ImageData d, StoredImage i"
+            + " where i.sessionId = :sessionId and d.id = i.dataId")
+    long sizeOfEachPicture(@Param("sessionId") UUID sessionId);
+
     /**
      * Deletes the bytes when no picture shows them any longer, as after the last one that did was deleted (and that
      * deletion flushed). Returns how many rows went: 1 or 0.

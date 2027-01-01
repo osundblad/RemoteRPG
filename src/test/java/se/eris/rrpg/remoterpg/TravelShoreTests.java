@@ -20,6 +20,7 @@ import se.eris.rrpg.remoterpg.domain.TravelTerrain;
 import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
+import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.ExploreHexesCommand;
@@ -30,6 +31,8 @@ import se.eris.rrpg.remoterpg.dto.MoveSiteCommand;
 import se.eris.rrpg.remoterpg.dto.NewTravelMap;
 import se.eris.rrpg.remoterpg.dto.PartyLookCommand;
 import se.eris.rrpg.remoterpg.dto.PictureUse;
+import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
+import se.eris.rrpg.remoterpg.dto.RestoreCommand;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.TravelDto;
@@ -54,8 +57,11 @@ import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TravelMaps;
 import se.eris.rrpg.remoterpg.service.TravelParties;
+import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -66,6 +72,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
@@ -104,6 +113,8 @@ class TravelShoreTests {
     ImageService images;
     @Autowired
     ImageReferences references;
+    @Autowired
+    UndoService undo;
     @Autowired
     SamplePictures samples;
     @Autowired
@@ -241,6 +252,90 @@ class TravelShoreTests {
         tokens.updateToken(gm, sessionId, boardId, new UpdateTokenCommand(hero, "Hero", "#0000ff", scan, null));
         tokens.updateToken(player, sessionId, boardId, new UpdateTokenCommand(hero, "Sir", "#0000ff", scan, null));
         assertShown(scan);
+    }
+
+    /** Undo of a player's own change: they saw the picture on their token, though nothing shows it now. */
+    @Test
+    void aPlayerPutsBackThePictureTheyTookOffTheirToken_andNoOneElseDoes() {
+        UUID hero = pc("Hero", scan);
+        UUID other = pc("Other", null);
+        UUID own = upload(player, "own", ImageType.TOKEN);
+        look(player, hero, own);
+        look(player, hero, null);
+        assertHidden(scan);
+
+        refused(() -> look(player, other, scan), HttpStatus.BAD_REQUEST, "Unknown image");
+        look(player, hero, scan);
+        assertShown(scan);
+
+        // Taken off by the GM, it is not the player's to put back
+        UUID third = pc("Third", scan);
+        look(gm, third, null);
+        look(gm, hero, null);
+        refused(() -> look(player, third, scan), HttpStatus.BAD_REQUEST, "Unknown image");
+        refused(() -> look(player, hero, scan), HttpStatus.BAD_REQUEST, "Unknown image");
+    }
+
+    @Test
+    void aPlayerDoesNotPutBackAPictureFromBeforeTheTokenWasGivenToThem() {
+        UUID hero = pc("Hero", scan);
+        look(player, hero, null);
+        tokens.assignOwner(gm, sessionId, boardId, new AssignOwnerCommand(hero, null));
+        tokens.assignOwner(gm, sessionId, boardId, new AssignOwnerCommand(hero, player.participantId()));
+
+        refused(() -> look(player, hero, scan), HttpStatus.BAD_REQUEST, "Unknown image");
+    }
+
+    @Test
+    void aPlayerDoesNotPutBackAPictureOnATokenThatWasDeleted() {
+        UUID hero = pc("Hero", scan);
+        look(player, hero, null);
+        UUID undoId = UUID.randomUUID();
+        tokens.removeToken(gm, sessionId, boardId, new RemoveTokenCommand(hero, undoId));
+        undo.restore(gm, sessionId, new RestoreCommand(undoId));
+
+        refused(() -> look(player, hero, scan), HttpStatus.BAD_REQUEST, "Unknown image");
+    }
+
+    /** The picture of a map that was shown for a while is not kept open by a player who gave it to their token. */
+    @Test
+    void theBackgroundOfAMapHiddenAgainIsNotShownByAPlayersToken() {
+        UUID lair = upload(gm, "lair", ImageType.BACKGROUND);
+        UUID hiddenMap = maps.addMap(gm, sessionId, new AddMapCommand("Lair", null)).mapId();
+        maps.setImage(gm, sessionId, hiddenMap, lair, 1000, 800);
+        maps.setRevealed(gm, sessionId, hiddenMap, new RevealMapCommand(true));
+        UUID hero = pc("Hero", null);
+        look(player, hero, lair);
+        assertShown(lair);
+
+        maps.setRevealed(gm, sessionId, hiddenMap, new RevealMapCommand(false));
+        assertHidden(lair);
+        look(player, hero, null);
+        refused(() -> look(player, pc("Other", null), lair), HttpStatus.BAD_REQUEST, "Unknown image");
+    }
+
+    /** That a map the players have not been shown uses it too does not take it from them. */
+    @Test
+    void theBackgroundOfAHiddenMapIsShown_whileSomethingElseShowsIt() {
+        maps.setImage(gm, sessionId, boardId, scan, 1000, 800);
+        maps.setRevealed(gm, sessionId, boardId, new RevealMapCommand(false));
+        assertHidden(scan);
+
+        UUID letter = UUID.randomUUID();
+        handouts.add(gm, sessionId, new AddHandoutCommand(letter, "Letter", null, null));
+        handouts.update(gm, sessionId, new UpdateHandoutCommand(letter, "Letter", "", "", scan, true, true, null));
+        assertShown(scan);
+        handouts.update(gm, sessionId, new UpdateHandoutCommand(letter, "Letter", "", "", scan, false, true, null));
+        assertHidden(scan);
+    }
+
+    private UUID pc(String name, UUID picture) {
+        return tokens.addToken(gm, sessionId, boardId, Dtos.addToken(TokenType.PC, name, "", 10, 10, "#0000ff",
+                player.participantId(), picture)).token().id();
+    }
+
+    private void look(ParticipantPrincipal actor, UUID token, UUID picture) {
+        tokens.updateToken(actor, sessionId, boardId, new UpdateTokenCommand(token, "Hero", "#0000ff", picture, null));
     }
 
     /** A picture that a player gets is one they may use. */
@@ -428,6 +523,57 @@ class TravelShoreTests {
         UUID copyId = mapFiles.importMap(gm, sessionId, new ByteArrayInputStream(file.toByteArray())).mapId();
 
         assertThat(land(gm, sessionId, copyId).picture()).isNull();
+    }
+
+    /** Files somebody changed: each is refused for what is wrong in it, and none leaves a map. */
+    @ParameterizedTest
+    @CsvSource({"painted, 5, The hexes and their values do not match",
+            "painted, 7, The hexes and their values do not match",
+            "sideRoads, 143, The hexes and their values do not match",
+            "sideRoads, 145, The hexes and their values do not match",
+            "place, 7, A site is in the middle of its hex or at a corner",
+            "place, -1, A site is in the middle of its hex or at a corner",
+            "scale, 0, picture", "scale, 1000000, picture", "x, 1000000000, picture", "y, -1000000000, picture"})
+    void aMapFileWithAValueThatCannotBe_isRefused(String field, int value, String why) throws IOException {
+        paintSome();
+        ByteArrayOutputStream file = new ByteArrayOutputStream();
+        mapFiles.export(gm, sessionId, travelId, true, true, file);
+        int before = board(snapshots, gm, sessionId).maps().size();
+
+        byte[] changed = withTravelField(file.toByteArray(), field, value);
+        refused(() -> mapFiles.importMap(gm, sessionId, new ByteArrayInputStream(changed)),
+                HttpStatus.BAD_REQUEST, why);
+        assertThat(board(snapshots, gm, sessionId).maps()).hasSize(before);
+    }
+
+    /** The map file with another value of a field of its travel map: for a layer, as many bytes of 0. */
+    private byte[] withTravelField(byte[] file, String field, int value) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(file));
+             ZipOutputStream zip = new ZipOutputStream(out)) {
+            for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+                byte[] data = in.readAllBytes();
+                if (entry.getName().equals("map.json")) {
+                    JsonNode root = json.readTree(data);
+                    JsonNode travel = root.findValue("travel");
+                    ObjectNode holder = (ObjectNode) switch (field) {
+                        case "place" -> travel.get("sites").get(0);
+                        case "scale", "x", "y" -> travel.get("picture");
+                        default -> travel;
+                    };
+                    assertThat(holder.has(field)).as(field).isTrue();
+                    if (holder == travel) {
+                        holder.put(field, new byte[value]);
+                    } else {
+                        holder.put(field, value);
+                    }
+                    data = json.writeValueAsBytes(root);
+                }
+                zip.putNextEntry(new ZipEntry(entry.getName()));
+                zip.write(data);
+            }
+        }
+        return out.toByteArray();
     }
 
     @Test
