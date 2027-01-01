@@ -172,8 +172,9 @@ public class RowWriter {
     }
 
     /**
-     * From here on the transaction under way waits for a row another has locked only for {@link StoreProperties#lockWait}, then
-     * it fails: the caller holds up others meanwhile (its campaign's writing, or its turn).
+     * From here on the transaction under way waits for a row another has locked only for
+     * {@link StoreProperties#lockWait}, then it fails: the caller holds up others meanwhile (its campaign's writing, or
+     * its turn).
      */
     public void waitBrieflyForLocks() {
         jdbc.execute("set local lock_timeout = " + lockWaitMs,
