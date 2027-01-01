@@ -120,7 +120,7 @@ public class SamplePictures {
         }
         StoredImage copy = new StoredImage(sessionId, sample.name(), type, "image/webp");
         copy.setFolder(COPY_FOLDER);
-        return images.save(copy, sample.data()).getId();
+        return images.saveFor(actor, copy, sample.data()).getId();
     }
 
     private @NonNull Sample sample(String key) {

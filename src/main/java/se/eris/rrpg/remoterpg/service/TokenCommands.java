@@ -89,12 +89,15 @@ public class TokenCommands {
     private final PlayState state;
     /** Whose the PCs in the parties of the travel maps are. */
     private final PartyPlayers partyPlayers;
+    /** Which pictures are the GMs' alone, and so not for a player's token. */
+    private final ImageReferences references;
 
     public TokenCommands(BoardAccess access, TokenRepository tokens, GameSessionRepository sessions, FogService fog,
                          CharacterSheets sheets, UndoStash undo, DragSnapshots drags, TokenCache tokenCache,
                          MapRoom room, CombatTracker combats, TimeKeeper time, WallCache walls,
                          TokenApproaches approaches, WallStopPace pace, Limits limits,
-                         PlayState state, PartyPlayers partyPlayers) {
+                         PlayState state, PartyPlayers partyPlayers, ImageReferences references) {
+        this.references = references;
         this.state = state;
         this.partyPlayers = partyPlayers;
         this.limits = limits;
@@ -430,6 +433,10 @@ public class TokenCommands {
         limits.requireLength(Limit.TOKEN_NAME_LENGTH, "Token label", label, token.getLabel());
         requireColor(cmd.color());
         access.requireImageOrNone(sessionId, cmd.imageId());
+        if (!actor.isGm() && cmd.imageId() != null && !cmd.imageId().equals(token.getImageId())
+                && references.hiddenFrom(actor.participantId(), sessionId, cmd.imageId())) {
+            throw Errors.badRequest(BoardAccess.UNKNOWN_IMAGE); // as one there is none of
+        }
         double size = tokenSize(cmd.size(), token.getSize());
         boolean knew = fog.playersKnow(map, token);
         token.setLabel(label);

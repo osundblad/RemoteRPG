@@ -12,6 +12,7 @@ import se.eris.rrpg.remoterpg.domain.Handout;
 import se.eris.rrpg.remoterpg.domain.MapFloor;
 import se.eris.rrpg.remoterpg.domain.MapObject;
 import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TravelMap;
 import se.eris.rrpg.remoterpg.domain.TravelParty;
 import se.eris.rrpg.remoterpg.domain.TravelPicture;
@@ -151,16 +152,37 @@ public class ImageReferences {
         return Uses.of(all(sessionId).getOrDefault(imageId, List.of()));
     }
 
-    /** Whether a travel map is painted over the picture, and nothing else of the campaign shows it: the GMs' alone. */
+    /**
+     * Whether the picture is the GMs' alone: the background of maps the players have not been shown, or what a travel map
+     * is painted over while nothing the player may see shows it.
+     */
     @Transactional(readOnly = true)
-    public boolean onlyPaintedOver(UUID sessionId, UUID imageId) {
-        // Asked for every picture a player loads: everything that shows it is looked for only when a map is painted over it
-        return maps.findBySessionIdOrderBySortOrder(sessionId).stream()
-                .flatMap(map -> land(map).stream())
-                .map(TravelMap::getPicture)
-                .anyMatch(picture -> picture != null && imageId.equals(picture.imageId()))
-                && all(sessionId).getOrDefault(imageId, List.of()).stream()
-                .allMatch(use -> use.kind() == PictureUse.Kind.PAINTED_OVER);
+    public boolean hiddenFrom(UUID playerId, UUID sessionId, UUID imageId) {
+        List<GameMap> using = maps.findBySessionIdAndMapImageId(sessionId, imageId);
+        if (!using.isEmpty()) {
+            return using.stream().noneMatch(GameMap::isRevealed);
+        }
+        // Asked for every picture a player loads: what shows it is looked for only when a map is painted over it
+        return lands.isPaintedOver(sessionId, imageId) && !shownTo(playerId, sessionId, imageId);
+    }
+
+    /** Whether something other than a map's background shows the picture to the player, wherever there may be fog. */
+    private boolean shownTo(UUID playerId, UUID sessionId, UUID imageId) {
+        List<GameMap> shown = maps.findBySessionIdOrderBySortOrder(sessionId).stream().filter(GameMap::isRevealed)
+                .toList();
+        Set<UUID> shownIds = shown.stream().map(GameMap::getId).collect(Collectors.toSet());
+        return imageId.equals(sessions.require(sessionId).getRules().campaignImageId())
+                || shown.stream().flatMap(map -> land(map).stream()).flatMap(land -> land.getParties().stream())
+                .anyMatch(party -> !party.hidden() && imageId.equals(party.imageId()))
+                || tokens.findAllBySessionId(sessionId).stream().anyMatch(token -> imageId.equals(token.getImageId())
+                && (token.isRevealed() || token.getType() == TokenType.PC) && shownIds.contains(token.getMapId()))
+                || objects.findAllBySessionId(sessionId).stream().anyMatch(object -> object.isRevealed()
+                && (imageId.equals(object.getImageId()) || imageId.equals(object.getOverheadImageId()))
+                && shownIds.contains(object.getMapId()))
+                || floors.findAllBySessionId(sessionId).stream().anyMatch(floor -> imageId.equals(floor.getImageId())
+                && shownIds.contains(floor.getMapId()))
+                || handouts.findBySessionId(sessionId).stream().anyMatch(handout -> imageId.equals(handout.getImageId())
+                && handout.isFor(playerId));
     }
 
     /**

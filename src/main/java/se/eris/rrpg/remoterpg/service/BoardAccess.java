@@ -24,6 +24,9 @@ import java.util.UUID;
 @Component
 public class BoardAccess {
 
+    /** What is said of an image id that is not one the campaign has, or that the one asking may use. */
+    static final String UNKNOWN_IMAGE = "Unknown image";
+
     private final ParticipantRepository participants;
     private final GameSessionRepository sessions;
     private final GameMapRepository maps;
@@ -153,7 +156,7 @@ public class BoardAccess {
     /** Refuses an image id that is none (null) or not one of the campaign's images. */
     void requireImage(UUID sessionId, UUID imageId) {
         if (!pictures.has(sessionId, imageId)) {
-            throw Errors.badRequest("Unknown image");
+            throw Errors.badRequest(UNKNOWN_IMAGE);
         }
     }
 

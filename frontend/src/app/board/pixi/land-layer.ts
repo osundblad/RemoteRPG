@@ -1,31 +1,16 @@
 import { BitmapText, Container, Graphics, ImageSource, Rectangle, Sprite, Texture } from 'pixi.js';
-import {
-  Hex,
-  HEX_RADIUS,
-  hexCenter,
-  hexCorners,
-  hexNeighbors,
-  HexPoint,
-  HexShape,
-  isHexes,
-} from '../../core/hexes';
+import { HEX_RADIUS, hexCenter, hexNeighbors, HexShape, isHexes } from '../../core/hexes';
 import type { TravelMap } from '../../core/models';
 import { drawHexEdges, drawHexTile, tileSize } from '../../travel/hex-tile';
-import { DIRECTIONS, LandGrid, LineKind } from '../../travel/land-grid';
+import { LandGrid } from '../../travel/land-grid';
 import { heightOf, TERRAINS, UNEXPLORED, VEGETATIONS } from '../../travel/land-kinds';
 import { HexLand, Land, sameLand } from '../../travel/land';
-import { Piece, roadLines, siteRoad } from '../../travel/road-lines';
+import { sideBetween } from '../../travel/line-between';
 import type { RenderState } from './board-api';
+import { LandLines } from './land-lines';
 
 /** Pixels of a tile's picture to a board pixel: sharp until zoomed in this far. */
 const TILE_DETAIL = 3;
-const RIVER_COLOR = 0x2f7fae;
-export const ROAD_COLOR = 0xd9b77a;
-const ROAD_EDGE_COLOR = 0x5a4526;
-const BRIDGE_COLOR = 0xf3e4c0;
-/** How long and wide a bridge is, in board pixels. */
-const BRIDGE_LENGTH = 14;
-const BRIDGE_WIDTH = 11;
 /** Where among the tiles' pictures the one of a hex not painted is: only its edges, over the picture under the map. */
 const EDGES_ONLY = { terrain: UNEXPLORED, vegetation: 1 };
 /** What the GM sees the hexes through that the players have not explored. */
@@ -47,7 +32,7 @@ export interface ShownLand {
 export class LandLayer {
   readonly layer = new Container();
   private readonly tiles = new Container();
-  private readonly lines = new Graphics();
+  private readonly lines = new LandLines();
   private readonly border = new Graphics();
   private readonly heights = new Container();
 
@@ -69,13 +54,13 @@ export class LandLayer {
   private painting = false;
   /** How strong the land painted shows over the picture it is painted over; null while that is not shown. */
   private share: number | null = null;
-  /** Where the sites were that the roads to them were drawn for: a site's texts alone draw nothing anew. */
-  private drawnSites = '';
+  /** At what place in its hex the site was that the road to it was drawn for: its texts alone draw nothing anew. */
+  private drawnSites: ReadonlyMap<number, number> = new Map();
   /** What was explored as it was drawn last, to draw it anew only when it changed. */
   private drawnExplored: unknown[] = [];
 
   constructor() {
-    this.layer.addChild(this.tiles, this.lines, this.border, this.heights);
+    this.layer.addChild(this.tiles, this.lines.layer, this.border, this.heights);
     this.layer.eventMode = 'none';
     this.layer.visible = false;
   }
@@ -175,6 +160,7 @@ export class LandLayer {
   destroy(): void {
     this.atlases.forEach((atlas) => atlas.destroy());
     this.atlases.clear();
+    this.lines.clear();
   }
 
   private clear(): void {
@@ -186,7 +172,7 @@ export class LandLayer {
     this.draft = new Map();
     this.exploredDraft = new Map();
     this.drawnExplored = [];
-    this.drawnSites = '';
+    this.drawnSites = new Map();
   }
 
   private dropLabels(): void {
@@ -215,9 +201,12 @@ export class LandLayer {
     }
     const { grid, at } = shownLand;
     const atlas = this.atlas(grid.shape);
-    const sites = this.travel!.sites.map(({ hex, place }) => `${hex}/${place ?? 0}`).join();
-    let linesChanged = sites !== this.drawnSites;
+    const sites = new Map(this.travel!.sites.map(({ hex, place }) => [hex, place ?? 0]));
+    const linesChanged = [...sites.keys(), ...this.drawnSites.keys()].filter(
+      (hex) => sites.get(hex) !== this.drawnSites.get(hex),
+    );
     this.drawnSites = sites;
+    const fresh = !this.shown.length;
     for (let index = 0; index < grid.size; index++) {
       const land = at(index);
       const before = this.shown[index];
@@ -230,13 +219,13 @@ export class LandLayer {
       const { terrain, vegetation } = edges ? EDGES_ONLY : land;
       tile.texture = atlas.tile(terrain, vegetation);
       tile.alpha = edges ? 1 : (this.share ?? 1);
-      linesChanged ||=
-        (before?.lines ?? 0) !== land.lines || (before?.sideRoads ?? 0) !== land.sideRoads;
+      if (before?.lines !== land.lines || before.sideRoads !== land.sideRoads) {
+        linesChanged.push(index);
+      }
       this.label(index, land);
     }
-    if (linesChanged) {
-      this.drawLines(grid);
-    }
+    const shown = (index: number) => this.shown[index];
+    this.lines.draw(grid, shown, this.travel!.sites, fresh ? 'all' : linesChanged);
     this.drawExplored();
   }
 
@@ -307,67 +296,6 @@ export class LandLayer {
     this.heights.addChild(text);
     this.labels.set(index, text);
   }
-
-  private drawLines(grid: LandGrid): void {
-    const g = this.lines.clear();
-    const rivers = this.shown.flatMap(({ lines }, index) =>
-      DIRECTIONS.flatMap((_, direction): Piece[] =>
-        lines & (1 << direction)
-          ? [lineBetween(grid, index, grid.next(index, direction), 'river')]
-          : [],
-      ),
-    );
-    const at = (index: number) => this.shown[index];
-    const { pieces, bridges } = roadLines(grid, at);
-    const roads = [
-      ...pieces,
-      ...this.travel!.sites.map((site) => siteRoad(grid, at, site)).filter(
-        (piece) => piece !== null,
-      ),
-    ];
-    const round = { cap: 'round', join: 'round' } as const;
-    const stroke = (lines: readonly Piece[], style: Parameters<Graphics['stroke']>[0]) => {
-      if (lines.length) {
-        lines.forEach(([from, to]) => g.moveTo(from.x, from.y).lineTo(to.x, to.y));
-        g.stroke(style);
-      }
-    };
-    stroke(rivers, { width: 6, color: RIVER_COLOR, ...round });
-    stroke(roads, { width: 7, color: ROAD_EDGE_COLOR, ...round });
-    const planks = bridges.map(({ at: { x, y }, along }): Piece => {
-      const half = BRIDGE_LENGTH / 2;
-      return [
-        { x: x - along.x * half, y: y - along.y * half },
-        { x: x + along.x * half, y: y + along.y * half },
-      ];
-    });
-    stroke(planks, { width: BRIDGE_WIDTH, color: ROAD_EDGE_COLOR });
-    stroke(planks, { width: BRIDGE_WIDTH - 4, color: BRIDGE_COLOR });
-    stroke(roads, { width: 3.5, color: ROAD_COLOR, ...round });
-  }
-}
-
-/** Where a river between two neighbors runs, along the side they share, or a road, from middle to middle. */
-export function lineBetween(
-  grid: LandGrid,
-  a: number,
-  b: number,
-  kind: LineKind,
-): [HexPoint, HexPoint] {
-  return kind === 'road'
-    ? [hexCenter(grid.shape, grid.hex(a)), hexCenter(grid.shape, grid.hex(b))]
-    : sideBetween(grid.shape, grid.hex(a), grid.hex(b));
-}
-
-/** The side two neighboring hexes share, by its ends. */
-function sideBetween(shape: HexShape, a: Hex, b: Hex): [HexPoint, HexPoint] {
-  const from = hexCenter(shape, a);
-  const to = hexCenter(shape, b);
-  const middle = { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 };
-  const [first, second] = hexCorners(shape, a)
-    .map((corner) => ({ corner, away: Math.hypot(corner.x - middle.x, corner.y - middle.y) }))
-    .sort((c, d) => c.away - d.away);
-  return [first.corner, second.corner];
 }
 
 /** The picture the tiles of one shape are cut from: a row for each terrain, a column for each vegetation. */

@@ -1,5 +1,5 @@
-import { Container, Graphics, Sprite } from 'pixi.js';
-import { describe, expect, it, vi } from 'vitest';
+import { Container, Sprite } from 'pixi.js';
+import { describe, expect, it } from 'vitest';
 import { fakeBoard, renderState } from '../../../testing/pixi-board';
 import { PLAIN_LAND, TRAVEL_TIMES, travelMap, travelSite } from '../../../testing/travel-map';
 import { hexCenter, hexCorners } from '../../core/hexes';
@@ -11,7 +11,8 @@ import { Land } from '../../travel/land';
 import { DIRECTIONS, LandGrid } from '../../travel/land-grid';
 import { atCorner, wayIn, wholeSide } from '../../travel/roads';
 import type { Viewer } from './board-context';
-import { LandLayer, lineBetween } from './land-layer';
+import { LandLayer } from './land-layer';
+import { lineBetween } from '../../travel/line-between';
 import { LandTool } from './land-tool';
 
 const grid = new LandGrid('HEX_FLAT', 8, 6);
@@ -94,20 +95,22 @@ describe('LandTool', () => {
 
   it('draws the rivers and roads anew when a site is moved, not when its text changes', () => {
     const { layer } = setup();
-    const drawn = vi.spyOn(layer.layer.children[1] as Graphics, 'clear');
+    const roads = () =>
+      layer.layer.children[1].children.flatMap((coat) => [...(coat as Container).children]);
     const show = (site: Partial<TravelSite>) =>
       layer.sync(
         renderState({
-          travel: { ...travelMap(), sites: [travelSite(site)] },
+          travel: { ...travelMap({ 9: { sideRoads: wholeSide(0) } }), sites: [travelSite(site)] },
           gridShape: 'HEX_FLAT',
         }),
       );
-    show({});
-    drawn.mockClear();
-    show({ name: 'Weisdorf', playerText: 'Burned down' });
-    expect(drawn).not.toHaveBeenCalled();
-    show({ place: 3 });
-    expect(drawn).toHaveBeenCalledTimes(1);
+    show({ hex: 9 });
+    const drawn = roads();
+    expect(drawn).not.toHaveLength(0);
+    show({ hex: 9, name: 'Weisdorf', playerText: 'Burned down' });
+    expect(roads()).toEqual(drawn);
+    show({ hex: 9, place: 3 });
+    expect(roads().some((mesh) => drawn.includes(mesh))).toBe(false);
   });
 
   it('jumps over no hex in a quick stroke, and sends it as one', () => {

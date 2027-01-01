@@ -12,11 +12,15 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.AppUser;
+import se.eris.rrpg.remoterpg.domain.GridShape;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.LibraryImage;
 import se.eris.rrpg.remoterpg.domain.LibraryLabel;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
+import se.eris.rrpg.remoterpg.domain.TravelPicture;
+import se.eris.rrpg.remoterpg.domain.TravelTerrain;
+import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.LibraryImageDto;
@@ -25,6 +29,7 @@ import se.eris.rrpg.remoterpg.dto.LibraryLabeledDto;
 import se.eris.rrpg.remoterpg.dto.LibraryPage;
 import se.eris.rrpg.remoterpg.dto.LibraryPartDto;
 import se.eris.rrpg.remoterpg.dto.LibraryUploadedDto;
+import se.eris.rrpg.remoterpg.dto.NewTravelMap;
 import se.eris.rrpg.remoterpg.dto.SamplePictureDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
@@ -39,6 +44,7 @@ import se.eris.rrpg.remoterpg.service.LibraryPartPlan;
 import se.eris.rrpg.remoterpg.service.LibraryService;
 import se.eris.rrpg.remoterpg.service.LibraryTurns;
 import se.eris.rrpg.remoterpg.service.LibraryTurnsProbe;
+import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SamplePictures;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import tools.jackson.databind.JsonNode;
@@ -1062,6 +1068,9 @@ class LibraryTests {
     @Nested
     class UsingAnImageInACampaign {
 
+        @Autowired
+        MapService maps;
+
         SessionInfo campaign;
         ParticipantPrincipal gm;
         ParticipantPrincipal player;
@@ -1102,6 +1111,21 @@ class LibraryTests {
             assertThat(library.copyToCampaign(player, campaign.sessionId(), lion.id(), ImageType.TOKEN)).isNotNull();
             assertThatThrownBy(() -> library.copyToCampaign(player, campaign.sessionId(), lion.id(), ImageType.OBJECT))
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
+        }
+
+        /** The copy that is the GMs' alone is not theirs to get: here one a travel map is painted over. */
+        @Test
+        void givesAPlayerACopyTheyMaySee() {
+            UUID sessionId = campaign.sessionId();
+            UUID traced = library.copyToCampaign(gm, sessionId, lion.id(), ImageType.TOKEN);
+            assertThat(library.copyToCampaign(player, sessionId, lion.id(), ImageType.TOKEN)).isEqualTo(traced);
+            maps.addMap(gm, sessionId, new AddMapCommand("The March", new NewTravelMap(8, 6, GridShape.HEX_FLAT,
+                    TravelTerrain.PLAIN, new TravelPicture(traced, 1, 0, 0))));
+
+            UUID theirs = library.copyToCampaign(player, sessionId, lion.id(), ImageType.TOKEN);
+
+            assertThat(theirs).isNotEqualTo(traced);
+            assertThat(library.copyToCampaign(player, sessionId, lion.id(), ImageType.TOKEN)).isEqualTo(theirs);
         }
 
         @Test
