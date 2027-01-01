@@ -192,7 +192,7 @@ sent with the campaign's save too (`PlayState.later`), in the order they were ma
 
 Play also relies on what the server has read once and nothing else changes: which ids the play tables hold
 (`store/KnownIds`, so that a new thing's id is checked without the database), that a campaign has a picture
-(`KnownPictures`; whoever deletes pictures calls `deleted`), the pictures sent lately (`WholePictures`), and a tables
+(`KnownPictures`; whoever deletes pictures or changes their type calls `deleted`), the pictures sent lately (`WholePictures`), and a tables
 project's tables and forms, and the size of its tables (`ParsedTables`, `TableSizes`, current while
 `TableProjectChanges` has counted no change: every write to a project, its tables or its forms calls `changed`). A new
 writer of those tables tells them in the same change.

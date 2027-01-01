@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import com.sun.management.ThreadMXBean;
 import jakarta.persistence.EntityManager;
 import org.hibernate.Session;
 import org.hibernate.engine.spi.EntityKey;
@@ -61,6 +62,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.lang.management.ManagementFactory;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -710,6 +712,68 @@ class ImageSharingTests {
 
             refused(() -> makeSmaller(goblin, png(200, 150, 90)), HttpStatus.CONFLICT, "already");
             assertThat(images.list(sessionId)).hasSize(2);
+        }
+
+        /** A tiny file costs the server no more than it is, however large the picture. */
+        @Test
+        void theOriginalIsNotReadWhole() {
+            UUID cave = upload("cave.png", png(400, 300, 20_000_000), ImageType.BACKGROUND);
+            byte[] tiny = png(4, 3, 9);
+            ThreadMXBean threads = (ThreadMXBean) ManagementFactory.getThreadMXBean();
+            long before = threads.getCurrentThreadAllocatedBytes();
+
+            refused(() -> makeSmaller(cave, tiny), HttpStatus.BAD_REQUEST, "as many pixels");
+
+            assertThat(threads.getCurrentThreadAllocatedBytes() - before).isLessThan(10_000_000);
+        }
+
+        /** Its size is told only after much else, as a large color profile. */
+        @Test
+        void aPictureWhoseSizeIsNotInItsStartIsReadAPieceFurther() {
+            byte[] late = TestImages.pngWithDataAfter(400, 300, 300_000);
+            UUID cave = upload("cave.png", late, ImageType.BACKGROUND);
+
+            assertThat(described(makeSmaller(cave, png(400, 300, 90)).imageId()).name()).isEqualTo("cave");
+        }
+
+        @Test
+        void aMovingPictureIsNotPutInAStillOnesPlace() {
+            UUID goblin = upload("goblin.png", png(40, 30, 9_000), ImageType.TOKEN);
+
+            refused(() -> makeSmaller(goblin, TestImages.gifOfSize(40, 30)), HttpStatus.BAD_REQUEST, "moves");
+        }
+
+        /** So long a name, ending as an original's, is that of its own original. */
+        @Test
+        void aPictureIsNotItsOwnOriginal_norASmallerOneThatOfALarger() {
+            String name = "g".repeat(89) + " (original)";
+            UUID large = upload(name + ".png", png(400, 300, 900), ImageType.TOKEN);
+            UUID small = upload(name + ".png", png(400, 300, 90), ImageType.TOKEN);
+            UUID tokenId = token(large);
+
+            refused(() -> images.putOriginalBack(sessionId, large, large), HttpStatus.CONFLICT, "changed since");
+            refused(() -> images.putOriginalBack(sessionId, small, large), HttpStatus.CONFLICT, "changed since");
+
+            assertThat(shownBy(tokenId)).isEqualTo(large);
+            assertThat(images.list(sessionId)).hasSize(2);
+        }
+
+        /** What undo brings back was lined up with the picture, or may be read, as what is there. */
+        @Test
+        void aPictureThatUndoBringsBackOnAMapOrAHandout_keepsItsPixels() {
+            UUID cave = upload("cave.png", png(400, 300, 900), ImageType.TOKEN);
+            maps.setImage(gm, sessionId, mapId, cave, 400, 300);
+            maps.setImage(gm, sessionId, mapId, upload("new.png", png(400, 300, 903), ImageType.BACKGROUND), 400, 300,
+                    UUID.randomUUID());
+            UUID letter = upload("letter.png", png(400, 300, 901), ImageType.TOKEN);
+            deletedHandout(letter, UUID.randomUUID());
+            UUID goblin = upload("goblin.png", png(400, 300, 902), ImageType.TOKEN);
+            tokens.removeToken(gm, sessionId, mapId, new RemoveTokenCommand(token(goblin), UUID.randomUUID()));
+
+            for (UUID picture : List.of(cave, letter)) {
+                refused(() -> makeSmaller(picture, png(200, 150, 90)), HttpStatus.BAD_REQUEST, "as many pixels");
+            }
+            assertThat(described(makeSmaller(goblin, png(200, 150, 90)).imageId()).name()).isEqualTo("goblin");
         }
 
         /** A phone's photo may lie on its side and say so, and is upright once it is written anew. */

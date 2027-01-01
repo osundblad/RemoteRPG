@@ -42,6 +42,15 @@ final class TestImages {
                 .put(part).put(PNG_END).array();
     }
 
+    /** A PNG of the size that has a color profile of so many bytes before its data. */
+    static byte[] pngWithDataAfter(int width, int height, int profile) {
+        byte[] png = pngWithData(width, height, new byte[9]);
+        byte[] before = pngPart("iCCP", new byte[profile]);
+        int header = 33; // the signature and the header's part
+        return ByteBuffer.allocate(png.length + before.length).put(png, 0, header).put(before)
+                .put(png, header, png.length - header).array();
+    }
+
     /** One of a single pixel, its data told apart from that of another {@code which}. */
     static byte[] pngOfNumber(int which) {
         return pngWithData(1, 1, ByteBuffer.allocate(4).putInt(which).array());

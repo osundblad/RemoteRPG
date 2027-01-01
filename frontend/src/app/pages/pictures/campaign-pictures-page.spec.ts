@@ -611,6 +611,16 @@ describe('CampaignPicturesPage', () => {
       ]);
     });
 
+    it('ends after three failures in a row', async () => {
+      const page = await onTokens([1, 2, 3, 4, 5].map((n) => ({ ...OGRE, id: `o${n}` })));
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      page.makeImageSmaller.mockImplementation(() => throwError(() => new Error('away')));
+      page.button('Make 5 smaller...')!.click();
+      await page.settle();
+      expect(page.makeImageSmaller).toHaveBeenCalledTimes(3);
+      expect(told()[0].text).toContain('3 could not be made smaller');
+    });
+
     it('does nothing when the question is canceled', async () => {
       const page = await onTokens([OGRE]);
       vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);

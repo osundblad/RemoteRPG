@@ -850,9 +850,10 @@ export class CampaignPicturesPage {
     }
     this.shrinking.set(true);
     this.stopping.set(false);
-    let [made, left, failed, before, after] = [0, 0, 0, 0, 0];
+    let [made, left, failed, failedInARow, before, after] = [0, 0, 0, 0, 0, 0];
     for (const [done, picture] of going.entries()) {
-      if (this.stopping()) {
+      // Several in a row: the server is away, or the login has ended
+      if (this.stopping() || failedInARow === 3) {
         break;
       }
       this.progress.set({ done, of: going.length });
@@ -866,8 +867,10 @@ export class CampaignPicturesPage {
           left++;
           this.leaveAsItIs(picture);
         }
+        failedInARow = 0;
       } catch {
         failed++;
+        failedInARow++;
       }
     }
     await this.load();

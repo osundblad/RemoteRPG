@@ -617,6 +617,9 @@ public class ImageService {
 
     /** What a picture's name ends with once a smaller one has its place. */
     private static final String ORIGINAL = " (original)";
+    private static final String MOVES = "A picture that moves stays as it is, and takes no other's place";
+    /** How much of a picture is read for its size, the second only when that is not in the first. */
+    private static final int[] HEADER_LENGTHS = {ImageDimensions.START_LENGTH, 4 * 1024 * 1024};
     /** What shows a picture as a token does, no larger than one. */
     private static final Set<PictureUse.Kind> OF_TOKENS =
             EnumSet.of(PictureUse.Kind.TOKEN, PictureUse.Kind.CREATURE, PictureUse.Kind.PARTY);
@@ -647,14 +650,13 @@ public class ImageService {
         if (uses.isEmpty() && original.getName().endsWith(ORIGINAL)) {
             throw Errors.conflict("The picture has been made smaller already");
         }
-        // Before its bytes are read, which may be many
         if (upload.data().length >= imageData.sizeOf(original.getDataId())) {
             throw Errors.badRequest("The new file is no smaller than the picture's");
         }
         boolean mayShrink = original.getType() == ImageType.TOKEN
-                && uses.stream().allMatch(use -> OF_TOKENS.contains(use.kind()));
-        requirePixels(mayShrink, imageData.bytesOf(imageId, sessionId).map(PictureHeader::read).orElse(null),
-                PictureHeader.read(upload.data()));
+                && uses.stream().allMatch(use -> OF_TOKENS.contains(use.kind()))
+                && !undo.showsBesidesTokens(sessionId, imageId);
+        requirePixels(mayShrink, sizeOfStored(original), PictureHeader.read(upload.data()));
         StoredImage smaller = new StoredImage(sessionId, original.getName(), original.getType(), upload.contentType());
         smaller.setFolder(original.getFolder());
         smaller.setLibraryImageId(original.getLibraryImageId());
@@ -680,7 +682,8 @@ public class ImageService {
         StoredImage smaller = images.findByIdAndSessionId(smallerId, sessionId)
                 .orElseThrow(() -> Errors.notFound("The smaller picture is no longer there"));
         boolean sameType = original.getType() == smaller.getType() || original.getType() == ImageType.BACKGROUND;
-        if (!sameType || original.getBuiltin() != null || smaller.getBuiltin() != null
+        boolean larger = imageData.sizeOf(original.getDataId()) > imageData.sizeOf(smaller.getDataId());
+        if (!larger || !sameType || original.getBuiltin() != null || smaller.getBuiltin() != null
                 || !original.getName().equals(nameOfOriginal(smaller.getName()))) {
             throw Errors.conflict("The pictures have been changed since");
         }
@@ -703,13 +706,31 @@ public class ImageService {
         return events;
     }
 
+    /**
+     * The size of a picture, from the start of its bytes, and of more of them when it is not told there: never of all,
+     * which may be many, for whoever asks with a tiny file. Null for one that tells it later still.
+     */
+    private PictureHeader.@Nullable Size sizeOfStored(StoredImage image) {
+        if ("image/gif".equals(image.getContentType())) {
+            throw Errors.badRequest(MOVES); // told only by all of it
+        }
+        for (int length : HEADER_LENGTHS) {
+            byte[] start = imageData.findPieceOf(image.getDataId(), 1, length);
+            PictureHeader.Size size = start == null ? null : PictureHeader.read(start);
+            if (size != null) {
+                return size;
+            }
+        }
+        return null;
+    }
+
     private static void requirePixels(boolean mayShrink, PictureHeader.@Nullable Size was,
                                       PictureHeader.@Nullable Size now) {
         if (was == null || now == null) {
             throw Errors.badRequest("The picture's size cannot be read");
         }
-        if (was.redrawn()) {
-            throw Errors.badRequest("A picture that moves stays as it is");
+        if (was.redrawn() || now.redrawn()) {
+            throw Errors.badRequest(MOVES);
         }
         // Whichever way they lie: a photo may say how it is to be turned, and is written anew as it is shown
         int fewer = Math.min(was.width(), was.height()) - Math.min(now.width(), now.height());
