@@ -5,14 +5,21 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import se.eris.rrpg.remoterpg.dto.Points;
+import se.eris.rrpg.remoterpg.fog.Polyline;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.List;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
+import java.util.stream.Collectors;
 
 /**
  * A line that blocks vision: a solid wall, a door or window that only blocks while closed, or a secret door. Players
- * only ever learn about doors and windows, and only about those in explored areas.
+ * only ever learn about doors and windows, and only about those in explored areas. A plain wall may bend on its way
+ * ({@link #getBends}); the others are straight.
  */
 @Getter
 @Setter
@@ -32,6 +39,15 @@ public class Wall {
     private double x2;
 
     private double y2;
+
+    /** The points between its ends, as a drawing's points are stored ("x0,y0,x1,y1,..."); null for a straight wall. */
+    private @Nullable String bends;
+
+    /**
+     * The wall that bent, as it was before it was cut, by its id then: of its pieces, straight ones too, and of a secret
+     * door put in it. Null for all others.
+     */
+    private @Nullable UUID curveId;
 
     private WallKind kind;
 
@@ -104,11 +120,51 @@ public class Wall {
         }
     }
 
-    public @NonNull Segment segment() {
-        return new Segment(x1, y1, x2, y2);
+    /** The wall that bends which this one is, or is a piece of, or is in ({@link #getCurveId}); null for none. */
+    public @Nullable UUID curve() {
+        return curveId == null && bends != null ? id : curveId;
     }
 
+    /** The line it runs along, from its first end by its bends to its second. */
+    public @NonNull Polyline line() {
+        return Polyline.of(x1, y1, Points.parse(bends), x2, y2);
+    }
+
+    /** The straight lines it is made of: one, or for a wall that bends one more than it has bends. */
+    public @NonNull List<Segment> segments() {
+        return line().lines();
+    }
+
+    /** How many straight lines it is made of, which is what it costs to work out what is seen past it. */
+    public int lineCount() {
+        return bends == null || bends.isEmpty() ? 1 : 1 + (int) (bends.chars().filter(c -> c == ',').count() + 1) / 2;
+    }
+
+    /** Sets the points between its ends (x, y, x, y, ...), as they are given; none for a straight wall. */
+    public void bendAt(double[] points) {
+        bends = points.length == 0 ? null
+                : Arrays.stream(points).mapToObj(Double::toString).collect(Collectors.joining(","));
+    }
+
+    /** Puts each of its points, {x, y}, its ends and its bends, where {@code place} says. */
+    public void movePoints(UnaryOperator<double[]> place) {
+        double[] start = place.apply(new double[]{x1, y1});
+        double[] end = place.apply(new double[]{x2, y2});
+        double[] points = Points.parse(bends);
+        for (int i = 0; i + 1 < points.length; i += 2) {
+            double[] moved = place.apply(new double[]{points[i], points[i + 1]});
+            points[i] = moved[0];
+            points[i + 1] = moved[1];
+        }
+        x1 = start[0];
+        y1 = start[1];
+        x2 = end[0];
+        y2 = end[1];
+        bendAt(points);
+    }
+
+    /** How long it is, along its bends. */
     public double length() {
-        return Math.hypot(x2 - x1, y2 - y1);
+        return line().length();
     }
 }

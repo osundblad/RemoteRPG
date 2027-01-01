@@ -1,5 +1,12 @@
+import { straightWalls, wallLines, wallStretch } from '../../core/walls';
 import { Stroke, Wall } from '../../core/models';
-import { distanceToPolyline, distanceToSegment, Segment, wallPieceAt } from '../geometry';
+import {
+  distanceToPolyline,
+  distanceToSegment,
+  Segment,
+  wallPieceAt,
+  bentPieceAt,
+} from '../geometry';
 import type { Point } from '../../core/point';
 import type { BoardBox } from '../rect';
 
@@ -22,8 +29,7 @@ export function wallAt(
 ): Wall | undefined {
   let nearest: { wall: Wall; distance: number } | undefined;
   for (const wall of walls) {
-    const distance =
-      distanceToSegment(p.x, p.y, wall.x1, wall.y1, wall.x2, wall.y2) - halfWidth(wall);
+    const distance = distanceToWall(wall, p) - halfWidth(wall);
     if (distance <= slack && (!nearest || distance < nearest.distance)) {
       nearest = { wall, distance };
     }
@@ -31,9 +37,26 @@ export function wallAt(
   return nearest?.wall;
 }
 
+/** How far {@code p} is from the nearest spot of the wall, along its bends. */
+function distanceToWall(wall: Wall, p: Point): number {
+  return Math.min(
+    ...wallLines(wall).map((l) => distanceToSegment(p.x, p.y, l.x1, l.y1, l.x2, l.y2)),
+  );
+}
+
+/** The stretch of the wall around {@code p} between the others that cross it, which runs on round its bends. */
+function pieceOfWall(wall: Wall, others: readonly Segment[], p: Point): readonly Segment[] {
+  const lines = wallLines(wall);
+  if (lines.length === 1) {
+    return [wallPieceAt(wall, others, p.x, p.y)];
+  }
+  const [from, to] = bentPieceAt(lines, others, p.x, p.y);
+  return wallStretch(wall, from, to);
+}
+
 /** The walls, doors and windows of which any part lies in {@code rect}, for a box drawn with the wall select tool. */
 export function wallsTouching(walls: readonly Wall[], rect: BoardBox): Wall[] {
-  return walls.filter((wall) => segmentTouches(wall, rect));
+  return walls.filter((wall) => wallLines(wall).some((line) => segmentTouches(line, rect)));
 }
 
 /** Whether any part of the segment lies in the rectangle (Liang–Barsky: what is left of it, clipped to each side). */
@@ -83,16 +106,16 @@ export function wallsToErase(
   piece: boolean,
   skip: ReadonlySet<string>,
   halfWidth: (wall: Wall) => number = () => 0,
-): { wall: Wall; segment: Segment }[] {
+): { wall: Wall; segments: readonly Segment[] }[] {
   const near = walls
     .filter((w) => !skip.has(w.id))
     .map((wall) => ({
       wall,
-      distance: distanceToSegment(p.x, p.y, wall.x1, wall.y1, wall.x2, wall.y2),
+      distance: distanceToWall(wall, p),
     }))
     .filter(({ wall, distance }) => distance <= slack + halfWidth(wall));
   if (!piece) {
-    return near.map(({ wall }) => ({ wall, segment: wall }));
+    return near.map(({ wall }) => ({ wall, segments: wallLines(wall) }));
   }
   const nearest = near
     .filter(({ wall }) => wall.kind === 'WALL')
@@ -100,8 +123,8 @@ export function wallsToErase(
   if (!nearest) {
     return [];
   }
-  const others = walls.filter((w) => w.id !== nearest.id);
-  return [{ wall: nearest, segment: wallPieceAt(nearest, others, p.x, p.y) }];
+  const others = straightWalls(walls).filter((w) => w.id !== nearest.id);
+  return [{ wall: nearest, segments: pieceOfWall(nearest, others, p) }];
 }
 
 /**

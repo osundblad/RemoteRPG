@@ -125,7 +125,7 @@ class WallCapTests {
 
         assertThat(secret.asPlainWall().kind()).isEqualTo(WallKind.WALL);
         assertThat(secret.asPlainWall().cap()).isEqualTo(WallCap.SQUARE);
-        assertThat(secret.between(0.25, 0.5).cap()).isEqualTo(WallCap.SQUARE);
+        assertThat(secret.seen(List.of(new WallDto.Stretch(0, 0.25, 0.5))).cap()).isEqualTo(WallCap.SQUARE);
         // Without ends, round.
         assertThat(new WallDto(UUID.randomUUID(), 0, 0, 70, 0, WallKind.WALL, false, false, null, null, null).cap())
                 .isEqualTo(WallCap.ROUND);

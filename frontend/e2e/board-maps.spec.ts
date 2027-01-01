@@ -1254,3 +1254,98 @@ test('a large picture is uploaded as a smaller file of the same size in pixels, 
   await original.click();
   await expect.poll(letter).toBe('image/png 800x600');
 });
+
+test('the GM draws a cave freehand: one wall, closed and without its loops, that a floor fills', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await createGame(page, 'Cave campaign');
+  await expectConnected(page);
+  await dismissGettingStarted(page);
+  const walls = async () => (await boardOf(page)).walls;
+  await show(page, 'Play');
+  await page.getByRole('button', { name: 'Fit view' }).click();
+  await show(page, 'Walls');
+  await page.getByRole('button', { name: 'Freehand wall', exact: true }).click();
+  await page.waitForTimeout(500); // the view moves, and the canvas has no DOM to wait on
+  const box = await visibleBoard(page);
+  const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  /** Draws with the mouse along points given from the middle of the board, and lets go when told. */
+  const draw = async (points: [number, number][], letGo = true) => {
+    await page.mouse.move(middle.x + points[0][0], middle.y + points[0][1]);
+    await page.mouse.down();
+    for (const [x, y] of points) {
+      await page.mouse.move(middle.x + x, middle.y + y);
+    }
+    if (letGo) {
+      await page.mouse.up();
+    }
+  };
+  /** Points round a circle, from one part of a turn to another. */
+  const arc = (x: number, y: number, r: number, from: number, to: number) =>
+    Array.from({ length: 33 }, (_, i): [number, number] => {
+      const a = 2 * Math.PI * (from + ((to - from) * i) / 32);
+      return [x + r * Math.cos(a), y + r * Math.sin(a)];
+    });
+
+  // Dropped with Escape: no wall.
+  await draw(arc(0, 0, 80, 0, 0.5), false);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+
+  // Round nearly all the way: the end catches on the start.
+  await draw(arc(0, 0, 100, 0, 0.99));
+  await expect.poll(async () => (await walls()).length).toBe(1);
+  const [cave] = await walls();
+  expect([cave.x2, cave.y2]).toEqual([cave.x1, cave.y1]);
+  expect(cave.bends.length).toBeGreaterThan(12);
+  expect(cave.bends.length).toBeLessThan(80);
+
+  // From the cave's wall out to the right, with a loop on the way: the loop goes, and it starts on the cave.
+  await draw([[104, 0], [170, 0], ...arc(170, -25, 25, 0.25, -0.75), [240, 4]]);
+  await expect.poll(async () => (await walls()).length).toBe(2);
+  const passage = (await walls()).find((w: { id: string }) => w.id !== cave.id);
+  const heights = [passage.y1, ...(passage.bends ?? []).filter((_: number, i: number) => i % 2)];
+  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(25);
+
+  // Undone and made again, as any wall.
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect.poll(async () => (await walls()).length).toBe(1);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect.poll(async () => (await walls()).length).toBe(2);
+  expect((await walls()).find((w: { id: string }) => w.id !== cave.id).bends).toEqual(
+    passage.bends,
+  );
+
+  // A door in its curve, at the bottom: one Undo puts the cave back whole.
+  const lines = async () =>
+    (await walls()).filter((w: { kind: string }) => w.kind === 'WALL') as { id: string }[];
+  await page.getByRole('button', { name: 'Door', exact: true }).click();
+  await page.mouse.move(middle.x + 20, middle.y + 100);
+  await page.waitForTimeout(300); // the tool is taken up as the board is drawn again
+  await page.mouse.click(middle.x + 20, middle.y + 100, { delay: 80 });
+  await page.mouse.move(middle.x - 20, middle.y + 100, { steps: 4 });
+  await page.mouse.click(middle.x - 20, middle.y + 100, { delay: 80 });
+  await expect.poll(async () => (await walls()).length).toBe(3);
+  const open = (await lines()).find((w) => w.id !== passage.id) as unknown as typeof cave;
+  const door = (await walls()).find((w: { kind: string }) => w.kind === 'DOOR');
+  const ends = (w: typeof cave) => [`${w.x1},${w.y1}`, `${w.x2},${w.y2}`].sort();
+  expect(ends(open)).toEqual(ends(door));
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect
+    .poll(async () => (await walls()).find((w: { id: string }) => w.id === cave.id)?.bends)
+    .toEqual(cave.bends);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect.poll(async () => (await walls()).length).toBe(3);
+
+  // The cave is closed, its door too: a click fills it with a floor.
+  await show(page, 'Floors');
+  await page.getByRole('button', { name: 'Fill a room', exact: true }).click();
+  await page.mouse.move(middle.x - 10, middle.y);
+  await page.waitForTimeout(300); // the tool is taken up as the board is drawn again
+  await page.mouse.move(middle.x, middle.y);
+  await page.mouse.click(middle.x, middle.y, { delay: 80 });
+  await expect
+    .poll(async () => (await snapshotOf(page)).maps[0].floors.length, { timeout: 20_000 })
+    .toBe(1);
+});

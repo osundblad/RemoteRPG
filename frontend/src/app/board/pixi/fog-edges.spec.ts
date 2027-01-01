@@ -433,3 +433,22 @@ describe('sameWalls', () => {
     expect(sameWalls([], [])).toBe(true);
   });
 });
+
+describe('a wall that bends, in the fog', () => {
+  const bent = wall({ id: 'b', x1: 70, y1: 0, x2: 0, y2: 28, bends: [70, 28] });
+
+  it('stops the edge as its lines drawn as walls of their own do', () => {
+    const { fog, alphas } = fogOf(5);
+    const apart = [
+      wall({ id: '1', x1: 70, y1: 0, x2: 70, y2: 28 }),
+      wall({ id: '2', x1: 70, y1: 28, x2: 0, y2: 28 }),
+    ];
+    expect(fogPicture(fog, alphas, 0, [bent]).data).toEqual(fogPicture(fog, alphas, 0, apart).data);
+  });
+
+  it('is another wall when only its bends or gaps are others', () => {
+    expect(sameWalls([bent], [{ ...bent, bends: [70, 28] }])).toBe(true);
+    expect(sameWalls([bent], [{ ...bent, bends: [70, 35] }])).toBe(false);
+    expect(sameWalls([bent], [{ ...bent, gaps: [0] }])).toBe(false);
+  });
+});

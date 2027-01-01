@@ -440,12 +440,14 @@ export type WallThickness = 'THIN' | 'MEDIUM' | 'THICK';
  */
 export type WallCap = 'BUTT' | 'ROUND' | 'SQUARE';
 
-/** One straight piece of a wall, as sent when adding several at once. */
+/** One of several walls sent at once. */
 export interface WallSegment {
   x1: number;
   y1: number;
   x2: number;
   y2: number;
+  /** The points between its ends, x0, y0, x1, y1, ..., of a plain wall that bends. */
+  bends?: readonly number[];
   /** The id the client made for the new wall, so it can remove it again to undo building it. */
   id?: string;
 }
@@ -457,6 +459,13 @@ export interface Wall {
   y1: number;
   x2: number;
   y2: number;
+  /** The points between its ends, x0, y0, x1, y1, ..., of a plain wall that bends; missing for a straight one. */
+  bends?: readonly number[] | null;
+  /**
+   * The numbers of its lines (0 from its first end to its first bend) that are no wall: of one the players know only
+   * parts of, they lead from one stretch seen to the next. Missing for none.
+   */
+  gaps?: readonly number[] | null;
   kind: WallKind;
   /** Whether a door or window is open. */
   doorOpen: boolean;
@@ -489,7 +498,7 @@ export interface Fog {
   knownWalls?: readonly KnownWall[] | null;
 }
 
-/** How much of a wall the players know: the stretch from {@code from} to {@code to}, parts (0 to 1) of its length. */
+/** How much of a wall the players know: the stretch from {@code from} to {@code to}, parts (0 to 1) of its length; there may be several of a wall that bends. */
 export interface KnownWall {
   id: string;
   from: number;

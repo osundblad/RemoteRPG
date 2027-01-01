@@ -191,6 +191,22 @@ describe('BoardCommands', () => {
       ]);
     });
 
+    it('turn and are pasted with their bends', () => {
+      const { commands, store, undo } = setup();
+      const bent = wall('a', { x1: 0, y1: 0, x2: 140, y2: 70, bends: [140, 0] });
+
+      commands.rotateWalls([bent], 90);
+      expect(undo.wallsPlaced).toHaveBeenCalledExactlyOnceWith([
+        { id: 'a', x1: 0, y1: 0, x2: 140, y2: 70, bends: [140, 0] },
+      ]);
+      const [[[placed]]] = store.placeWalls.mock.calls;
+      expect(placed).toEqual({ id: 'a', x1: 105, y1: -35, x2: 35, y2: 105, bends: [105, 105] });
+
+      commands.pasteWalls([bent], { x: 420, y: 320 });
+      const [[, [pasted]]] = store.addWalls.mock.calls;
+      expect(pasted).toMatchObject({ x1: 350, y1: 280, x2: 490, y2: 350, bends: [490, 280] });
+    });
+
     it('are pasted as copies looking as each did, one command per kind and look, all taken away by one undo', () => {
       const { commands, store, undo } = setup();
       const copied = [

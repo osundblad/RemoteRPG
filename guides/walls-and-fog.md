@@ -29,6 +29,10 @@ and **Back to GM view** to come back. The amber Preview PC there is yours alone:
 Put an NPC just inside the second room, straight behind the door, and show it with its eye. The players see it only once
 you open the door and press **Update FoW**.
 
+## Draw a cave
+
+With ![](icon/freehand-wall) **Freehand wall**, drag all the way round. Doors work there too.
+
 ## More in the help
 
 - [Fog of war](../USAGE.md#fog-of-war): auto update, secret doors, windows and wall looks

@@ -1,3 +1,4 @@
+import { straightWalls } from '../../core/walls';
 import { FederatedPointerEvent, Graphics } from 'pixi.js';
 import {
   closedOutline,
@@ -89,7 +90,11 @@ export class FloorTool {
     if (!state) {
       return;
     }
-    const outline = roomOutline(this.board.view.toBoard(e.global), state.walls, state.objects);
+    const outline = roomOutline(
+      this.board.view.toBoard(e.global),
+      straightWalls(state.walls),
+      state.objects,
+    );
     if (outline) {
       this.commit(outline);
     } else {

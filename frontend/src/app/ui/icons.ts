@@ -489,6 +489,10 @@ export const ICONS = {
       'M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1',
     ],
   },
+  /** A thick wavy line: a wall drawn by hand. */
+  'freehand-wall': {
+    paths: [{ d: 'M3 16c2.5-7 5-8.5 7-5.5s2 7.5 5 6S18 8 21 7', width: 2.75 }],
+  },
   /** A thick square: the four walls of a room. */
   'room-wall': {
     paths: [{ d: 'M4.5 4.5h15v15h-15z', width: 2.75 }],

@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -55,10 +56,17 @@ public final class FogCalculator {
     }
 
     /**
+     * One straight line of a wall, and the number its pieces start at among those of the whole wall (see
+     * {@link SeenWalls}).
+     */
+    private record WallLine(UUID wall, Segment line, int firstPiece) {
+    }
+
+    /**
      * The walls and objects that block or limit the PCs' view, as the calculation needs them: {@code all} is what blocks
      * it from a spot outside every object, and {@code darkSides} the sides of the darknesses.
      */
-    private record Scene(List<WallDto> blocking, List<double[]> outlines, Blockers all,
+    private record Scene(List<WallLine> blocking, List<double[]> outlines, Blockers all,
                          List<Visibility.Darkness> darkness, List<Segment> darkSides, Kept kept) {
     }
 
@@ -398,8 +406,17 @@ public final class FogCalculator {
     }
 
     private static @NonNull Scene scene(List<WallDto> all, List<MapObjectDto> mapObjects) {
-        List<WallDto> blocking = all.stream().filter(WallDto::blocksVision).toList();
-        List<Segment> wallSegments = blocking.stream().map(WallDto::segment).toList();
+        List<WallLine> blocking = new ArrayList<>();
+        for (WallDto wall : all) {
+            if (wall.blocksVision()) {
+                int firstPiece = 0;
+                for (Segment line : wall.segments()) {
+                    blocking.add(new WallLine(wall.id(), line, firstPiece));
+                    firstPiece += SeenWalls.count(line.length());
+                }
+            }
+        }
+        List<Segment> wallSegments = blocking.stream().map(WallLine::line).toList();
         // Darkness hides itself as well as what lies behind it, so it never counts as an ordinary blocking object.
         List<double[]> outlines = mapObjects.stream()
                 .filter(o -> o.blocksVision() && !o.darkness()).map(o -> o.outline(SQUARE)).toList();
@@ -431,10 +448,10 @@ public final class FogCalculator {
      */
     private static void glimpsed(Scene scene, Blockers blockers, int index, double from, double to,
                                  SeenWalls seenWalls, Set<Integer> seenObjects) {
-        List<WallDto> blocking = scene.blocking();
+        List<WallLine> blocking = scene.blocking();
         if (index < blocking.size()) {
-            WallDto wall = blocking.get(index);
-            seenWalls.mark(wall.id(), wall.length(), from, to);
+            WallLine wall = blocking.get(index);
+            seenWalls.mark(wall.wall(), wall.firstPiece(), wall.line().length(), from, to);
         } else {
             seenObjects.add(blockers.objects().get(index - blocking.size()));
         }

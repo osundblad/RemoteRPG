@@ -62,7 +62,7 @@ public class VttExportService {
                 continue;
             }
             if (!wall.isOpenable()) {
-                plain.add(wall.segment());
+                plain.addAll(wall.segments());
             } else {
                 portals.add(portal(map, wall));
             }

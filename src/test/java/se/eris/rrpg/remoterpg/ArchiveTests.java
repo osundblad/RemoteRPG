@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
+import tools.jackson.databind.node.ArrayNode;
 import se.eris.rrpg.remoterpg.service.BackgroundDesignService;
 import se.eris.rrpg.remoterpg.dto.BackgroundDesignDto;
 import org.junit.jupiter.api.BeforeEach;
@@ -432,6 +433,44 @@ class ArchiveTests {
         ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
         assertThat(board(snapshots, newGm, imported.sessionId()).maps().getFirst().tokens())
                 .singleElement().extracting(TokenDto::rotation).isEqualTo(0.0);
+    }
+
+    @Test
+    void aWallThatBendsComesBackWithItsBends_andOneOfTooManyLinesIsRefused() throws IOException {
+        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(0, 0, 210, 70, WallKind.WALL, null, null, null,
+                null, null, List.of(70.0, 0.0, 70.0, 70.0)));
+        byte[] archive = export(sessionId);
+
+        SessionInfo imported = importArchive(new ByteArrayInputStream(archive));
+
+        ParticipantPrincipal newGm = new ParticipantPrincipal(imported.participantId(), imported.sessionId(), Role.GM);
+        assertThat(board(snapshots, newGm, imported.sessionId()).maps().getFirst().walls())
+                .filteredOn(w -> w.bends() != null).singleElement()
+                .extracting(WallDto::bends).isEqualTo(List.of(70.0, 0.0, 70.0, 70.0));
+
+        // A secret door in it knows which wall it is in there too, as the players are shown it in that wall's look
+        wallCommands.addWall(gm, sessionId, mapId, new AddWallCommand(50, 0, 70, 20, WallKind.SECRET_DOOR, null, null,
+                UUID.randomUUID(), null, null, null));
+        SessionInfo withDoor = importArchive(new ByteArrayInputStream(export(sessionId)));
+        ParticipantPrincipal doorGm = new ParticipantPrincipal(withDoor.participantId(), withDoor.sessionId(), Role.GM);
+        List<WallDto> wallsThere = board(snapshots, doorGm, withDoor.sessionId()).maps().getFirst().walls();
+        WallDto door = wallsThere.stream().filter(w -> w.kind() == WallKind.SECRET_DOOR).findFirst().orElseThrow();
+        assertThat(wallsThere).filteredOn(w -> w.kind() == WallKind.WALL && door.curve().equals(w.curve())).hasSize(2);
+
+        byte[] tooMany = rewrite(archive, campaign -> {
+            ArrayNode walls = (ArrayNode) campaign.get("maps").get(0).get("walls");
+            ArrayNode bends = (ArrayNode) walls.get(walls.size() - 1).get("bends");
+            bends.removeAll();
+            for (int i = 0; i < 500; i++) {
+                bends.add(i + 1).add(i % 2 * 50);
+            }
+            JsonNode wall = walls.get(walls.size() - 1);
+            for (int i = 0; i < 4; i++) {
+                walls.add(((ObjectNode) wall.deepCopy()).putNull("id"));
+            }
+            return campaign;
+        });
+        refused(() -> importArchive(new ByteArrayInputStream(tooMany)), HttpStatus.BAD_REQUEST, "straight lines");
     }
 
     @Test

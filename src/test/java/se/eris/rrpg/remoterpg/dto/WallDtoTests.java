@@ -31,7 +31,7 @@ class WallDtoTests {
     @Test
     void isALineAsLongAsItIs() {
         WallDto wall = new WallDto(UUID.randomUUID(), 10, 20, 40, 60, WallKind.WALL, false, false, null);
-        assertThat(wall.segment()).isEqualTo(new Segment(10, 20, 40, 60));
+        assertThat(wall.segments().getFirst()).isEqualTo(new Segment(10, 20, 40, 60));
         assertThat(wall.length()).isEqualTo(50.0);
     }
 }

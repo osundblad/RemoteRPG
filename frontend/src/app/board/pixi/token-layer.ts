@@ -14,7 +14,7 @@ import type { MoveChoices } from '../../core/commands/token-commands';
 import type { MoveDistances } from '../../core/settings.service';
 import { hexCorners, hexFootprint, isHexes } from '../../core/hexes';
 import { footprintCenters, footprintSquares, sizeOf } from '../../core/token-size';
-import { isClosedDoor, knownStretches, stopsTokens } from '../../core/walls';
+import { isClosedDoor, knownStretches, stopsTokens, straightWalls } from '../../core/walls';
 import { IconName, iconSvg } from '../../ui/icons';
 import type { SquareScale } from '../../core/models/distances';
 import { elevationMark, elevationOf } from '../elevation';
@@ -247,7 +247,7 @@ export class TokenLayer {
    * The walls of the state that stop tokens, and the state's walls they were picked from: picked again only when those
    * change, so a drag finds its ways on the same array, of which {@link findWay} makes its grid of walls only once.
    */
-  private stopWalls: { of: readonly Wall[]; walls: Wall[] } | null = null;
+  private stopWalls: { of: readonly Wall[]; walls: readonly Wall[] } | null = null;
   /** For the GM, the parts of those the players know of, and what they were picked from (see {@link wallsKnown}). */
   private knownWalls: {
     of: readonly Wall[];
@@ -1079,11 +1079,14 @@ export class TokenLayer {
     drag.blocked = this.wallStopOf(drag, from, to, walls);
   }
 
-  /** The walls of the state that stop tokens ({@link stopsTokens}): the same array while the state's walls stay. */
-  private wallsStopping(): Wall[] {
+  /**
+   * The walls of the state that stop tokens ({@link stopsTokens}), as straight lines: the same array while the state's
+   * walls stay.
+   */
+  private wallsStopping(): readonly Wall[] {
     const of = this.board.state()?.walls ?? NO_WALLS;
     if (this.stopWalls?.of !== of) {
-      this.stopWalls = { of, walls: of.filter(stopsTokens) };
+      this.stopWalls = { of, walls: straightWalls(of).filter(stopsTokens) };
     }
     return this.stopWalls.walls;
   }
@@ -1099,7 +1102,11 @@ export class TokenLayer {
       return walls;
     }
     if (this.knownWalls?.of !== walls || this.knownWalls.known !== known) {
-      this.knownWalls = { of: walls, known, walls: knownStretches(walls, known) };
+      this.knownWalls = {
+        of: walls,
+        known,
+        walls: knownStretches(this.board.state()?.walls.filter(stopsTokens) ?? [], known),
+      };
     }
     return this.knownWalls.walls;
   }

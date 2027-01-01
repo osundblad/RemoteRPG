@@ -1,7 +1,7 @@
 import { hexAt, hexCenter, hexCorners, hexesWithin, hexFootprint, isHexes } from '../core/hexes';
 import { MapState, Token, TokenType, Wall } from '../core/models';
 import { footprintCenters, footprintSquares, sizeOf } from '../core/token-size';
-import { blocksView, knownStretches, stopsTokens } from '../core/walls';
+import { blocksView, knownStretches, stopsTokens, straightWalls } from '../core/walls';
 import { SQUARE_PX } from './board-growth';
 import { FogMask } from './fog-mask';
 import { Spot } from './free-spots';
@@ -132,7 +132,9 @@ export function besideParty(
   const mask = new FogMask(map.fog);
   const blocking = map.walls.filter((w) => stopsTokens(w) || blocksView(w));
   // A player has no others than the known ones.
-  const walls = map.fog.knownWalls ? knownStretches(blocking, map.fog.knownWalls) : blocking;
+  const walls = map.fog.knownWalls
+    ? knownStretches(blocking, map.fog.knownWalls)
+    : straightWalls(blocking);
   const shown = standing.filter((t) => t.type !== 'NPC' || seenByPlayers(t, map, mask));
   const size = newcomer.size ?? 1;
   for (const { pc } of hosts) {

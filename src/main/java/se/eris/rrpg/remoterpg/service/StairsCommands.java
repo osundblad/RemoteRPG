@@ -187,7 +187,7 @@ public class StairsCommands {
         token.setY(at.y());
         tokens.save(token);
         approaches.moved(token.getId(), map.getId(), at, at,
-                walls.findByMapIdOrderByCreatedAt(map.getId()).stream().map(Wall::segment).toList());
+                walls.findByMapIdOrderByCreatedAt(map.getId()).stream().flatMap(w -> w.segments().stream()).toList());
         drags.forget(actor, token.getId());
         if (token.affectsVision()) {
             fog.autoRecalculate(map.getId());

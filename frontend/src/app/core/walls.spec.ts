@@ -8,6 +8,9 @@ import {
   isThinWall,
   knownStretches,
   stopsTokens,
+  straightWalls,
+  wallLines,
+  wallStretch,
 } from './walls';
 
 /** A wall of this kind, closed and not revealed unless the fields say otherwise. */
@@ -110,5 +113,56 @@ describe('knownStretches', () => {
       { ...long, x1: 50, y1: 150, x2: 100, y2: 200 },
     ]);
     expect(knownStretches([long], [])).toEqual([]);
+  });
+});
+
+describe('a wall that bends', () => {
+  /** 100 right, 100 down, 200 right: 400 long. */
+  const bent = wall('WALL', { x2: 300, y2: 100, bends: [100, 0, 100, 100] });
+  const ends = (walls: readonly Wall[]) => walls.map((w) => [w.x1, w.y1, w.x2, w.y2]);
+
+  it('is its straight lines, each looking as it does and with its id', () => {
+    const lines = wallLines({ ...bent, color: '#123456' });
+
+    expect(ends(lines)).toEqual([
+      [0, 0, 100, 0],
+      [100, 0, 100, 100],
+      [100, 100, 300, 100],
+    ]);
+    expect(lines.every((l) => l.id === 'w' && l.color === '#123456' && !l.bends)).toBe(true);
+  });
+
+  it('has no line over a gap, where the players do not know it', () => {
+    expect(ends(wallLines({ ...bent, gaps: [1] }))).toEqual([
+      [0, 0, 100, 0],
+      [100, 100, 300, 100],
+    ]);
+  });
+
+  it('leaves an array of straight walls the one it is, and gives the same one for the same walls', () => {
+    const straight = [wall('WALL'), wall('DOOR')];
+    expect(straightWalls(straight)).toBe(straight);
+
+    const walls = [wall('DOOR'), bent];
+    expect(straightWalls(walls)).toHaveLength(4);
+    expect(straightWalls(walls)).toBe(straightWalls(walls));
+  });
+
+  it('has stretches that run on round its bends', () => {
+    expect(ends(wallStretch(bent, 0.125, 0.375))).toEqual([
+      [50, 0, 100, 0],
+      [100, 0, 100, 50],
+    ]);
+  });
+
+  it('is known by as many stretches as the players have seen', () => {
+    const known = [
+      { id: 'w', from: 0, to: 0.125 },
+      { id: 'w', from: 0.75, to: 1 },
+    ];
+    expect(ends(knownStretches([bent], known))).toEqual([
+      [0, 0, 50, 0],
+      [200, 100, 300, 100],
+    ]);
   });
 });

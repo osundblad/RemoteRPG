@@ -22,7 +22,15 @@ public record AddWallsCommand(List<WallSegment> segments, WallKind kind, String 
         this(segments, kind, color, null, null);
     }
 
-    /** {@code id} (optional) is the id the client made for the wall, so it can remove it again to undo building it. */
-    public record WallSegment(double x1, double y1, double x2, double y2, UUID id) {
+    /**
+     * {@code id} (optional) is the id the client made for the wall, so it can remove it again to undo building it.
+     * {@code bends} (optional) are the points between its ends, x, y, x, y, ..., of a plain wall that bends.
+     */
+    public record WallSegment(double x1, double y1, double x2, double y2, UUID id, List<Double> bends) {
+
+        /** A straight wall. */
+        public WallSegment(double x1, double y1, double x2, double y2, UUID id) {
+            this(x1, y1, x2, y2, id, null);
+        }
     }
 }
