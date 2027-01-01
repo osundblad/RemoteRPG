@@ -181,6 +181,8 @@ class ReadingPaceTests {
         pace.end();
 
         assertThatCode(() -> {
+            now.addAndGet(20 * SECOND); // the piece being read as the end begins
+            pace.take(1);
             for (int i = 0; i < 9; i++) {
                 now.addAndGet(5 * MILLISECOND);
                 pace.take(1);

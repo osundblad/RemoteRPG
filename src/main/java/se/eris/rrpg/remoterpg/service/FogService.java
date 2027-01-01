@@ -744,6 +744,8 @@ public class FogService {
             keep(map, before, scene, seen.value(), false);
             if (map.isAutoRecalculateFog()) {
                 againIfCutShort(id, seen.whole());
+            } else {
+                cutShort.remove(id); // counted anew once the GM has it recalculated by itself again
             }
             return;
         }

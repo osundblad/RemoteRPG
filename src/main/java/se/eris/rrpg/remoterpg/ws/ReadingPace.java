@@ -39,8 +39,11 @@ final class ReadingPace {
 
     /** How many pieces are still read once the connection's end has begun: what the client sent before it knew. */
     static final int AFTER_THE_END = 32;
-    /** And how much work they may be: no more than one piece counts, as the machine may have stood still in one. */
-    static final long WORK_AFTER_THE_END = MOST_OF_A_PIECE;
+    /**
+     * And how much work they may be: as much as two pieces count at most, the one being read as the end begins and one
+     * more in which the machine stood still, so that the client's answer is still read.
+     */
+    static final long WORK_AFTER_THE_END = 2 * MOST_OF_A_PIECE;
 
     /** The attribute of the WebSocket session that holds its pace. */
     static final String ATTRIBUTE = ReadingPace.class.getName();

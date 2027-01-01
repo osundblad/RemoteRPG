@@ -81,7 +81,7 @@ public class FogThreads {
     private static final Duration LATE = Duration.ofSeconds(30);
 
     /** Who the campaigns without an owner count for, together. */
-    private static final UUID NOBODY = new UUID(0, 0);
+    static final UUID NOBODY = new UUID(0, 0);
 
     private final Executor runs;
     private final Places background;
@@ -251,15 +251,19 @@ public class FogThreads {
         }
     }
 
-    /** Whether the campaign's turn came within {@code most}, or a moment when another of the payer's waits longer. */
+    /**
+     * Whether the campaign's turn came within {@code most}, or a moment when another of the payer's waits longer.
+     * The campaigns without an owner are nobody's together for the places, but each waits for its turn on its own.
+     */
     boolean turnWithin(UUID campaignId, UUID payer, Duration most) {
-        if (most.compareTo(MOMENT) <= 0 || !patient.add(payer)) {
+        UUID who = payer.equals(NOBODY) ? campaignId : payer;
+        if (most.compareTo(MOMENT) <= 0 || !patient.add(who)) {
             return turns.tryLock(campaignId, MOMENT);
         }
         try {
             return turns.tryLock(campaignId, most);
         } finally {
-            patient.remove(payer);
+            patient.remove(who);
         }
     }
 

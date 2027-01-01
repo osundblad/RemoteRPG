@@ -849,6 +849,25 @@ class FogThreadsTests {
         assertThat(next.get(5, TimeUnit.SECONDS)).isTrue();
     }
 
+    /** Campaigns without an owner are not one owner's in this: whoever plays in one does not keep the others short. */
+    @Test
+    void theRunsOfCampaignsWithoutAnOwnerEachWaitLongForTheirTurn() throws Exception {
+        List<UUID> busy = List.of(UUID.randomUUID(), UUID.randomUUID());
+        busy.forEach(turns::lock);
+        List<Future<Boolean>> waiting;
+        try {
+            waiting = busy.stream().map(campaign -> runs.submit(
+                    () -> threads.turnWithin(campaign, FogThreads.NOBODY, Duration.ofSeconds(20)))).toList();
+            LockSupport.parkNanos(400_000_000);
+            assertThat(waiting).noneMatch(Future::isDone);
+        } finally {
+            busy.forEach(turns::unlock);
+        }
+        for (Future<Boolean> one : waiting) {
+            assertThat(one.get(5, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
     /** It is logged that the fog of a campaign is late, once for a run, as its table sees the old one meanwhile. */
     @Test
     void aRunThatTriesForLongIsLogged() throws Exception {
@@ -1075,6 +1094,14 @@ class FogThreadsTests {
             await().atMost(Duration.ofSeconds(20)).until(table.fog::recalculationsDone);
         }
         assertThat(calculated).hasValue(1 + 3 + FogService.MOST_AGAIN);
+        assertThat(table.fog.cutShort()).isEqualTo(1);
+
+        table.play.inTransaction(() -> table.maps.findById(id).orElseThrow().setAutoRecalculateFog(false));
+        table.play.inTransaction(() -> table.fog.recalculateNow(id));
+        assertThat(table.fog.cutShort()).as("once the GM recalculates it").isZero();
+        table.play.inTransaction(() -> table.maps.findById(id).orElseThrow().setAutoRecalculateFog(true));
+        table.play.inTransaction(() -> table.fog.autoRecalculate(id));
+        await().atMost(Duration.ofSeconds(20)).until(table.fog::recalculationsDone);
         assertThat(table.fog.cutShort()).isEqualTo(1);
 
         table.fog.forget(List.of(id));
