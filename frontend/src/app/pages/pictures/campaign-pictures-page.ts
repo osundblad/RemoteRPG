@@ -850,7 +850,7 @@ export class CampaignPicturesPage {
     }
     this.shrinking.set(true);
     this.stopping.set(false);
-    let [made, left, failed, failedInARow, before, after] = [0, 0, 0, 0, 0, 0];
+    let [made, left, refused, failed, failedInARow, before, after] = [0, 0, 0, 0, 0, 0, 0];
     for (const [done, picture] of going.entries()) {
       // Several in a row: the server is away, or the login has ended
       if (this.stopping() || failedInARow === 3) {
@@ -868,9 +868,16 @@ export class CampaignPicturesPage {
           this.leaveAsItIs(picture);
         }
         failedInARow = 0;
-      } catch {
-        failed++;
-        failedInARow++;
+      } catch (e) {
+        // The server's word on this picture, which it will not change soon
+        if ([400, 409].includes(apiError(e)?.status ?? 0)) {
+          refused++;
+          failedInARow = 0;
+          this.leaveAsItIs(picture);
+        } else {
+          failed++;
+          failedInARow++;
+        }
       }
     }
     await this.load();
@@ -881,6 +888,7 @@ export class CampaignPicturesPage {
         ? `Made ${made} ${made === 1 ? 'picture' : 'pictures'} smaller: ${fileSize(before)} to ${fileSize(after)}. Delete the unused originals to free their room.`
         : 'No picture was made smaller.',
       left > 0 ? `${left} would hardly get smaller.` : '',
+      refused > 0 ? `${refused} must stay as ${refused === 1 ? 'it is' : 'they are'} for now.` : '',
       failed > 0 ? `${failed} could not be made smaller: try again.` : '',
     ]
       .filter(Boolean)

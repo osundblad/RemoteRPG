@@ -611,6 +611,24 @@ describe('CampaignPicturesPage', () => {
       ]);
     });
 
+    it('goes on past pictures the server refuses, and does not offer them again', async () => {
+      const page = await onTokens([1, 2, 3, 4].map((n) => ({ ...OGRE, id: `o${n}` })));
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      page.makeImageSmaller.mockImplementation(() =>
+        throwError(() => new HttpErrorResponse({ status: 409, error: { message: 'Undo could' } })),
+      );
+      page.button('Make 4 smaller...')!.click();
+      await page.settle();
+      expect(page.makeImageSmaller).toHaveBeenCalledTimes(4);
+      expect(told()).toEqual([
+        {
+          kind: 'info',
+          text: 'No picture was made smaller. 4 must stay as they are for now.',
+        },
+      ]);
+      expect(page.button('Make 4 smaller...')).toBeUndefined();
+    });
+
     it('ends after three failures in a row', async () => {
       const page = await onTokens([1, 2, 3, 4, 5].map((n) => ({ ...OGRE, id: `o${n}` })));
       vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);

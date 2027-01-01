@@ -263,9 +263,10 @@ public class UndoStash {
         }
 
         /** The same, now that duplicates were merged: each picture in it is the one it was merged into, if any. */
-        @NonNull Picture replacing(Map<UUID, UUID> replaced) {
+        @NonNull Picture replacing(Map<UUID, UUID> replaced, Map<String, String> shownNow) {
             Board merged = board == null || board.left() == null ? board
-                    : board.leaving(board.left().showing(ImageReferences.replacing(replaced, board.left().imageId())));
+                    : board.leaving(board.left()
+                    .showing(ImageReferences.replacing(replaced, board.left().imageId()), shownNow));
             return new Picture(ImageReferences.replacing(replaced, imageId), scale, offsetX, offsetY, merged);
         }
 
@@ -322,8 +323,9 @@ public class UndoStash {
                     && map.getWorldWidth() == width && map.getWorldHeight() == height && shown.equals(shownNow);
         }
 
-        @NonNull Left showing(UUID otherImageId) {
-            return new Left(otherImageId, width, height, shown);
+        /** The same with another picture, and what explored land showed as {@code shownNow} gives it now, if it does. */
+        @NonNull Left showing(UUID otherImageId, Map<String, String> shownNow) {
+            return new Left(otherImageId, width, height, shownNow.getOrDefault(shown, shown));
         }
     }
 
@@ -563,9 +565,10 @@ public class UndoStash {
     /**
      * Points the campaign's deleted tokens, objects, floors and handouts that show one of the pictures {@code replaced}
      * maps at the one it maps it to, and the maps' pictures kept, now that duplicates were merged: put back, they show
-     * the picture kept.
+     * the picture kept. {@code shownNow} gives, for what explored land showed of a map before ({@link
+     * FogService#shownOnExploredLand}), what it shows now that only the pictures of its things are others.
      */
-    public synchronized void replaceImages(UUID sessionId, Map<UUID, UUID> replaced) {
+    public synchronized void replaceImages(UUID sessionId, Map<UUID, UUID> replaced, Map<String, String> shownNow) {
         for (Deleted deleted : byUndoId.values()) {
             if (!deleted.sessionId.equals(sessionId)) {
                 continue;
@@ -585,9 +588,17 @@ public class UndoStash {
             }
             Picture picture = deleted.picture;
             if (picture != null) {
-                deleted.picture = picture.replacing(replaced);
+                deleted.picture = picture.replacing(replaced, shownNow);
             }
         }
+    }
+
+    /** The maps a board is kept of, with the fog it had, for which it counts what explored land shows of them. */
+    synchronized Set<UUID> mapsOfBoards(UUID sessionId) {
+        return byUndoId.values().stream().filter(deleted -> deleted.sessionId.equals(sessionId)
+                        && deleted.picture != null && deleted.picture.board() != null
+                        && deleted.picture.board().left() != null)
+                .map(Deleted::mapId).collect(Collectors.toSet());
     }
 
     /**

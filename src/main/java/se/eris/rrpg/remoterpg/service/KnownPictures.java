@@ -6,6 +6,7 @@ import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.dto.PictureKind;
 import se.eris.rrpg.remoterpg.repository.StoredImageRepository;
 
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -24,6 +25,8 @@ public class KnownPictures {
 
     /** How many pictures are kept: some 200 bytes each. */
     static final int MAX_KEPT = 20_000;
+    /** More than change their type while somebody looks at one. */
+    private static final int MAX_TYPE_CHANGES = 1_000;
 
     private record Picture(UUID sessionId, UUID imageId) {
     }
@@ -36,6 +39,16 @@ public class KnownPictures {
             return size() > MAX_KEPT;
         }
     };
+    /** The pictures whose type transactions under way change, and how many do. */
+    private final Map<UUID, Integer> changing = new HashMap<>();
+    /** When the types of pictures last began or ceased to change, as numbers that grow: of the latest. */
+    private final Map<UUID, Long> typeChanges = new LinkedHashMap<>() {
+        @Override
+        protected boolean removeEldestEntry(Map.Entry<UUID, Long> eldest) {
+            return size() > MAX_TYPE_CHANGES;
+        }
+    };
+    private long lastTypeChange;
     /** How many times pictures were deleted: what was read before the latest is not kept. */
     private long deletions;
 
@@ -69,6 +82,32 @@ public class KnownPictures {
     /** Whether the campaign has the picture, as one for tokens. */
     public boolean isForTokens(UUID sessionId, UUID imageId) {
         return kindOf(sessionId, imageId).filter(kind -> kind.stored() == ImageType.TOKEN).isPresent();
+    }
+
+    /**
+     * The transaction under way changes the picture's type: told before it commits, and with {@code false} once memory
+     * has all of its changes, or none. Between, the type and what shows the picture may be of two states.
+     */
+    public void changingType(UUID imageId, boolean begins) {
+        synchronized (kept) {
+            if (begins) {
+                changing.merge(imageId, 1, Integer::sum);
+            } else {
+                changing.computeIfPresent(imageId, (_, many) -> many > 1 ? many - 1 : null);
+            }
+            typeChanges.remove(imageId); // so that it is the latest
+            typeChanges.put(imageId, ++lastTypeChange);
+        }
+    }
+
+    /**
+     * When the picture's type last began or ceased to change (0: not lately), or -1 while it does. What is read of the
+     * picture is of one state when this is the same after as before, and not -1.
+     */
+    public long typeChange(UUID imageId) {
+        synchronized (kept) {
+            return changing.containsKey(imageId) ? -1 : typeChanges.getOrDefault(imageId, 0L);
+        }
     }
 
     private Optional<PictureKind> kindOf(UUID sessionId, UUID imageId) {

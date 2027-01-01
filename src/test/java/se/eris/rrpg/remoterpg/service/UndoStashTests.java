@@ -150,7 +150,7 @@ class UndoStashTests {
         UUID theirUndo = UUID.randomUUID();
         stash.entry(theirUndo, elsewhere, map, gm).tokens.add(theirs);
 
-        stash.replaceImages(session, Map.of(duplicate, kept));
+        stash.replaceImages(session, Map.of(duplicate, kept), Map.of());
 
         assertThat(goblin.getImageId()).isEqualTo(kept);
         assertThat(bare.getImageId()).isNull();
@@ -177,7 +177,7 @@ class UndoStashTests {
         stash.entry(none, session, map, gm).picture = new UndoStash.Picture(null, 1, 0, 0, null);
 
         stash.forgetImage(session, deletedPicture);
-        stash.replaceImages(session, Map.of(duplicate, kept));
+        stash.replaceImages(session, Map.of(duplicate, kept), Map.of());
 
         assertThat(stash.peek(replaced, session, gm).picture)
                 .isEqualTo(new UndoStash.Picture(null, 1.5, 3, 4, board));
@@ -186,6 +186,25 @@ class UndoStashTests {
         assertThat(stash.peek(merged, session, gm).picture.board().left())
                 .isEqualTo(new UndoStash.Left(kept, 1400, 1050, "shown"));
         assertThat(stash.peek(none, session, gm).picture.imageId()).isNull();
+    }
+
+    /** What explored land shows is worked out of these only: a campaign may have many large maps. */
+    @Test
+    void theMapsOfBoards_areThoseABoardIsKeptOfWithItsFog() {
+        UndoStash stash = new UndoStash(Duration.ofMinutes(30), 50, new TestClock());
+        UndoStash.Left left = new UndoStash.Left(UUID.randomUUID(), 700, 700, "shown");
+        UndoStash.Board board = new UndoStash.Board(0, 0, 2100, 1400, null, left);
+        stash.entry(UUID.randomUUID(), session, map, gm).picture = new UndoStash.Picture(null, 1, 0, 0, board);
+        stash.entry(UUID.randomUUID(), session, map, gm).picture = new UndoStash.Picture(null, 1, 0, 0, board);
+        stash.entry(UUID.randomUUID(), session, UUID.randomUUID(), gm).picture =
+                new UndoStash.Picture(null, 1, 0, 0, null);
+        stash.entry(UUID.randomUUID(), session, UUID.randomUUID(), gm).picture =
+                new UndoStash.Picture(null, 1, 0, 0, board.leaving(null));
+        stash.entry(UUID.randomUUID(), session, UUID.randomUUID(), gm);
+        stash.entry(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), gm).picture =
+                new UndoStash.Picture(null, 1, 0, 0, board);
+
+        assertThat(stash.mapsOfBoards(session)).containsExactly(map);
     }
 
     @Test
