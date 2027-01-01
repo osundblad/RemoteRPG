@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { BoardState } from '../board-state';
-import { BoardStore, EditOf } from '../board.store';
+import { BoardStore, EditOf, handoutKey, UnsavedWhy } from '../board.store';
 import { AddHandoutCommand, Handout, UpdateHandoutCommand } from '../models';
 
 /** A handout is sent at most this often, but always with the last change, as a note is. */
@@ -58,6 +58,10 @@ export class HandoutCommands {
     return this.store.unsavedOf(this.keyOf(handoutId));
   }
 
+  unsavedWhy(handoutId: string): UnsavedWhy {
+    return this.store.unsavedWhy(this.keyOf(handoutId));
+  }
+
   /** Whether it may be shown to the players from a list: not while they would get another text than was typed. */
   allSaved(handoutId: string): boolean {
     return this.store.allSaved(this.keyOf(handoutId));
@@ -72,12 +76,14 @@ export class HandoutCommands {
   }
 
   private keyOf(handoutId: string): string {
-    return `handout/update/${handoutId}`;
+    return handoutKey(handoutId);
   }
 
   private editOf(handoutId: string): EditOf<HandoutChange> {
     const on = (board: BoardState) => board.handouts?.find((h) => h.id === handoutId);
     return {
+      what: { kind: 'handout', id: handoutId, mapId: null },
+      name: (handout) => (handout as Handout).title.trim() || 'Handout',
       on,
       save: (edit) => {
         const board = this.store.board();

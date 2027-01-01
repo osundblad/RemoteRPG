@@ -1,0 +1,61 @@
+import { afterNextRender, DestroyRef, inject, Injector } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { BoardStore, LostText, TextThing } from '../../core/board.store';
+import { NoticeService } from '../../ui/notices';
+
+/** The windows of one kind of thing. */
+interface TextWindows {
+  isOpen(id: string): boolean;
+  open(id: string): void;
+}
+
+/**
+ * Tells the GM which texts a dropped connection lost of the things whose windows are closed: an open window says so
+ * itself. One has a button that opens it, on its map; several are marked in their lists. Made by the board page, in its
+ * injection context, and stopped with it.
+ */
+export class LostTextNotices {
+  private readonly store = inject(BoardStore);
+  private readonly notices = inject(NoticeService);
+  private readonly injector = inject(Injector);
+
+  constructor(private readonly windows: Record<TextThing['kind'], () => TextWindows | undefined>) {
+    this.store.lostTexts
+      .pipe(takeUntilDestroyed(inject(DestroyRef)))
+      .subscribe((lost) => this.tell(lost));
+  }
+
+  private tell(lost: readonly LostText[]): void {
+    const closed = lost.filter((text) => !this.windows[text.kind]()?.isOpen(text.id));
+    if (closed.length === 1) {
+      const [text] = closed;
+      this.notices.show(
+        'warning',
+        `What you typed in ${this.placed(text)} was not saved: the connection dropped.`,
+        { label: 'Open', run: () => this.open(text) },
+      );
+    } else if (closed.length) {
+      const names = closed.map((text) => this.placed(text)).join(', ');
+      this.notices.warning(
+        `The connection dropped before ${closed.length} texts were saved: ${names}. They are marked in their lists.`,
+      );
+    }
+  }
+
+  /** What the thing is called, and its map when that is not the one shown. */
+  private placed({ name, mapId }: LostText): string {
+    const map =
+      mapId && mapId !== this.store.activeMapId()
+        ? this.store.board()?.maps.find((m) => m.id === mapId)
+        : null;
+    return map ? `${name} (on ${map.name})` : name;
+  }
+
+  private open({ kind, id, mapId }: LostText): void {
+    if (mapId && mapId !== this.store.activeMapId()) {
+      this.store.selectMap(mapId);
+    }
+    // Showing another map closes the windows: this one opens after that
+    afterNextRender(() => this.windows[kind]()?.open(id), { injector: this.injector });
+  }
+}

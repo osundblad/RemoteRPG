@@ -11,6 +11,7 @@ import {
   inject,
 } from '@angular/core';
 import type { NoteTexts } from '../core/commands/note-commands';
+import type { UnsavedWhy } from '../core/board.store';
 import { MarkdownPipe } from '../core/markdown.pipe';
 import { Note } from '../core/models';
 import { Icon } from '../ui/icon';
@@ -34,6 +35,7 @@ export interface NoteEdit extends NoteTexts {
   imports: [FloatingWindow, MarkdownPipe, Icon, UnsavedText],
   template: `
     <app-floating-window
+      class="text-window"
       [name]="(isGm() ? title() : note().title) || 'Note'"
       closeLabel="Close note"
       [startX]="startX()"
@@ -99,7 +101,13 @@ export interface NoteEdit extends NoteTexts {
             <app-icon name="trash" [size]="16" />
           </button>
           @if (unsaved()) {
-            <app-unsaved-text [maySave]="maySave()" (settled)="settled.emit($event)" />
+            <app-unsaved-text
+              [maySave]="maySave()"
+              [why]="why()"
+              [thing]="note()"
+              [typed]="unsaved()"
+              (settled)="settled.emit($event)"
+            />
           }
         </div>
       } @else {
@@ -178,6 +186,8 @@ export class NoteWindow {
   /** What was typed in it and could not be saved, and whether it can be now. */
   readonly unsaved = input<NoteTexts | null>(null);
   readonly maySave = input(false);
+  /** Why it is not saved. */
+  readonly why = input<UnsavedWhy>('away');
   /** The GM saves or discards what was not saved. */
   readonly settled = output<Settled>();
 

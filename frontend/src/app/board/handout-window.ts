@@ -11,6 +11,7 @@ import {
   viewChild,
 } from '@angular/core';
 import type { HandoutTexts } from '../core/commands/handout-commands';
+import type { UnsavedWhy } from '../core/board.store';
 import { DiscordChannel } from '../core/discord-channel.service';
 import { MarkdownPipe } from '../core/markdown.pipe';
 import { Handout, ImageInfo, ImageUrlBuilder, Participant } from '../core/models';
@@ -49,6 +50,7 @@ const FLASH_MS = 900;
   host: { '(document:keydown.escape)': 'closeZoom()' },
   template: `
     <app-floating-window
+      class="text-window"
       [class.flash-a]="flashing() && flash() % 2 === 1"
       [class.flash-b]="flashing() && flash() % 2 === 0"
       [style.width.px]="width()"
@@ -190,7 +192,13 @@ const FLASH_MS = 900;
             </button>
           </div>
           @if (unsaved()) {
-            <app-unsaved-text [maySave]="maySave()" (settled)="settled.emit($event)" />
+            <app-unsaved-text
+              [maySave]="maySave()"
+              [why]="why()"
+              [thing]="handout()"
+              [typed]="unsaved()"
+              (settled)="settled.emit($event)"
+            />
           }
         </div>
       } @else {
@@ -405,6 +413,8 @@ export class HandoutWindow {
   /** What was typed in it and could not be saved, and whether it can be now. */
   readonly unsaved = input<HandoutTexts | null>(null);
   readonly maySave = input(false);
+  /** Why it is not saved. */
+  readonly why = input<UnsavedWhy>('away');
   /** The GM saves or discards what was not saved. */
   readonly settled = output<Settled>();
 

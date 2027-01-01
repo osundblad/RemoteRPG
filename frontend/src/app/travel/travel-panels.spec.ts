@@ -90,6 +90,7 @@ function setup(
     editSite: vi.fn(),
     typeSite: vi.fn(),
     unsavedOf: () => ({ gmText: 'Four bears' }),
+    unsavedWhy: () => 'away',
     settleUnsaved: vi.fn(),
     setSiteHidden: vi.fn(),
     deleteSite: vi.fn(),
@@ -130,6 +131,7 @@ function setup(
   };
   const store = {
     maySaveTexts: () => true,
+    unsavedIds: () => new Set(['cave']),
     boardOfGm: signal(true),
     isGm: signal(true),
     me: signal({ participantId: 'p1', sessionId: 's1' }),
@@ -266,6 +268,7 @@ describe('SiteList', () => {
     const { host, button } = show(SiteList);
     const rows = [...host.querySelectorAll('li')];
     expect(rows.map((r) => r.querySelector('.name')!.textContent)).toEqual(['Bear cave', 'Weis']);
+    expect(rows.map((r) => !!r.querySelector('app-unsaved-mark'))).toEqual([true, false]);
     rows[0].dispatchEvent(new MouseEvent('dblclick'));
     expect(travel.open).toHaveBeenCalledExactlyOnceWith('cave');
     button('Stop hiding Bear cave')!.click();

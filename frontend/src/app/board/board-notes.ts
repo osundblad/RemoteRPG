@@ -34,6 +34,7 @@ import { NoteEdit, NoteWindow } from './note-window';
         [focusTitle]="note.id === placedNoteId()"
         [zIndex]="zIndex(note.id)"
         [unsaved]="noteCommands.unsavedOf(note.id)"
+        [why]="noteCommands.unsavedWhy(note.id)"
         [maySave]="store.maySaveTexts()"
         (settled)="noteCommands.settleUnsaved(note.id, $event)"
         (focused)="bringToFront(note.id)"
@@ -91,6 +92,10 @@ export class BoardNotes {
   open(id: string): void {
     this.openIds.update((ids) => (ids.includes(id) ? ids : [...ids, id]));
     this.bringToFront(id);
+  }
+
+  isOpen(id: string): boolean {
+    return this.openIds().includes(id);
   }
 
   /** A note just placed: its window opens with the cursor in the title. */

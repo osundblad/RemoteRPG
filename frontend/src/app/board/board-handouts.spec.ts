@@ -78,6 +78,7 @@ describe('BoardHandouts', () => {
       leave: vi.fn(),
       unsavedOf: vi.fn((): HandoutTexts | null => null),
       settleUnsaved: vi.fn(),
+      unsavedWhy: () => 'away',
       allSaved: vi.fn(() => true),
       open: vi.fn(() => true),
       remove: vi.fn(),

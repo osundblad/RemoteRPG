@@ -9,6 +9,7 @@ import {
   signal,
   viewChild,
 } from '@angular/core';
+import type { UnsavedWhy } from '../core/board.store';
 import { LimitsService } from '../core/limits';
 import { MarkdownPipe } from '../core/markdown.pipe';
 import { SiteType, TravelSite } from '../core/models';
@@ -29,6 +30,7 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
   imports: [FloatingWindow, Icon, MarkdownPipe, UnsavedText],
   template: `
     <app-floating-window
+      class="text-window"
       [name]="nameOf(editable() ? { type: site().type, name: name() } : site())"
       closeLabel="Close site"
       [startX]="startX()"
@@ -138,7 +140,13 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
             </button>
           </div>
           @if (unsaved()) {
-            <app-unsaved-text [maySave]="maySave()" (settled)="settled.emit($event)" />
+            <app-unsaved-text
+              [maySave]="maySave()"
+              [why]="why()"
+              [thing]="site()"
+              [typed]="unsaved()"
+              (settled)="settled.emit($event)"
+            />
           }
         </div>
       } @else {
@@ -233,6 +241,8 @@ export class SiteWindow {
   /** What was typed in it and could not be saved, and whether it can be now. */
   readonly unsaved = input<SiteTexts | null>(null);
   readonly maySave = input(false);
+  /** Why it is not saved. */
+  readonly why = input<UnsavedWhy>('away');
   /** The GM saves or discards what was not saved. */
   readonly settled = output<Settled>();
 

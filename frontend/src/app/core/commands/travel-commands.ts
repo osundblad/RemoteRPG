@@ -11,8 +11,9 @@ import {
   partyOf,
   firstParty,
 } from '../../travel/parties';
+import { siteName } from '../../travel/site-kinds';
 import { BoardState, withTravel } from '../board-state';
-import { BoardStore, EditOf } from '../board.store';
+import { BoardStore, EditOf, siteKey, UnsavedWhy } from '../board.store';
 import { isHexes } from '../hexes';
 import {
   NewTravelMap,
@@ -249,6 +250,10 @@ export class TravelCommands {
     return this.store.unsavedOf(this.siteKey(mapId, id));
   }
 
+  unsavedWhy(mapId: string, id: string): UnsavedWhy {
+    return this.store.unsavedWhy(this.siteKey(mapId, id));
+  }
+
   /** Whether it may be shown to the players from a list: not while they would get another text than was typed. */
   allSaved(mapId: string, id: string): boolean {
     return this.store.allSaved(this.siteKey(mapId, id));
@@ -263,13 +268,15 @@ export class TravelCommands {
   }
 
   private siteKey(mapId: string, id: string): string {
-    return `map/${mapId}/travel/site/${id}`;
+    return siteKey(mapId, id);
   }
 
   private editOf(mapId: string, id: string): EditOf<SiteChange> {
     const on = (board: BoardState) =>
       board.maps.find((m) => m.id === mapId)?.travel?.sites.find((site) => site.id === id);
     return {
+      what: { kind: 'site', id, mapId },
+      name: (site) => siteName(site as TravelSite),
       on,
       save: (edit) => {
         const board = this.store.board();
