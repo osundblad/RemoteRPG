@@ -6,7 +6,6 @@ import {
   input,
   output,
   signal,
-  untracked,
   viewChild,
 } from '@angular/core';
 import { LimitsService } from '../core/limits';
@@ -17,6 +16,7 @@ import type { SiteEdit } from '../pages/board/board-travel';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { FloatingWindow } from '../ui/floating-window';
 import { Icon } from '../ui/icon';
+import { seedTexts, Settled, UnsavedText } from '../ui/unsaved-text';
 import { SITE_KINDS, siteKind, siteName } from './site-kinds';
 
 /**
@@ -25,7 +25,7 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
  */
 @Component({
   selector: 'app-site-window',
-  imports: [FloatingWindow, Icon, MarkdownPipe],
+  imports: [FloatingWindow, Icon, MarkdownPipe, UnsavedText],
   template: `
     <app-floating-window
       [name]="nameOf(editable() ? { type: site().type, name: name() } : site())"
@@ -135,6 +135,9 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
               <app-icon name="trash" [size]="16" />
             </button>
           </div>
+          @if (unsaved()) {
+            <app-unsaved-text [maySave]="maySave()" (settled)="settled.emit($event)" />
+          }
         </div>
       } @else {
         <div class="content">
@@ -225,6 +228,12 @@ export class SiteWindow {
   /** Put the cursor in the name when the window opens, for a site just made. */
   readonly focusName = input(false);
 
+  /** What was typed in it and could not be saved, and whether it can be now. */
+  readonly unsaved = input<SiteTexts | null>(null);
+  readonly maySave = input(false);
+  /** The GM saves or discards what was not saved. */
+  readonly settled = output<Settled>();
+
   /** The GM types: what the fields typed in say now. */
   readonly typed = output<SiteTexts>();
   readonly changed = output<SiteEdit>();
@@ -268,18 +277,10 @@ export class SiteWindow {
   }
 
   constructor() {
-    let seededId: string | null = null;
-    effect(() => {
-      const site = this.site();
-      if (site.id === seededId) {
-        return;
-      }
-      seededId = site.id;
-      untracked(() => {
-        this.name.set(site.name);
-        this.playerText.set(site.playerText);
-        this.gmText.set(site.gmText ?? '');
-      });
+    seedTexts(this.site, this.unsaved, (site) => {
+      this.name.set(site.name);
+      this.playerText.set(site.playerText);
+      this.gmText.set(site.gmText ?? '');
     });
     effect(() => {
       const input = this.nameInput()?.nativeElement;

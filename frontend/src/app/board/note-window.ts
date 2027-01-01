@@ -13,6 +13,7 @@ import type { NoteTexts } from '../core/commands/note-commands';
 import { MarkdownPipe } from '../core/markdown.pipe';
 import { Note } from '../core/models';
 import { Icon } from '../ui/icon';
+import { seedTexts, Settled, UnsavedText } from '../ui/unsaved-text';
 import { FloatingWindow } from '../ui/floating-window';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { LimitsService } from '../core/limits';
@@ -29,7 +30,7 @@ export interface NoteEdit {
  */
 @Component({
   selector: 'app-note-window',
-  imports: [FloatingWindow, MarkdownPipe, Icon],
+  imports: [FloatingWindow, MarkdownPipe, Icon, UnsavedText],
   template: `
     <app-floating-window
       [name]="(isGm() ? title() : note().title) || 'Note'"
@@ -91,6 +92,9 @@ export interface NoteEdit {
           >
             <app-icon name="trash" [size]="16" />
           </button>
+          @if (unsaved()) {
+            <app-unsaved-text [maySave]="maySave()" (settled)="settled.emit($event)" />
+          }
         </div>
       } @else {
         <div class="content reader">
@@ -165,6 +169,12 @@ export class NoteWindow {
   /** Stacking order among the open note windows; the most recently used one is in front. */
   readonly zIndex = input(50);
 
+  /** What was typed in it and could not be saved, and whether it can be now. */
+  readonly unsaved = input<NoteTexts | null>(null);
+  readonly maySave = input(false);
+  /** The GM saves or discards what was not saved. */
+  readonly settled = output<Settled>();
+
   /** The GM types: what the field typed in says now. */
   readonly typed = output<NoteTexts>();
   readonly changed = output<NoteEdit>();
@@ -191,20 +201,10 @@ export class NoteWindow {
       }
     });
 
-    // Reseed the editor only when the note identity changes.
-    let seededId: string | null = null;
-    effect(() => {
-      const note = this.note();
-      if (note.id === seededId) {
-        return;
-      }
-      seededId = note.id;
-      untracked(() => {
-        this.title.set(note.title);
-        this.playerText.set(note.playerText);
-        this.gmText.set(note.gmText ?? '');
-        this.revealed.set(note.revealed);
-      });
+    seedTexts(this.note, this.unsaved, (note) => {
+      this.title.set(note.title);
+      this.playerText.set(note.playerText);
+      this.gmText.set(note.gmText ?? '');
     });
     // Revealed or hidden from elsewhere (the note list): follow it, so an edit here does not undo it.
     effect(() => {

@@ -16,6 +16,7 @@ import { MarkdownPipe } from '../core/markdown.pipe';
 import { Handout, ImageInfo, ImageUrlBuilder, Participant } from '../core/models';
 import { FloatingWindow } from '../ui/floating-window';
 import { Icon } from '../ui/icon';
+import { seedTexts, Settled, UnsavedText } from '../ui/unsaved-text';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { ImageSelector } from './image-selector';
 import { LimitsService } from '../core/limits';
@@ -44,7 +45,7 @@ const FLASH_MS = 900;
  */
 @Component({
   selector: 'app-handout-window',
-  imports: [FloatingWindow, MarkdownPipe, Icon, ImageSelector],
+  imports: [FloatingWindow, MarkdownPipe, Icon, ImageSelector, UnsavedText],
   host: { '(document:keydown.escape)': 'closeZoom()' },
   template: `
     <app-floating-window
@@ -185,6 +186,9 @@ const FLASH_MS = 900;
               <app-icon name="trash" [size]="16" />
             </button>
           </div>
+          @if (unsaved()) {
+            <app-unsaved-text [maySave]="maySave()" (settled)="settled.emit($event)" />
+          }
         </div>
       } @else {
         <div class="content reader">
@@ -395,6 +399,12 @@ export class HandoutWindow {
   /** Counts the times the handout was opened again while its window was open: each makes it stand out. */
   readonly flash = input(0);
 
+  /** What was typed in it and could not be saved, and whether it can be now. */
+  readonly unsaved = input<HandoutTexts | null>(null);
+  readonly maySave = input(false);
+  /** The GM saves or discards what was not saved. */
+  readonly settled = output<Settled>();
+
   /** The GM types: what the field typed in says now. */
   readonly typed = output<HandoutTexts>();
   /** What the GM changed other than by typing. */
@@ -432,18 +442,10 @@ export class HandoutWindow {
         setTimeout(() => input.select());
       }
     });
-    let seededId: string | null = null;
-    effect(() => {
-      const handout = this.handout();
-      if (handout.id === seededId) {
-        return;
-      }
-      seededId = handout.id;
-      untracked(() => {
-        this.title.set(handout.title);
-        this.playerText.set(handout.playerText);
-        this.gmText.set(handout.gmText ?? '');
-      });
+    seedTexts(this.handout, this.unsaved, (handout) => {
+      this.title.set(handout.title);
+      this.playerText.set(handout.playerText);
+      this.gmText.set(handout.gmText ?? '');
     });
     let flashTimer: ReturnType<typeof setTimeout> | undefined;
     effect((onCleanup) => {

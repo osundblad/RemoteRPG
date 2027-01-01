@@ -6,7 +6,7 @@ import { Subject } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { BoardStore } from '../core/board.store';
 import { CampaignImages } from '../core/commands/campaign-images';
-import { HandoutCommands } from '../core/commands/handout-commands';
+import { HandoutCommands, HandoutTexts } from '../core/commands/handout-commands';
 import { HandoutReads } from '../core/handout-reads';
 import { DiscordChannel } from '../core/discord-channel.service';
 import { DiscordSettings, Handout, Participant } from '../core/models';
@@ -67,6 +67,7 @@ describe('BoardHandouts', () => {
       isGm: signal(isGm),
       imageUrl: (id: string) => `/img/${id}`,
       openedHandouts: new Subject<Handout>(),
+      maySaveTexts: () => true,
       ...boardErrors(),
     };
     const commands = {
@@ -74,6 +75,8 @@ describe('BoardHandouts', () => {
       update: vi.fn(),
       flush: vi.fn(),
       leave: vi.fn(),
+      unsavedOf: vi.fn((): HandoutTexts | null => null),
+      settleUnsaved: vi.fn(),
       open: vi.fn(() => true),
       remove: vi.fn(),
     };
@@ -184,6 +187,20 @@ describe('BoardHandouts', () => {
       const [editor] = windows();
       expect(editor.handout().id).toBe(id);
       expect(editor.focusTitle()).toBe(true);
+    });
+
+    it('has the GM save or discard what could not be saved', () => {
+      const { fixture, manager, windows, commands } = setup([handout('h1', 'Letter')]);
+      commands.unsavedOf.mockReturnValue({ playerText: 'Dear Sir' });
+      manager.open('h1');
+      windows();
+      const host = fixture.nativeElement as HTMLElement;
+      expect(host.querySelector('textarea')!.value).toBe('Dear Sir');
+      host.querySelectorAll<HTMLButtonElement>('app-unsaved-text button').forEach((b) => b.click());
+      expect(commands.settleUnsaved.mock.calls).toEqual([
+        ['h1', 'save'],
+        ['h1', 'discard'],
+      ]);
     });
 
     it('saves what was typed as a field is left, and has what waits go at once as the window is closed', () => {

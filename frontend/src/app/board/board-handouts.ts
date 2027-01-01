@@ -107,6 +107,9 @@ export function readerPlace(
         [focusTitle]="handout.id === addedId()"
         [zIndex]="zIndex(handout.id)"
         [flash]="flashes()[handout.id] ?? 0"
+        [unsaved]="commands.unsavedOf(handout.id)"
+        [maySave]="store.maySaveTexts()"
+        (settled)="commands.settleUnsaved(handout.id, $event)"
         (focused)="bringToFront(handout.id)"
         (typed)="commands.type(handout.id, $event)"
         (changed)="save(handout.id, $event)"
@@ -121,7 +124,7 @@ export function readerPlace(
 })
 export class BoardHandouts {
   protected readonly commands = inject(HandoutCommands);
-  private readonly store = inject(BoardStore);
+  protected readonly store = inject(BoardStore);
   private readonly images = inject(CampaignImages);
   private readonly reads = inject(HandoutReads);
   private readonly sizes = inject(PictureSizes);

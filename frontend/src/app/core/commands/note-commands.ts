@@ -83,17 +83,28 @@ export class NoteCommands {
     }
   }
 
+  /** What the GM typed in a note of the shown map and could not be saved, as the board was away; they save or discard it themselves. */
+  unsavedOf(noteId: string): NoteTexts | null {
+    return this.store.unsavedOf(this.keyOf(this.store.activeMap()?.id, noteId));
+  }
+
+  settleUnsaved(noteId: string, settled: 'save' | 'discard'): void {
+    if (settled === 'save') {
+      this.store.saveUnsaved(this.keyOf(this.store.activeMap()?.id, noteId));
+    } else {
+      this.store.discardUnsaved(this.keyOf(this.store.activeMap()?.id, noteId));
+    }
+  }
+
   private keyOf(mapId: string | undefined, noteId: string): string {
     return `map/${mapId}/note/update/${noteId}`;
   }
 
   private editOf(mapId: string, noteId: string): EditOf<NoteChange> {
-    const mapOn = (board: BoardState) => board.maps.find((m) => m.id === mapId);
-    const on = (board: BoardState) => mapOn(board)?.notes.find((n) => n.id === noteId);
+    const on = (board: BoardState) =>
+      board.maps.find((m) => m.id === mapId)?.notes.find((n) => n.id === noteId);
     return {
       on,
-      readers: (board) => (mapOn(board)?.revealed && on(board)?.revealed ? 'all' : []),
-      hide: { revealed: false },
       save: (edit) => {
         const board = this.store.board();
         this.saveNote(mapId, board ? on(board) : undefined, edit);

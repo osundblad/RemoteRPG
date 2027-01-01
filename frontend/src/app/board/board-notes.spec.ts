@@ -22,6 +22,7 @@ describe('BoardNotes', () => {
   let flushNoteUpdate: ReturnType<typeof vi.fn>;
   let typeNote: ReturnType<typeof vi.fn>;
   let leaveNote: ReturnType<typeof vi.fn>;
+  let settleUnsaved: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     updateNote = vi.fn();
@@ -29,12 +30,17 @@ describe('BoardNotes', () => {
     flushNoteUpdate = vi.fn();
     typeNote = vi.fn();
     leaveNote = vi.fn();
+    settleUnsaved = vi.fn();
   });
 
   function create(notes: Note[] = [note('a', 'Altar'), note('b', 'Bridge', true)]) {
     TestBed.configureTestingModule({
       providers: [
-        ...provideBoardStore({ updateNote, removeNote, flushNoteUpdate, typeNote, leaveNote }),
+        ...provideBoardStore({
+          ...{ updateNote, removeNote, flushNoteUpdate, typeNote, leaveNote, settleUnsaved },
+          unsavedOf: (id: string) => (id === 'b' ? { title: 'Brid' } : null),
+          maySaveTexts: () => true,
+        }),
       ],
     });
     const fixture = TestBed.createComponent(BoardNotes);
@@ -109,6 +115,17 @@ describe('BoardNotes', () => {
       { undoId: removeNote.mock.calls[0][1], label: 'Altar', again: expect.any(Function) },
     ]);
     expect(windows()).toEqual([]);
+  });
+
+  it('has the GM save what could not be saved, in the window of its note only', () => {
+    const { notesOf, windows, root } = create();
+    notesOf.open('a');
+    notesOf.open('b');
+    windows();
+    const save = root.querySelectorAll<HTMLButtonElement>('app-unsaved-text button:first-of-type');
+    expect(save).toHaveLength(1);
+    save[0].click();
+    expect(settleUnsaved.mock.calls).toEqual([['b', 'save']]);
   });
 
   it('saves a note as the GM leaves its field, and has what waits go at once as they close it or change map', () => {

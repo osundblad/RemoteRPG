@@ -34,6 +34,7 @@ import { firstParty, partyById, partyOf } from '../../travel/parties';
 import { TokenUploads } from '../../tokens/token-uploads.service';
 import { siteName } from '../../travel/site-kinds';
 import { NoticeService } from '../../ui/notices';
+import type { Settled } from '../../ui/unsaved-text';
 import { BoardUndo } from './board-undo';
 import { lazyBoardView } from './board-view';
 
@@ -519,6 +520,16 @@ export class BoardTravel {
   /** GM: types in a site, which is saved after a pause or as the field is left. */
   typeSite(id: string, texts: SiteTexts): void {
     this.withMap((mapId) => this.commands.typeSite(mapId, id, texts));
+  }
+
+  /** What the GM typed in a site of the map shown and could not be saved. */
+  unsavedOf(id: string): SiteTexts | null {
+    const mapId = this.store.activeMapId();
+    return mapId ? this.commands.unsavedOf(mapId, id) : null;
+  }
+
+  settleUnsaved(id: string, settled: Settled): void {
+    this.withMap((mapId) => this.commands.settleUnsaved(mapId, id, settled));
   }
 
   /** GM: changes what a site is, says or leads to. */

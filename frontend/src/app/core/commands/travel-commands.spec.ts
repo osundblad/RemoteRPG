@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Observable, of, Subject } from 'rxjs';
+import { Observable, of } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   TRAVEL_TIMES,
@@ -321,30 +321,27 @@ describe('TravelCommands', () => {
       expect(now()).toMatchObject({ hidden: false, playerText: 'A hole' });
     });
 
-    it('sends no click on a site that could not be sent, and hides it with a text for fewer players', async () => {
+    it('hides a site without the text that could not be saved, which the GM saves or discards', async () => {
       const { commands, store, sent, site, lose, reconnect } = await typing();
-      commands.do('m1', { does: 'explore', hexes: [site.hex], explored: true });
       const board = store.board()!;
       lose();
       commands.typeSite('m1', site.id, { playerText: 'A trap' });
-      commands.setSiteHidden('m1', site.id, true);
       load = of(board as unknown as BoardSnapshot);
       await reconnect();
-      expect(sent.filter((c) => c.destination.includes('travel/site'))).toEqual([
+      const ofSite = () => sent.splice(0).filter((c) => c.destination.includes('travel/site'));
+      ofSite();
+      commands.setSiteHidden('m1', site.id, true);
+      expect(ofSite()).toEqual([
         { destination: 'map/m1/travel/site/hidden', body: { siteId: site.id, hidden: true } },
+      ]);
+      expect(commands.unsavedOf('m1', site.id)).toEqual({ playerText: 'A trap' });
+      commands.settleUnsaved('m1', site.id, 'save');
+      expect(ofSite()).toEqual([
         {
           destination: 'map/m1/travel/site',
-          body: expect.objectContaining({ playerText: 'A trap' }) as unknown,
+          body: expect.objectContaining({ playerText: 'A trap', hidden: true }) as unknown,
         },
       ]);
-
-      load = new Subject();
-      lose();
-      await reconnect();
-      commands.typeSite('m1', site.id, { playerText: 'A hole' });
-      sent.length = 0;
-      commands.setSiteHidden('m1', site.id, false);
-      expect(sent).toEqual([]);
     });
 
     it('changes a site as it is by then, with what was typed in it', async () => {

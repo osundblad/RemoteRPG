@@ -8,6 +8,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
+import { BoardStore } from '../core/board.store';
 import { NoteCommands } from '../core/commands/note-commands';
 import { Note } from '../core/models';
 import { NoteEdit, NoteWindow } from './note-window';
@@ -32,6 +33,9 @@ import { NoteEdit, NoteWindow } from './note-window';
         [startY]="windowStart(note.id).y"
         [focusTitle]="note.id === placedNoteId()"
         [zIndex]="zIndex(note.id)"
+        [unsaved]="noteCommands.unsavedOf(note.id)"
+        [maySave]="store.maySaveTexts()"
+        (settled)="noteCommands.settleUnsaved(note.id, $event)"
         (focused)="bringToFront(note.id)"
         (typed)="noteCommands.typeNote(note.id, $event)"
         (changed)="save(note.id, $event)"
@@ -44,6 +48,7 @@ import { NoteEdit, NoteWindow } from './note-window';
 })
 export class BoardNotes {
   protected readonly noteCommands = inject(NoteCommands);
+  protected readonly store = inject(BoardStore);
 
   /** The notes of the map shown. */
   readonly notes = input.required<readonly Note[]>();

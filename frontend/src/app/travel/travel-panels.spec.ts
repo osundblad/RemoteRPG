@@ -89,6 +89,8 @@ function setup(
     bringToFront: vi.fn(),
     editSite: vi.fn(),
     typeSite: vi.fn(),
+    unsavedOf: () => ({ gmText: 'Four bears' }),
+    settleUnsaved: vi.fn(),
     setSiteHidden: vi.fn(),
     deleteSite: vi.fn(),
     setExploredAround: vi.fn(),
@@ -127,6 +129,7 @@ function setup(
     takeEveryone: vi.fn(),
   };
   const store = {
+    maySaveTexts: () => true,
     isGm: signal(true),
     me: signal({ participantId: 'p1', sessionId: 's1' }),
     board: signal<Partial<Record<'maps' | 'rests' | 'resources', unknown[]>>>({
@@ -401,6 +404,8 @@ describe('SiteWindows', () => {
     ]);
     button('Go to map')!.click();
     expect(store.selectMap).toHaveBeenCalledWith('m2');
+    button('Discard')!.click();
+    expect(travel.settleUnsaved).toHaveBeenCalledWith('cave', 'discard');
     button('Move')!.click();
     expect(travel.startPlacing).toHaveBeenCalledWith('cave');
     button('Delete site')!.click();

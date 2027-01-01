@@ -43,6 +43,8 @@ function setup(
     flushSite: vi.fn(),
     flushSites: vi.fn(),
     typeSite: vi.fn(),
+    unsavedOf: vi.fn(() => ({ gmText: 'Wolves' })),
+    settleUnsaved: vi.fn(),
     setSiteHidden: vi.fn(),
     setRules: vi.fn(),
     setPartyLook: vi.fn(),
@@ -208,6 +210,10 @@ describe('BoardTravel', () => {
     const { travel, commands, activeMapId } = setup({ sites: [travelSite()] });
     travel.typeSite('weis', { gmText: 'Wolves' });
     expect(commands.typeSite).toHaveBeenCalledWith('m1', 'weis', { gmText: 'Wolves' });
+    expect(travel.unsavedOf('weis')).toEqual({ gmText: 'Wolves' });
+    expect(commands.unsavedOf).toHaveBeenCalledWith('m1', 'weis');
+    travel.settleUnsaved('weis', 'save');
+    expect(commands.settleUnsaved).toHaveBeenCalledWith('m1', 'weis', 'save');
     TestBed.tick();
     commands.flushSites.mockClear();
     activeMapId.set('m2');

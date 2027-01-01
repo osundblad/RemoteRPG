@@ -244,27 +244,28 @@ export class TravelCommands {
     this.store.saveEdit(this.siteKey(mapId, id), edit, this.editOf(mapId, id));
   }
 
+  /** What the GM typed in a site and could not be saved, as the board was away; they save or discard it themselves. */
+  unsavedOf(mapId: string, id: string): SiteTexts | null {
+    return this.store.unsavedOf(this.siteKey(mapId, id));
+  }
+
+  settleUnsaved(mapId: string, id: string, settled: 'save' | 'discard'): void {
+    if (settled === 'save') {
+      this.store.saveUnsaved(this.siteKey(mapId, id));
+    } else {
+      this.store.discardUnsaved(this.siteKey(mapId, id));
+    }
+  }
+
   private siteKey(mapId: string, id: string): string {
     return `map/${mapId}/travel/site/${id}`;
   }
 
   private editOf(mapId: string, id: string): EditOf<SiteChange> {
-    const mapOn = (board: BoardState) => board.maps.find((m) => m.id === mapId);
-    const on = (board: BoardState) => mapOn(board)?.travel?.sites.find((site) => site.id === id);
+    const on = (board: BoardState) =>
+      board.maps.find((m) => m.id === mapId)?.travel?.sites.find((site) => site.id === id);
     return {
       on,
-      readers: (board) => {
-        const map = mapOn(board);
-        const site = on(board);
-        const seen =
-          map?.revealed &&
-          map.travel &&
-          site &&
-          !site.hidden &&
-          Land.of(map.travel).isExplored(site.hex);
-        return seen ? 'all' : [];
-      },
-      hide: { hidden: true },
       save: (edit) => {
         const board = this.store.board();
         this.saveEdited(mapId, board ? on(board) : undefined, edit);

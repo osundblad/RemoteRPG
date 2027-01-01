@@ -65,6 +65,38 @@ describe('NoteWindow', () => {
     expect(changes).toEqual([{ title: 'Altar of bones' }]);
   });
 
+  it('shows what was not saved, to save once the board is back or to discard', () => {
+    const { fixture, el } = setup({ title: 'Altar' });
+    const settled: string[] = [];
+    fixture.componentInstance.settled.subscribe((what) => settled.push(what));
+    const title = () => (el.querySelector('input[type=text]') as HTMLInputElement).value;
+    const button = (text: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>('app-unsaved-text button')].find(
+        (b) => b.textContent.trim() === text,
+      )!;
+    expect(el.querySelector('app-unsaved-text')).toBeNull();
+
+    fixture.componentRef.setInput('unsaved', { title: 'Tomb' });
+    fixture.detectChanges();
+    expect(title()).toBe('Altar'); // typed in the window itself, it has it already
+    expect(button('Save').disabled).toBe(true);
+    button('Discard').click();
+
+    fixture.componentRef.setInput('maySave', true);
+    fixture.detectChanges();
+    button('Save').click();
+    expect(settled).toEqual(['discard', 'save']);
+
+    const { id, ...note } = fixture.componentInstance.note();
+    fixture.componentRef.setInput('note', { ...note, id: `${id}-2` }); // as a window opened again
+    fixture.detectChanges();
+    expect(title()).toBe('Tomb');
+    fixture.componentRef.setInput('unsaved', null);
+    fixture.detectChanges();
+    expect(title()).toBe('Altar');
+    expect(el.querySelector('app-unsaved-text')).toBeNull();
+  });
+
   it('puts the cursor in the title when asked to, and only then', async () => {
     const titleOf = (el: HTMLElement) => el.querySelector('input[type=text]');
 

@@ -13,8 +13,8 @@ export type HandoutTexts = Partial<Pick<UpdateHandoutCommand, 'title' | 'playerT
 type HandoutChange = Partial<Omit<UpdateHandoutCommand, 'handoutId'>>;
 
 /**
- * GM: the campaign's handouts. What is typed in them is saved once the GM pauses or leaves the field. Only the GM sends these; the server
- * refuses them from players.
+ * GM: the campaign's handouts. What is typed in them is saved once the GM pauses or leaves the field. Only the GM
+ * sends these; the server refuses them from players.
  */
 @Injectable({ providedIn: 'root' })
 export class HandoutCommands {
@@ -53,6 +53,19 @@ export class HandoutCommands {
     this.store.saveEdit(this.keyOf(handoutId), edit, this.editOf(handoutId));
   }
 
+  /** What the GM typed in a handout and could not be saved, as the board was away; they save or discard it themselves. */
+  unsavedOf(handoutId: string): HandoutTexts | null {
+    return this.store.unsavedOf(this.keyOf(handoutId));
+  }
+
+  settleUnsaved(handoutId: string, settled: 'save' | 'discard'): void {
+    if (settled === 'save') {
+      this.store.saveUnsaved(this.keyOf(handoutId));
+    } else {
+      this.store.discardUnsaved(this.keyOf(handoutId));
+    }
+  }
+
   private keyOf(handoutId: string): string {
     return `handout/update/${handoutId}`;
   }
@@ -61,11 +74,6 @@ export class HandoutCommands {
     const on = (board: BoardState) => board.handouts?.find((h) => h.id === handoutId);
     return {
       on,
-      readers: (board) => {
-        const handout = on(board);
-        return !handout?.revealed ? [] : handout.toAll ? 'all' : (handout.players ?? []);
-      },
-      hide: { revealed: false },
       save: (edit) => {
         const board = this.store.board();
         this.save(board ? on(board) : undefined, edit);
@@ -111,7 +119,7 @@ export class HandoutCommands {
 
   /**
    * Opens a handout on the screens of the players it is for, revealing it first if it is hidden. Not while the
-   * board is away, as they would see what the server has rather than what is here; whether it did.
+   * board is away or what was typed in it is not saved, as they would see another text than is here; whether it did.
    */
   open(handoutId: string): boolean {
     this.flush(handoutId); // what they see is what was typed last
