@@ -22,9 +22,14 @@ export class TimeCommands {
 
   /** GM: saves how the campaign keeps its time; {@code time.now} starts it, the first time it is kept. */
   async saveTime(time: GameTime): Promise<GameTime> {
-    const saved = await firstValueFrom(this.http.put<GameTime>(`${this.base()}/time`, time));
-    this.store.updateBoard((board) => ({ ...board, settings: { ...board.settings, time: saved } }));
-    return saved;
+    return this.store.saveInCampaign(
+      () => this.http.put<GameTime>(`${this.base()}/time`, time),
+      (saved) =>
+        this.store.updateBoard((board) => ({
+          ...board,
+          settings: { ...board.settings, time: saved },
+        })),
+    );
   }
 
   /** GM: moves the time on (or back) by some seconds, or to a time. Rejects with the server's error. */

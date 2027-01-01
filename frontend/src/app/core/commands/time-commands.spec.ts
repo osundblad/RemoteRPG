@@ -1,6 +1,7 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { firstValueFrom, Observable } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { BoardStore } from '../board.store';
 import { BoardState } from '../board-state';
@@ -13,6 +14,11 @@ function setup() {
   const store = {
     requireSessionId: () => 's1',
     updateBoard: vi.fn((change: (b: BoardState) => BoardState) => (board = change(board))),
+    saveInCampaign: async <T>(save: () => Observable<T>, show: (saved: T) => void) => {
+      const saved = await firstValueFrom(save());
+      show(saved);
+      return saved;
+    },
   };
   TestBed.configureTestingModule({
     providers: [

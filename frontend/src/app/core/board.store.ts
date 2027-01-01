@@ -1825,6 +1825,23 @@ export class BoardStore {
     return mapId;
   }
 
+  /**
+   * Saves something of the campaign entered and hands the answer to {@code show}, unless another campaign has been
+   * entered by then: what was saved in one must not be shown, and saved again, in the other. Gives the answer; rejects
+   * with the server's error.
+   */
+  async saveInCampaign<T>(
+    save: (campaign: string) => Observable<T>,
+    show: (saved: T) => void,
+  ): Promise<T> {
+    const campaign = this.requireSessionId();
+    const saved = await firstValueFrom(save(campaign));
+    if (this.me()?.sessionId === campaign) {
+      show(saved);
+    }
+    return saved;
+  }
+
   /** Changes the board shown; while there is none (before a campaign is entered, or after it is left), nothing. */
   updateBoard(change: (board: BoardState) => BoardState): void {
     this.board.update((board) => (board ? change(board) : board));

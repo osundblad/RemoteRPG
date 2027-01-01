@@ -305,16 +305,16 @@ export class BoardTravel {
     }
   }
 
-  setPartyLook(id: string, look: Partial<Pick<TravelParty, 'name' | 'imageId'>>): void {
-    const { name, imageId } = look;
-    if (imageId !== undefined) {
-      this.pictures.set(this.partyPicture(id), imageId);
+  /** Gives a party of the map shown another name or another picture (null for none), one at a time. */
+  setPartyLook(id: string, look: { name: string } | { imageId: string | null }): void {
+    if ('imageId' in look) {
+      this.pictures.set(this.partyPicture(id), look.imageId);
+      return;
     }
     const party = this.partyOf(this.store.activeMap()?.id, id);
-    if (name !== undefined && party) {
-      this.withMap((mapId) =>
-        this.commands.setPartyLook(mapId, { id, name, imageId: party.imageId }),
-      );
+    if (party) {
+      const { imageId } = party;
+      this.withMap((mapId) => this.commands.setPartyLook(mapId, { id, name: look.name, imageId }));
     }
   }
 
