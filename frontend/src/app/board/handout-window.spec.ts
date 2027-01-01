@@ -162,6 +162,23 @@ describe('HandoutWindow', () => {
     expect(title.value).toBe('Letter from the duke');
   });
 
+  it('hints at the title it was made with, which it keeps when none is typed', () => {
+    const { fixture, el, edits, typed, type, set, check, tick } = setup({ title: 'Handout 2' });
+    const title = el.querySelector<HTMLInputElement>('input[type=text]')!;
+    expect([title.value, title.placeholder]).toEqual(['', 'Handout 2']);
+    type(title, 'L');
+    type(title, '');
+    expect(typed.at(-1)).toEqual({ title: 'Handout 2' });
+    fixture.componentRef.setInput('held', { title: 'Handout 2' });
+    set({ title: 'Handout 2', gmText: 'x' });
+    expect(title.value).toBe('');
+    tick(check('Revealed to players'));
+    expect(edits.at(-1)).toMatchObject({ title: 'Handout 2', revealed: true });
+    fixture.componentRef.setInput('held', null);
+    set({ title: 'Letter' });
+    expect([title.value, title.placeholder]).toEqual(['Letter', 'Handout']);
+  });
+
   it('reveals it, and tells the GM that the players see the changes when a field is left', () => {
     const { el, edits, check, tick, set } = setup({});
     expect(el.textContent).not.toContain('Players see changes when you leave the field');

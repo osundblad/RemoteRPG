@@ -66,7 +66,9 @@ describe('seedTexts', () => {
     const held = signal<Partial<Thing> | null>(null);
     const title = signal('');
     const gmText = signal('');
-    TestBed.runInInjectionContext(() => seedTexts(thing, unsaved, held, { title, gmText }));
+    TestBed.runInInjectionContext(() =>
+      seedTexts(thing, unsaved, held, { title, gmText }, () => 'Note'),
+    );
     TestBed.tick();
     /** The board has the texts now. */
     const board = (texts: Partial<Thing>) => {
@@ -110,6 +112,25 @@ describe('seedTexts', () => {
     board({ title: typed });
     board({ title: name });
     expect(title()).toBe(typed);
+  });
+
+  it('follows another GM who names what this one left without a name', () => {
+    const { title, board } = setup();
+    title.set('');
+    board({ title: '' });
+    board({ title: 'Note' });
+    board({ title: 'Theirs' });
+    expect(title()).toBe('Theirs');
+  });
+
+  it('leaves a name nobody gave out of the field, to be its hint', () => {
+    const { thing, title, board } = setup();
+    thing.set({ id: 'n2', title: 'Note', gmText: 'Note' });
+    TestBed.tick();
+    expect(title()).toBe('');
+    board({ title: 'Theirs' });
+    board({ title: 'Note' });
+    expect(title()).toBe('');
   });
 
   it('shows what is not saved, also when that turns up later, and the board once it is discarded', () => {

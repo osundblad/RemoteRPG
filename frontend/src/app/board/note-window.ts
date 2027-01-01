@@ -15,6 +15,7 @@ import type { UnsavedWhy } from '../core/board.store';
 import { MarkdownPipe } from '../core/markdown.pipe';
 import { Note } from '../core/models';
 import { Icon } from '../ui/icon';
+import { UNNAMED_NOTE } from '../core/sent-texts';
 import { seedTexts, Settled, UnsavedText } from '../ui/unsaved-text';
 import { FloatingWindow } from '../ui/floating-window';
 import { checkedOf, valueOf } from '../ui/dom-events';
@@ -52,6 +53,7 @@ export interface NoteEdit extends NoteTexts {
               #titleInput
               type="text"
               [attr.maxlength]="limits().titleLength"
+              [placeholder]="unnamed"
               [value]="title()"
               (input)="onTitle($event)"
             />
@@ -207,6 +209,9 @@ export class NoteWindow {
     this.unsaved() ? 'Save or discard what you typed first' : '',
   );
 
+  /** What it is called while it has no title. */
+  protected readonly unnamed = UNNAMED_NOTE;
+
   // Editable copies: what the GM typed is not clobbered by echoes (see seedTexts).
   protected readonly title = signal('');
   protected readonly playerText = signal('');
@@ -224,11 +229,17 @@ export class NoteWindow {
       }
     });
 
-    seedTexts(this.note, this.unsaved, this.held, {
-      title: this.title,
-      playerText: this.playerText,
-      gmText: this.gmText,
-    });
+    seedTexts(
+      this.note,
+      this.unsaved,
+      this.held,
+      {
+        title: this.title,
+        playerText: this.playerText,
+        gmText: this.gmText,
+      },
+      () => UNNAMED_NOTE,
+    );
     // Revealed or hidden from elsewhere (the note list): follow it, so an edit here does not undo it.
     effect(() => {
       const revealed = this.note().revealed;

@@ -9,7 +9,7 @@ import {
   WritableSignal,
 } from '@angular/core';
 import type { UnsavedWhy } from '../core/board.store';
-import { isEmptyName, sameText } from '../core/sent-texts';
+import { isSaved } from '../core/sent-texts';
 
 /** What the GM does with a text that could not be saved. */
 export type Settled = 'save' | 'discard';
@@ -144,19 +144,22 @@ export class UnsavedMark {}
 /**
  * Fills the editable copies of a window's texts with those of the thing, and with what was not saved of them. What the
  * GM typed stays while it is {@code held}, as its echoes come back one by one (see {@link BoardStore.heldOf}); a text
- * that is not follows the board when another GM changes it, so that no old one is typed on. The server tidies a name
- * and puts one where there is none: that is not filled in, as the GM may be typing on.
+ * that is not follows the board when another GM changes it, so that no old one is typed on. The server tidies a name:
+ * that is not filled in, as the GM may be typing on. One the GM did not give ({@code unnamed}) leaves the field empty, to
+ * be its hint.
  */
 export function seedTexts<T extends { readonly id: string }>(
   thing: Signal<T>,
   unsaved: Signal<Partial<NoInfer<T>> | null>,
   held: Signal<Partial<NoInfer<T>> | null>,
   copies: Readonly<Record<string, WritableSignal<string>>>,
+  unnamed: (thing: T) => string,
 ): void {
   let seeded: string | null = null;
   let hadUnsaved = false;
   const textOf = (texts: object | null, field: string) =>
     (texts as Readonly<Record<string, string | null | undefined>> | null)?.[field];
+  const of = { unnamed: (one: object) => unnamed(one as T) };
   effect(() => {
     const now = thing();
     const notSaved = unsaved();
@@ -165,16 +168,18 @@ export function seedTexts<T extends { readonly id: string }>(
     untracked(() => {
       for (const [field, copy] of Object.entries(copies)) {
         const saved = textOf(now, field) ?? '';
+        const as = (text: string) => ({ ...now, [field]: text });
+        const shown = (text: string) => (isSaved(field, '', as(text), of) ? '' : text);
+        const typed = textOf(waiting, field);
         const mine = textOf(notSaved, field);
         const text = copy();
         if (mine != null || anew) {
-          copy.set(mine ?? saved);
+          copy.set(shown(mine ?? (now.id === seeded ? typed : null) ?? saved));
         } else if (
-          textOf(waiting, field) !== text &&
-          !isEmptyName(field, text) &&
-          !sameText(field, text, saved)
+          !(typed != null && isSaved(field, text, as(typed), of)) &&
+          !isSaved(field, text, now, of)
         ) {
-          copy.set(saved);
+          copy.set(shown(saved));
         }
       }
     });

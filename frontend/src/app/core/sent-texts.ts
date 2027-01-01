@@ -1,6 +1,15 @@
 /** What of a thing was typed: its fields, by name. */
 type Fields = Readonly<Record<string, unknown>>;
 
+/** What the server calls a note, and a handout, that is given no title. */
+export const UNNAMED_NOTE = 'Note';
+export const UNNAMED_HANDOUT = 'Handout';
+
+/** What a handout is called until the GM names it: the title it was made with ("Handout 2"), or the server's. */
+export function unnamedHandout(title: string): string {
+  return /^Handout( \d+)?$/.test(title) ? title : UNNAMED_HANDOUT;
+}
+
 /** What the server calls a thing that is given no name. */
 export interface Unnamed {
   readonly unnamed: (thing: object) => string;
@@ -56,17 +65,17 @@ function tidied(field: string, text: unknown): string {
 }
 
 /** Whether the server makes the same of both texts of a field. */
-export function sameText(field: string, one: unknown, other: unknown): boolean {
+function sameText(field: string, one: unknown, other: unknown): boolean {
   return tidied(field, one) === tidied(field, other);
 }
 
 /** Whether the field is a name that is empty, for which the server puts one. */
-export function isEmptyName(field: string, text: unknown): boolean {
+function isEmptyName(field: string, text: unknown): boolean {
   return field in TIDIED && !tidied(field, text);
 }
 
-/** Whether the thing has the field as it was sent. */
-function isSaved(field: string, sent: unknown, thing: object, of: Unnamed): boolean {
+/** Whether the thing has the field as it was sent: as it is, tidied, or with the name the server puts for none. */
+export function isSaved(field: string, sent: unknown, thing: object, of: Unnamed): boolean {
   const saved = (thing as Fields)[field];
   return (
     sameText(field, sent, saved) ||
@@ -156,13 +165,18 @@ export class SentTexts<T extends Unnamed> {
   }
 
   /** Lets go of the fields sent last up to that count. */
-  private take(on: (of: T) => object | undefined, upTo: number): MissingText<T>[] {
+  private take(
+    on: (of: T) => object | undefined,
+    count: number,
+    wait: (key: string) => boolean = () => false,
+  ): MissingText<T>[] {
     const missing: MissingText<T>[] = [];
     for (const [key, text] of [...this.texts]) {
       const thing = on(text.of);
-      const left = (thing ? this.notOn(thing, text) : Object.entries(text.edit)).filter(
-        ([field]) => text.sentAs[field] <= upTo,
-      );
+      const missed = thing ? this.notOn(thing, text) : Object.entries(text.edit);
+      const isTaken = ([field]: [string, unknown]) => text.sentAs[field] <= count;
+      const upTo = missed.some(isTaken) && wait(key) ? this.count : count;
+      const left = missed.filter(([field]) => text.sentAs[field] <= upTo);
       if (left.length && (thing || !text.deleted)) {
         const edit = Object.fromEntries(left);
         missing.push({ key, of: text.of, edit, ours: text.ours, gone: !thing });
@@ -187,10 +201,14 @@ export class SentTexts<T extends Unnamed> {
 
   /**
    * The board is loaded after a refusal: lets go of the texts sent before it, and gives those that are not there, which
-   * were refused, or are on their way still when the refusal was about something else.
+   * were refused, or are on their way still when the refusal was about something else. With a refused one go those of its
+   * thing that {@code wait} to be sent.
    */
-  takeRefused(on: (of: T) => object | undefined): MissingText<T>[] {
-    return this.take(on, this.refusedOf);
+  takeRefused(
+    on: (of: T) => object | undefined,
+    wait: (key: string) => boolean = () => false,
+  ): MissingText<T>[] {
+    return this.take(on, this.refusedOf, wait);
   }
 
   /** The texts sent that the board may not have, or not for long, by the keys of their things. */

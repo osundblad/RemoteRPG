@@ -17,6 +17,7 @@ import { MarkdownPipe } from '../core/markdown.pipe';
 import { Handout, ImageInfo, ImageUrlBuilder, Participant } from '../core/models';
 import { FloatingWindow } from '../ui/floating-window';
 import { Icon } from '../ui/icon';
+import { unnamedHandout } from '../core/sent-texts';
 import { seedTexts, Settled, UnsavedText } from '../ui/unsaved-text';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { ImageSelector } from './image-selector';
@@ -70,8 +71,12 @@ const FLASH_MS = 900;
               #titleInput
               type="text"
               [attr.maxlength]="limits().titleLength"
+              [placeholder]="unnamed()"
               [value]="title()"
-              (input)="title.set(value($event)); typed.emit({ title: title() })"
+              (input)="
+                title.set(value($event));
+                typed.emit({ title: title().trim() ? title() : unnamed() })
+              "
             />
           </label>
           <app-image-selector
@@ -447,6 +452,8 @@ export class HandoutWindow {
   protected readonly zoomed = signal(false);
   protected readonly flashing = signal(false);
 
+  /** What it is called while the GM gives it no title. */
+  protected readonly unnamed = computed(() => unnamedHandout(this.handout().title));
   protected readonly name = computed(() => this.handout().title.trim() || 'Handout');
   protected readonly chosen = computed(() => new Set(this.handout().players ?? []));
 
@@ -462,11 +469,17 @@ export class HandoutWindow {
         setTimeout(() => input.select());
       }
     });
-    seedTexts(this.handout, this.unsaved, this.held, {
-      title: this.title,
-      playerText: this.playerText,
-      gmText: this.gmText,
-    });
+    seedTexts(
+      this.handout,
+      this.unsaved,
+      this.held,
+      {
+        title: this.title,
+        playerText: this.playerText,
+        gmText: this.gmText,
+      },
+      (handout) => unnamedHandout(handout.title),
+    );
     let flashTimer: ReturnType<typeof setTimeout> | undefined;
     effect((onCleanup) => {
       if (this.flash() === 0) {
@@ -491,7 +504,8 @@ export class HandoutWindow {
 
   /** Shown to more players as the window has it, should another text be on the board. */
   protected audienceChanged(change: Partial<HandoutEdit>, more: boolean): void {
-    const shown = { title: this.title(), playerText: this.playerText(), gmText: this.gmText() };
+    const title = this.title().trim() ? this.title() : this.unnamed();
+    const shown = { title, playerText: this.playerText(), gmText: this.gmText() };
     this.changed.emit({ ...change, ...(more ? shown : {}) });
   }
 

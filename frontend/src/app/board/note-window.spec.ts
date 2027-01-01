@@ -122,6 +122,11 @@ describe('NoteWindow', () => {
     expect(el.querySelector('app-unsaved-text')).toBeNull();
   });
 
+  it('hints at what it is called without a title', () => {
+    const title = setup({ title: 'Note' }).el.querySelector<HTMLInputElement>('input[type=text]')!;
+    expect([title.value, title.placeholder]).toEqual(['', 'Note']);
+  });
+
   it('puts the cursor in the title when asked to, and only then', async () => {
     const titleOf = (el: HTMLElement) => el.querySelector('input[type=text]');
 

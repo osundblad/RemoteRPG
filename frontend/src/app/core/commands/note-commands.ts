@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 import { BoardState, withMap, withNotePosition } from '../board-state';
 import { AddNoteCommand, Note, UpdateNoteCommand } from '../models';
+import { UNNAMED_NOTE } from '../sent-texts';
 import { BoardStore, EditOf, noteKey, UnsavedWhy } from '../board.store';
 
 /** A note is sent at most this often, but always with the last change. */
@@ -120,7 +121,7 @@ export class NoteCommands {
     return {
       what: { kind: 'note', id: noteId, mapId },
       name: (note) => (note as Note).title.trim() || 'Untitled note',
-      unnamed: () => 'Note',
+      unnamed: () => UNNAMED_NOTE,
       on,
       save: (edit) => {
         const board = this.store.board();

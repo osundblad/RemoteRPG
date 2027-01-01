@@ -21,7 +21,15 @@ import {
   EventSource,
   LEFT_REASON,
 } from './board-socket.service';
-import { changedByOthers, MissingText, OwnTexts, ownTexts, SentTexts, Unnamed } from './sent-texts';
+import {
+  changedByOthers,
+  isSaved,
+  MissingText,
+  OwnTexts,
+  ownTexts,
+  SentTexts,
+  Unnamed,
+} from './sent-texts';
 import { RejoinKeysService } from './rejoin-keys.service';
 import { mergeRolls } from './rolls';
 import { steadyInterval } from './steady-timer';
@@ -404,9 +412,9 @@ export class BoardStore {
         const before = compared;
         const unsaved = untracked(this.unsaved);
         compared = new Map([...unsaved].map(([key, { of }]) => [key, of.on(board)]));
-        for (const [key, { edit }] of unsaved) {
+        for (const [key, { edit, of }] of unsaved) {
           const thing = compared.get(key);
-          if (isOn(thing, edit) && !isOn(before.get(key), pickFrom(thing!, edit))) {
+          if (isOn(thing, edit, of) && !isOn(before.get(key), pickFrom(thing!, edit), of)) {
             untracked(() => this.letGo(key));
           }
         }
@@ -908,7 +916,14 @@ export class BoardStore {
       this.boardFresh.set(true);
       this.loadedAsGm.set(asGm);
       if (asGm && !this.sentUnchecked) {
-        const refused = this.sentTexts.takeRefused((of) => of.on(board));
+        const refused = this.sentTexts.takeRefused(
+          (of) => of.on(board),
+          (key) => this.throttles.get(key)?.hasPending ?? false,
+        );
+        if (refused.some(({ gone }) => gone)) {
+          this.notices.error(TEXT_GONE);
+        }
+        this.dropWaiting(refused.map(({ key }) => key));
         this.putUnsaved(
           refused.filter(({ gone }) => !gone),
           'refused',
@@ -1558,6 +1573,7 @@ export class BoardStore {
         edit: { ...all.get(key)?.edit, ...edit },
         of,
         ours: { ...ours, ...all.get(key)?.ours },
+        sent: all.get(key)?.sent ?? {},
         why: all.get(key)?.why ?? 'away',
       }),
     );
@@ -1579,7 +1595,7 @@ export class BoardStore {
       this.sentTexts.heard(key, thing);
       this.heldChanged();
       const discarded = this.discarded.get(key);
-      if (discarded && isOn(thing, discarded.edit)) {
+      if (discarded && hasOneOf(thing, discarded.sent, discarded.of)) {
         this.discarded.delete(key);
         this.late.next({ ...discarded.of.what, name: discarded.of.name(thing) });
       }
@@ -1604,6 +1620,20 @@ export class BoardStore {
     this.lost.next(lost.map(({ of }) => ({ ...of.what, name: of.name(of.on(board)!) })));
   }
 
+  /** What waits to be sent of things with a text that is not saved is not sent after all: the GM saves the text. */
+  private dropWaiting(keys: readonly string[]): void {
+    const waiting = keys
+      .flatMap((key) => this.throttles.get(key) ?? [])
+      .filter((e) => e.hasPending);
+    for (const entry of waiting) {
+      entry.hasPending = false;
+      entry.pending = undefined;
+    }
+    if (waiting.length) {
+      this.notices.error('What you changed right after that was not saved either.');
+    }
+  }
+
   /** Texts that are not on the board become the GM's to save or discard; what they typed since is newer, and stays. */
   private putUnsaved(texts: readonly MissingText<EditOf<object>>[], why: Unsaved['why']): void {
     const typing = new Map(texts.map(({ key }) => [key, this.takeTyped(key)]));
@@ -1615,6 +1645,7 @@ export class BoardStore {
           edit: { ...edit, ...typed?.edit, ...typing.get(key)?.edit },
           ours: { ...typing.get(key)?.ours, ...typed?.ours, ...ours },
           of,
+          sent: { ...typed?.sent, ...edit },
           why,
         });
       }
@@ -1836,6 +1867,8 @@ interface Typed {
 
 /** What was typed and could not be saved. */
 interface Unsaved extends Typed {
+  /** What of it was sent, and may be only late, without what was typed since. */
+  readonly sent: object;
   readonly why: Exclude<UnsavedWhy, 'changed'>;
 }
 
@@ -1844,10 +1877,14 @@ function pickFrom(from: object, fields: object): object {
   return Object.fromEntries(Object.entries(from).filter(([field]) => field in fields));
 }
 
-/** Whether the thing says exactly what was typed. */
-function isOn(thing: object | undefined, edit: object): boolean {
-  const fields = thing as Readonly<Record<string, unknown>> | undefined;
-  return !!fields && Object.entries(edit).every(([field, text]) => text === (fields[field] ?? ''));
+/** Whether one of the texts sent is in the thing. */
+function hasOneOf(thing: object, sent: object, of: Unnamed): boolean {
+  return Object.entries(sent).some(([field, text]) => isSaved(field, text, thing, of));
+}
+
+/** Whether the thing says what was typed, as the server saves it. */
+function isOn(thing: object | undefined, edit: object, of: Unnamed): boolean {
+  return !!thing && Object.entries(edit).every(([field, text]) => isSaved(field, text, thing, of));
 }
 
 /** The things with texts that the event brings, by the keys their edits are kept under. */

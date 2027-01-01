@@ -505,6 +505,49 @@ describe('NoteCommands', () => {
       expect(said).toHaveBeenCalledExactlyOnceWith(note);
     });
 
+    it.each([{ gmText: 'Y' }, { playerText: 'XY' }])(
+      'says so too when the GM typed on before discarding: %j',
+      async (since) => {
+        const { store, notes, event, refuse } = await away(withNote({ playerText: 'A body.' }));
+        const said = vi.fn();
+        store.lateTexts.subscribe(said);
+        notes.typeNote('n1', { playerText: 'X' });
+        notes.leaveNote('n1');
+        notes.typeNote('n1', since);
+        refuse('A token cannot go there');
+        await vi.advanceTimersByTimeAsync(0);
+        notes.settleUnsaved('n1', 'discard');
+        const late = withNote({ playerText: 'X' }).maps[0].notes[0];
+        event({ type: 'NOTE_UPDATED', mapId: 'm1', note: late });
+        expect(said).toHaveBeenCalledOnce();
+      },
+    );
+
+    it('lets go of a name that was only late, as the server tidied it', async () => {
+      const { notes, event, refuse } = await away();
+      notes.typeNote('n1', { title: '' });
+      notes.leaveNote('n1');
+      refuse('A token cannot go there');
+      await vi.advanceTimersByTimeAsync(0);
+      TestBed.tick();
+      expect(notes.unsavedOf('n1')).toEqual({ title: '' });
+      const [note] = withNote({ title: 'Note' }).maps[0].notes;
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note });
+      TestBed.tick();
+      expect(notes.unsavedOf('n1')).toBeNull();
+    });
+
+    it('says when what a refused text was in is gone', async () => {
+      const { notes, refuse, serve, told } = await away();
+      notes.typeNote('n1', { playerText: 'X' });
+      notes.leaveNote('n1');
+      const board = withNote({});
+      serve(of({ ...board, maps: [{ ...board.maps[0], notes: [] }, board.maps[1]] }));
+      refuse('Note not found');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(told).toHaveBeenCalledWith(expect.stringContaining('no longer there'));
+    });
+
     it('tells of the text of a note whose deletion was lost too, and of none that is deleted', async () => {
       const { notes, reconnect, lose, serve, told } = await away(withNote({ playerText: 'A' }));
       notes.typeNote('n1', { playerText: 'The butler did it.' });

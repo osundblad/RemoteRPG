@@ -296,11 +296,17 @@ export class SiteWindow {
   }
 
   constructor() {
-    seedTexts(this.site, this.unsaved, this.held, {
-      name: this.name,
-      playerText: this.playerText,
-      gmText: this.gmText,
-    });
+    seedTexts(
+      this.site,
+      this.unsaved,
+      this.held,
+      {
+        name: this.name,
+        playerText: this.playerText,
+        gmText: this.gmText,
+      },
+      (site) => siteKind(site.type).name,
+    );
     effect(() => {
       const input = this.nameInput()?.nativeElement;
       if (input && this.focusName()) {

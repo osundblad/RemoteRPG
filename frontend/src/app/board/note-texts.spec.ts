@@ -22,6 +22,10 @@ describe('The texts of a note window', () => {
     return { ...board, maps: [{ ...first, notes }, ...others] };
   }
 
+  function press(el: HTMLElement, name: string) {
+    [...el.querySelectorAll('button')].find((b) => b.textContent.trim() === name)!.click();
+  }
+
   /** Note n1 open for the GM, with the text on the server. */
   async function open(playerText: string) {
     let load: Observable<BoardSnapshot> = of(saved(playerText));
@@ -94,7 +98,7 @@ describe('The texts of a note window', () => {
     await dropped('Theirs');
     expect(shows()).toBe('Mine');
     expect(el.querySelector('app-unsaved-text')!.textContent).toContain('changed since');
-    [...el.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Save')!.click();
+    press(el, 'Save');
     draw();
     expect(updates().map((update) => update.playerText)).toEqual(['Mine']);
   });
@@ -111,6 +115,41 @@ describe('The texts of a note window', () => {
     vi.advanceTimersByTime(1000);
     const revealed = updates().filter((update) => update.revealed);
     expect(revealed.map((update) => update.playerText)).toEqual([shown]);
+  });
+
+  it('wait for Save when one is refused, also those not sent yet, and the click with them', async () => {
+    const { el, draw, type, leave, refuse, updates } = await open('Old');
+    type('Too long');
+    leave();
+    type('Shorter');
+    leave(); // waits for the pause between sends
+    el.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    refuse('Note text is too long');
+    await vi.advanceTimersByTimeAsync(0);
+    draw();
+    expect(el.querySelector('app-unsaved-text')).not.toBeNull();
+    press(el, 'Discard');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(updates().map((update) => [update.playerText, update.revealed])).toEqual([
+      ['Too long', false],
+    ]);
+  });
+
+  it('are kept in the other field, on its way still, as the refused one is discarded', async () => {
+    const { el, draw, type, leave, refuse } = await open('Old');
+    type('Too long');
+    leave();
+    await vi.advanceTimersByTimeAsync(1000);
+    refuse('Note text is too long');
+    const gmText = el.querySelectorAll('textarea')[1];
+    gmText.value = 'A ghoul.';
+    gmText.dispatchEvent(new Event('input'));
+    leave(); // after the refusal
+    await vi.advanceTimersByTimeAsync(0);
+    draw();
+    press(el, 'Discard');
+    draw();
+    expect(gmText.value).toBe('A ghoul.');
   });
 
   it('are not put back to a refused one as the GM types on', async () => {

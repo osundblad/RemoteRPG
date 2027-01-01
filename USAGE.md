@@ -1805,7 +1805,8 @@ to the campaign, not to a map, and is in **Handouts** in the left panel, after N
 
 **The GM** presses **+ Handout** below the list, and the handout's window opens. It has:
 
-- **Title (players see it)**: the players see it as the heading, so name it as they should know it.
+- **Title (players see it)**: the players see it as the heading, so name it as they should know it. Left empty, it is
+  called what the field hints at, as **Handout 2**; so it is with notes and sites.
 - **Picture**: upload one, or pick one of the campaign's handout pictures or one from the image library. The players
   never see the picture's file name.
 - **Text for players** (Markdown, with a preview below) and **Only for you (GM)**, which the players never get.
