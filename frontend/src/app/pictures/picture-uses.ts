@@ -41,8 +41,14 @@ export const PICTURE_USES: readonly {
   },
 ];
 
-/** The name after one that is taken: "cave" gives "cave 2", and that "cave 3". */
-export function nextName(name: string): string {
+/** The name's first {@code most} characters, and no half of one. */
+export function cutTo(name: string, most: number): string {
+  return name.slice(0, most).replace(/\p{Surrogate}$/u, '');
+}
+
+/** The name after one that is taken, {@code most} characters at most: "cave" gives "cave 2", and that "cave 3". */
+export function nextName(name: string, most: number): string {
   const numbered = /^(.*\S) (\d{1,6})$/.exec(name);
-  return numbered ? `${numbered[1]} ${Number(numbered[2]) + 1}` : `${name} 2`;
+  const [base, number] = numbered ? [numbered[1], Number(numbered[2]) + 1] : [name, 2];
+  return `${cutTo(base, most - ` ${number}`.length)} ${number}`;
 }

@@ -6,7 +6,7 @@ import {
   provideRouter,
   withHashLocation,
 } from '@angular/router';
-import { Observable, of, throwError } from 'rxjs';
+import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
 import { CampaignApiService } from '../core/campaign-api.service';
@@ -370,19 +370,19 @@ describe('PictureToolPage', () => {
       const page = await render({ role: 'GM' });
       await page.add(cave());
       expect(page.field('pictureName').value).toBe('cave.big');
-      await page.type('pictureName', 'Cave/east', 'input');
+      await page.type('pictureName', '"Cave"/east', 'input');
       await page.use('OBJECT');
       await page.pick('50%');
       expect(page.fixture.componentInstance.hasUnsavedChanges()).toBe(true);
       await page.press('Add to Lost Mine');
       const [file, type] = page.store.uploadImage.mock.calls[0];
-      expect([file.name, file.size, type]).toEqual(['Cave-east.jpeg', 300, 'OBJECT']);
+      expect([file.name, file.size, type]).toEqual(["'Cave'-east.jpeg", 300, 'OBJECT']);
       expect(page.told()).toEqual([
-        "Added Cave-east to the object pictures of Lost Mine. Search for it where you choose an object's picture.",
+        "Added 'Cave'-east to the object pictures of Lost Mine. Search for it where you choose an object's picture.",
       ]);
       expect(heard).toHaveBeenCalledExactlyOnceWith({
         campaign: 's1',
-        images: [expect.objectContaining({ id: 'i1', name: 'Cave-east', type: 'OBJECT' })],
+        images: [expect.objectContaining({ id: 'i1', name: "'Cave'-east", type: 'OBJECT' })],
       });
       expect(page.fixture.componentInstance.hasUnsavedChanges()).toBe(false);
     });
@@ -430,6 +430,49 @@ describe('PictureToolPage', () => {
       await page.add(cave());
       expect(page.field('saveHeight').value).toBe('128');
       expect(page.campaignApi.board).toHaveBeenCalledOnce();
+    });
+
+    it("waits for the campaign's size before a token is added", async () => {
+      const page = await render({ role: 'GM' });
+      const answer = new Subject<unknown>();
+      page.campaignApi.board.mockReturnValue(answer);
+      await page.add(cave());
+      await page.use('TOKEN');
+      await page.press('Add to Lost Mine');
+      expect(page.store.uploadImage).not.toHaveBeenCalled();
+      answer.next({ settings: { tokenPictureSize: 128 } });
+      answer.complete();
+      await page.settle(WRITE_DELAY_MS);
+      expect(page.maker.draw.mock.lastCall![2].height).toBe(128);
+      expect(page.store.uploadImage).toHaveBeenCalledOnce();
+    });
+
+    it("gives a token the campaign's size once it is known which one the tab is in", async () => {
+      const page = await render({ role: 'GM', query: { kind: 'TOKEN' } });
+      const me = page.store.me();
+      page.store.me.set(null);
+      await page.add(cave());
+      expect(page.campaignApi.board).not.toHaveBeenCalled();
+      page.store.me.set(me);
+      await page.settle(WRITE_DELAY_MS);
+      await page.settle();
+      expect(page.field('saveHeight').value).toBe('128');
+    });
+
+    it('says so when the picture was changed while it was being added', async () => {
+      const page = await render({ role: 'GM', query: { kind: 'OBJECT' } });
+      await page.add(cave());
+      let written!: (blob: Blob) => void;
+      page.maker.write.mockReturnValueOnce(new Promise((resolve) => (written = resolve)));
+      await page.pick('50%');
+      await page.press('Add to Lost Mine');
+      await page.pick('25%');
+      written(new Blob(['x'], { type: 'image/png' }));
+      await page.settle(WRITE_DELAY_MS);
+      expect(page.problem()).toBe(
+        'The picture was changed meanwhile, so it was not added. Add it again.',
+      );
+      expect(page.store.uploadImage).not.toHaveBeenCalled();
     });
 
     it('leaves a token its size when that of the campaign is not known, and asks again', async () => {

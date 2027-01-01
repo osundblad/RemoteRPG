@@ -7,6 +7,7 @@ import {
   inject,
   linkedSignal,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -26,7 +27,7 @@ import { PictureCropper } from '../pictures/picture-cropper';
 import { CropFields, FormatFields, SCALES } from '../pictures/picture-fields';
 import { PictureMaker, SAVE_FORMATS, SaveFormat } from '../pictures/picture-maker.service';
 import { DEFAULT_QUALITY, PictureWork, Wanted } from '../pictures/picture-work';
-import { nextName, PICTURE_USES } from '../pictures/picture-uses';
+import { cutTo, nextName, PICTURE_USES } from '../pictures/picture-uses';
 import { tokenPictureSize } from '../tokens/shrink-picture';
 import { PictureUploads } from '../uploads/picture-uploads.service';
 import { ClickOnce } from '../ui/click-once';
@@ -497,6 +498,8 @@ export class PictureToolPage implements HasUnsavedChanges {
   } | null>(null);
   /** The size the campaign has for tokens, asked for once. */
   private tokenSize: Promise<number> | null = null;
+  /** The end of giving the picture the size for its kind. */
+  private sizing: Promise<void> = Promise.resolve();
   private readonly kindField = viewChild<ElementRef<HTMLSelectElement>>('kindField');
 
   /** Back to the campaign's pictures, with the one added last selected, when the page was opened from them. */
@@ -593,6 +596,12 @@ export class PictureToolPage implements HasUnsavedChanges {
         place.replaceChildren(canvas);
       }
     });
+    // A picture may have been added before it was known which campaign the tab is in.
+    effect(() => {
+      if (this.canAdd()) {
+        untracked(() => void this.sizeForKind());
+      }
+    });
     if (tabParticipant()) {
       // Open to everybody, so nothing has restored the login after a reload; a visitor is asked nothing.
       void this.store.restore();
@@ -643,7 +652,8 @@ export class PictureToolPage implements HasUnsavedChanges {
         return;
       }
       this.work.show(file, opened);
-      this.name.set(file.name.replace(/\.[^./\\]*$/, '') || 'picture');
+      const name = file.name.replace(/\.[^./\\]*$/, '') || 'picture';
+      this.name.set(cutTo(name, this.limits.limits().pictureNameLength));
       void this.sizeForKind();
       this.view.set('crop');
       if (more.length) {
@@ -664,7 +674,11 @@ export class PictureToolPage implements HasUnsavedChanges {
   }
 
   /** A token gets the size the campaign has for them, until another is chosen; anything else the one it had. */
-  private async sizeForKind(): Promise<void> {
+  private sizeForKind(): Promise<void> {
+    return (this.sizing = this.findSize());
+  }
+
+  private async findSize(): Promise<void> {
     this.work.shorterSide.set(null);
     const campaign = this.store.me()?.sessionId;
     const picture = this.work.picture();
@@ -700,24 +714,30 @@ export class PictureToolPage implements HasUnsavedChanges {
       this.kindField()?.nativeElement.focus();
       return;
     }
-    const last = this.lastAdded();
-    if (
-      last &&
-      last.of === this.work.wanted() &&
-      last.kind === use.type &&
-      [last.name, last.next].includes(this.name())
-    ) {
-      this.notices.info(`${last.name} is among the ${use.among} of ${me.sessionName} already.`);
-      return;
-    }
-    // A slash would be read as a folder, which the server leaves out.
-    const name = this.name().replace(/[/\\]/g, '-').trim() || 'picture';
+    // It is sent as a file's name: a slash there would be read as a folder, and a browser sends " as %22.
+    const name = this.name().replace(/[/\\]/g, '-').replace(/"/g, "'").trim() || 'picture';
     const given = this.name();
     this.adding.set(true);
     try {
+      await this.sizing; // a token's size may still be on its way
+      const last = this.lastAdded();
+      if (
+        last &&
+        last.of === this.work.wanted() &&
+        last.kind === use.type &&
+        [last.name, last.next].includes(this.name())
+      ) {
+        this.notices.info(`${last.name} is among the ${use.among} of ${me.sessionName} already.`);
+        return;
+      }
       const written = await this.work.finish();
       if (!written) {
-        return; // the page says why, or what is wanted has changed meanwhile
+        if (!this.work.problem()) {
+          this.addProblem.set(
+            'The picture was changed meanwhile, so it was not added. Add it again.',
+          );
+        }
+        return;
       }
       const refused = this.uploads.refusal(use.type, written.blob.size);
       if (refused) {
@@ -739,7 +759,7 @@ export class PictureToolPage implements HasUnsavedChanges {
         },
       ]);
       this.saved.set(written.of);
-      const next = nextName(name);
+      const next = nextName(name, this.limits.limits().pictureNameLength);
       this.lastAdded.set({ of: written.of, kind: use.type, name, next, id });
       if (this.name() === given) {
         this.name.set(next);

@@ -221,13 +221,14 @@ test("a GM adds parts of a picture to the campaign from its Pictures page, and t
   await gm.getByLabel('Use it as').selectOption('TOKEN');
   await expect(gm.getByRole('spinbutton', { name: 'Height, pixels' })).toHaveValue('256');
   await expect(gm.getByLabel('Name', { exact: true })).toHaveValue('chest 2');
+  await gm.getByLabel('Name', { exact: true }).fill('"Old" chest 100% + ä');
   await addIt.click();
-  await expect(notice.getByText('Added chest 2 to the token pictures')).toBeVisible();
+  await expect(notice.getByText("Added 'Old' chest 100% + ä to the token pictures")).toBeVisible();
 
   // Back where it was opened from, at the picture added last; nothing is left to lose.
   await gm.getByRole('link', { name: "Back to the campaign's pictures" }).click();
   await expect(gm.getByRole('tab', { name: /^Tokens/ })).toHaveAttribute('aria-selected', 'true');
-  await expect(gm.locator('.card.selected')).toContainText('chest 2');
+  await expect(gm.locator('.card.selected')).toContainText("'Old' chest 100% + ä");
   await expect(gm.locator('.card.selected')).toContainText('384 × 256');
   await gm.getByRole('tab', { name: /^Objects/ }).click();
   await expect(gm.locator('.card').filter({ hasText: 'chest' })).toContainText('400 × 400');
