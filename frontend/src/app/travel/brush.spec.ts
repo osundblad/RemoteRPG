@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { PLAIN_LAND } from '../../testing/travel-map';
-import { alike, bareLand, Brush, erased, FIRST_BRUSH, painted, pickedUp } from './brush';
+import {
+  alike,
+  bareLand,
+  Brush,
+  erased,
+  FIRST_BRUSH,
+  LAYERS,
+  painted,
+  PaintWhat,
+  pickedUp,
+} from './brush';
 import {
   ARCHIPELAGO,
   FOREST,
@@ -13,7 +23,7 @@ import {
   SHALLOWS,
 } from './land-kinds';
 import { LandGrid } from './land-grid';
-import { USUAL_HEIGHT } from './land';
+import { hexesOf, USUAL_HEIGHT } from './land';
 
 const brush = (fields: Partial<Brush>): Brush => ({ ...FIRST_BRUSH, ...fields });
 
@@ -144,5 +154,16 @@ describe('the hexes painted', () => {
     const at = (index: number) => ({ ...PLAIN_LAND, painted: index < 8 ? 1 : 0 });
     expect(alike(grid, at, 0)).toHaveLength(48);
     expect(alike(grid, at, 0, true)).toHaveLength(8);
+  });
+});
+
+describe('the largest stroke', () => {
+  /** The most bytes the server takes as one command (`ClientFrames.MAX_COMMAND`), less room for its headers. */
+  const MOST = 128 * 1024 - 1024;
+  /** The most hexes a map has: 100 across and down (`TravelGrid.MAX_SIDE`). */
+  const ALL = new Map(Array.from({ length: 100 * 100 }, (_, hex) => [hex, PLAIN_LAND] as const));
+
+  it.each(Object.keys(LAYERS) as PaintWhat[])('is sent as one command (%s)', (what) => {
+    expect(JSON.stringify(hexesOf(ALL, LAYERS[what])).length).toBeLessThan(MOST);
   });
 });

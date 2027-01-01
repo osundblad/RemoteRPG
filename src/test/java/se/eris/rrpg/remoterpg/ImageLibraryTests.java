@@ -2,6 +2,8 @@ package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
@@ -116,15 +118,26 @@ class ImageLibraryTests {
         assertThat(images.store(gm, sessionId, upload(picture(9, 3)), ImageType.BACKGROUND)).isNotNull();
     }
 
-    /** The same bytes are stored once. A full campaign refuses a player's picture whether it has the same or not. */
+    /** What a player uploads counts whole, as every picture does for the room players have. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 2})
+    void aPlayersPictureTakesItsRoom_whetherTheCampaignHasTheFileOrNot(int which) {
+        images.store(gm, sessionId, new MockMultipartFile("file", "secret.png", "image/png", picture(9, 1)),
+                ImageType.BACKGROUND);
+        images.store(player, sessionId, upload(picture(9, which)), ImageType.TOKEN); // 18 MB of the 25 MB
+
+        refused(() -> images.store(player, sessionId, upload(picture(8, 3)), ImageType.TOKEN),
+                HttpStatus.BAD_REQUEST, "images are full");
+        images.store(player, sessionId, upload(picture(6, 4)), ImageType.TOKEN);
+    }
+
+    /** A full campaign refuses a player's picture whether it has the same or not. */
     @Test
-    void aPictureTheCampaignHasCountsOnce_butIsRefusedAPlayerWhenFull() {
+    void whenFull_aPictureTheCampaignHasIsRefusedAPlayerToo() {
         byte[] first = picture(9, 1);
         images.store(player, sessionId, upload(first), ImageType.TOKEN);
         images.store(player, sessionId, upload(picture(9, 2)), ImageType.TOKEN);
-        images.store(gm, sessionId, new MockMultipartFile("file", "again.png", "image/png", first),
-                ImageType.TOKEN); // the same 9 MB, under another name: 18 MB of the 25 MB still
-        images.store(player, sessionId, upload(picture(6, 3)), ImageType.TOKEN); // 24 MB
+        images.store(player, sessionId, upload(picture(6, 3)), ImageType.TOKEN); // 24 MB of the 25 MB
 
         refused(() -> images.store(player, sessionId, upload(picture(2, 4)), ImageType.TOKEN),
                 HttpStatus.BAD_REQUEST, "images are full");

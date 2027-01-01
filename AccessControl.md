@@ -315,8 +315,10 @@ the answer does not tell which.
   sent a hidden site, the GMs' notes on a site, that a site has a map of its own, or how far around the party is
   explored. Nor are they sent the picture a GM paints the map over, not even its id, or which hexes are painted (who
   knows the id is refused it, also for their token, unless something they may see shows the picture too:
-  `ImageReferences.hiddenFrom`); a road along a hex's sides they are sent with that hex. A site put back is hidden when
-  the server does not know any more whether it was.
+  `ImageReferences.hiddenFrom`, where a PC does not show them the background of a hidden map; or they took it off that
+  token themselves in the last half hour and no GM has changed its picture or whose it is, or put it back after it was
+  deleted, since: `PicturesTakenOff`); a road along a hex's sides they are sent with that hex. A site put back is
+  hidden when the server does not know any more whether it was.
   They are told how long hexes take, and each may suggest one way for one of the players' parties on a map they see,
   drawn for everybody there, and take it away; a GM takes away anybody's. A way
   over land the players do not know is never refused for what is there, as that would tell them.
