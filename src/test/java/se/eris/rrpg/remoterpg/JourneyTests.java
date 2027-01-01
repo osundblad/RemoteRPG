@@ -705,7 +705,7 @@ class JourneyTests {
             refused(() -> dice.roll(gm, sessionId, new RollCommand("d20", false, travelId, true, null, null, null)),
                     HttpStatus.BAD_REQUEST, "No player has a PC");
             refused(() -> rests.rest(gm, sessionId, new RestRequest("Rest", travelId, null)), HttpStatus.BAD_REQUEST,
-                    "The party has no PC");
+                    "The party has nobody to rest");
         }
 
         private UUID token(TokenType type, String label, UUID owner) {

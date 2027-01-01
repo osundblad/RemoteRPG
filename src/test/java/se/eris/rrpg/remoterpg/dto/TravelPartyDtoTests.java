@@ -12,6 +12,6 @@ class TravelPartyDtoTests {
         TravelPartyDto party = JsonMapper.shared().readValue("""
                 {"hex": 4, "name": "The Few", "imageId": null}""", TravelPartyDto.class);
 
-        assertThat(party).isEqualTo(new TravelPartyDto(null, null, 4, "The Few", null, null, null, null, null));
+        assertThat(party).isEqualTo(new TravelPartyDto(null, null, 4, "The Few", null, null, null, null));
     }
 }

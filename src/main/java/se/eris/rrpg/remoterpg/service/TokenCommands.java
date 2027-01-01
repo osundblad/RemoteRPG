@@ -145,23 +145,43 @@ public class TokenCommands {
             owner = actor.participantId();
             imageId = null;
         }
-        String label = tokenLabel(cmd.label());
-        limits.requireLength(Limit.TOKEN_NAME_LENGTH, "Token label", label, null);
         requireCoordinate(cmd.x());
         requireCoordinate(cmd.y());
-        requireColor(cmd.color());
         double size = tokenSize(cmd.size(), TokenSize.DEFAULT);
         room.askedBy(actor).requireTokenRoom(mapId, 1);
-        BoardPoint at = landing(snapOf(map), map, cmd.x(), cmd.y(), size);
-        Token token = new Token(sessionId, mapId, type, label, at.x(), at.y(), cmd.color(), owner, imageId);
-        token.setSize(size);
-        token.setDescription(sheets.create(actor, sessionId, token.getCharacterId(), cmd.sheet(), cmd.description()));
-        token.getWeapons().addAll(sheets.weapons(token.getCharacterId()));
-        token = tokens.save(token);
+        Token token = created(actor, map, cmd, type, owner, imageId, landing(snapOf(map), map, cmd.x(), cmd.y(), size));
         if (type == TokenType.PC) {
             fog.autoRecalculate(mapId);
         }
         return BoardEvent.tokenAdded(mapId, tokenCache.dto(token));
+    }
+
+    /**
+     * The GM's new PC or NPC on a travel map, where it stands nowhere (see {@link PartyPeople}); the caller has checked
+     * that the map has room for it.
+     */
+    Token create(ParticipantPrincipal actor, GameMap map, AddTokenCommand cmd) {
+        UUID sessionId = map.getSessionId();
+        UUID owner = cmd.type() == TokenType.PC ? access.requireOwner(sessionId, cmd.ownerParticipantId()) : null;
+        state.aside(() -> access.requireImageOrNone(sessionId, cmd.imageId()));
+        return created(actor, map, cmd, cmd.type(), owner, cmd.imageId(), NOWHERE);
+    }
+
+    /** Where the tokens of a travel map are, which shows none of them. */
+    private static final BoardPoint NOWHERE = new BoardPoint(0, 0);
+
+    private Token created(ParticipantPrincipal actor, GameMap map, AddTokenCommand cmd, TokenType type,
+                          @Nullable UUID owner, @Nullable UUID imageId, BoardPoint at) {
+        String label = tokenLabel(cmd.label());
+        limits.requireLength(Limit.TOKEN_NAME_LENGTH, "Token label", label, null);
+        requireColor(cmd.color());
+        Token token = new Token(map.getSessionId(), map.getId(), type, label, at.x(), at.y(), cmd.color(), owner,
+                imageId);
+        token.setSize(tokenSize(cmd.size(), TokenSize.DEFAULT));
+        token.setDescription(sheets.create(actor, map.getSessionId(), token.getCharacterId(), cmd.sheet(),
+                cmd.description()));
+        token.getWeapons().addAll(sheets.weapons(token.getCharacterId()));
+        return tokens.save(token);
     }
 
     /** Distance in board pixels between copies placed in one go, so they do not land on top of each other. */
@@ -230,24 +250,30 @@ public class TokenCommands {
                     : positions.get(ids.indexOf(source.getId()));
             double size = source.getSize();
             BoardPoint at = landing(snap, map, spot.x(), spot.y(), size);
-            Token copy = new Token(sessionId, mapId, source.getType(), source.getLabel(), at.x(), at.y(),
-                    source.getColor(), source.getOwnerParticipantId(), source.getImageId());
-            copy.setSize(size);
-            copy.setCharacterId(source.getCharacterId());
-            copy.setDescription(source.getDescription());
-            copy.setRotation(source.getRotation());
-            copy.setDarkSight(source.getDarkSight());
-            copy.setLight(source.getLight());
-            source.getWounds().forEach(w -> copy.getWounds().add(
-                    new TokenWound(w.getName(), w.getCurrentHp(), w.getMaxHp())));
-            source.getWeapons().forEach(w -> copy.getWeapons().add(
-                    new TokenWeapon(w.getName(), w.getStats())));
-            events.add(BoardEvent.tokenAdded(mapId, tokenCache.dto(tokens.save(copy))));
+            events.add(BoardEvent.tokenAdded(mapId,
+                    tokenCache.dto(tokens.save(copyOf(source, mapId, at.x(), at.y())))));
         }
         if (sources.stream().anyMatch(Token::affectsVision)) {
             fog.autoRecalculate(mapId);
         }
         return events;
+    }
+
+    /** Another token of the same character, for another map, not saved yet; an NPC's is hidden from the players. */
+    static @NonNull Token copyOf(Token source, UUID mapId, double x, double y) {
+        Token copy = new Token(source.getSessionId(), mapId, source.getType(), source.getLabel(), x, y,
+                source.getColor(), source.getOwnerParticipantId(), source.getImageId());
+        copy.setSize(source.getSize());
+        copy.setCharacterId(source.getCharacterId());
+        copy.setDescription(source.getDescription());
+        copy.setRotation(source.getRotation());
+        copy.setDarkSight(source.getDarkSight());
+        copy.setLight(source.getLight());
+        source.getWounds().forEach(w -> copy.getWounds().add(
+                new TokenWound(w.getName(), w.getCurrentHp(), w.getMaxHp())));
+        source.getWeapons().forEach(w -> copy.getWeapons().add(
+                new TokenWeapon(w.getName(), w.getStats())));
+        return copy;
     }
 
     /** How many of the tokens to copy bring a light that the map's limits count: all but a party's own. */
@@ -397,7 +423,7 @@ public class TokenCommands {
      */
     public List<BoardEvent> assignOwner(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                         AssignOwnerCommand cmd) {
-        access.gmMap(actor, sessionId, mapId);
+        access.gmAnyMap(actor, sessionId, mapId);
         Token token = token(mapId, cmd.tokenId());
         if (token.getType() != TokenType.PC) {
             throw Errors.badRequest("Only PC tokens can be controlled by a player");
@@ -421,10 +447,11 @@ public class TokenCommands {
     /**
      * Renames a token and sets its color, picture and size. The GM may edit any token; a player only a token they own.
      * The description is its character's, set with the sheet. A new size keeps the top left of its footprint where it
-     * was on squares, and its center on hexes (see {@link TokenSize#resized}), put down as the map places tokens.
+     * was on squares, and its center on hexes (see {@link TokenSize#resized}), put down as the map places tokens; on a
+     * travel map it stands nowhere.
      */
     public BoardEvent updateToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, UpdateTokenCommand cmd) {
-        GameMap map = access.mapFor(actor, sessionId, mapId);
+        GameMap map = access.anyMapFor(actor, sessionId, mapId);
         Token token = token(mapId, cmd.tokenId());
         if (!actor.isGm() && !BoardAccess.controls(actor, token)) {
             throw Errors.forbidden("You can only edit your own token");
@@ -446,6 +473,10 @@ public class TokenCommands {
         if (resized) {
             // A new size moves its footprint and where its vision starts, which the players may not while frozen.
             access.requireNotFrozen(actor, sessionId);
+        }
+        if (resized && map.isTravel()) {
+            token.setSize(size);
+        } else if (resized) {
             BoardPoint grown = TokenSize.resized(map.getGridShape(), token.getX(), token.getY(), token.getSize(), size);
             TokenSnap snap = snapOf(map);
             BoardPoint at = landing(snap, map, grown.x(), grown.y(), size);
@@ -471,10 +502,10 @@ public class TokenCommands {
 
     /**
      * The GM may remove any token; a player only one they own, and only while players may add tokens and are not
-     * frozen.
+     * frozen. Who is in the parties of a travel map is the GM's alone to say.
      */
     public BoardEvent removeToken(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RemoveTokenCommand cmd) {
-        GameMap map = access.mapFor(actor, sessionId, mapId);
+        GameMap map = actor.isGm() ? access.gmAnyMap(actor, sessionId, mapId) : access.mapFor(actor, sessionId, mapId);
         Token token = token(mapId, cmd.tokenId());
         if (!actor.isGm()) {
             access.requireNotFrozen(actor, sessionId);
@@ -482,17 +513,25 @@ public class TokenCommands {
                 throw Errors.forbidden("You can only remove a token you own");
             }
         }
-        UndoStash.Deleted kept = undo.entry(cmd.undoId(), sessionId, mapId, actor.participantId());
+        Runnable partyNews = partyPlayers.news(sessionId, List.of(token));
+        BoardEvent event = delete(map, token, undo.entry(cmd.undoId(), sessionId, mapId, actor.participantId()));
+        partyNews.run();
+        if (token.affectsVision()) {
+            fog.autoRecalculate(mapId);
+        }
+        return event;
+    }
+
+    /** Deletes the token, with its character's sheet when it is its last, both kept in {@code kept} (null: not). */
+    BoardEvent delete(GameMap map, Token token, UndoStash.@Nullable Deleted kept) {
         if (kept != null) {
             sheets.orphanedWithout(token).ifPresent(kept.sheets::add);
         }
         boolean knew = fog.playersKnow(map, token);
-        Runnable partyNews = partyPlayers.news(sessionId, List.of(token));
         tokens.delete(token);
         approaches.forget(token.getId());
         combats.tokenRemoved(map, token.getId(), knew);
-        sheets.deleteOrphans(sessionId);
-        partyNews.run();
+        sheets.deleteOrphans(map.getSessionId());
         if (kept != null) {
             // Detached by now: plain lists keep what it was in, had and was hurt in, for putting it back.
             token.setStates(new ArrayList<>(token.getStates()));
@@ -500,23 +539,29 @@ public class TokenCommands {
             token.setWeapons(new ArrayList<>(token.getWeapons()));
             kept.tokens.add(token);
         }
-        if (token.affectsVision()) {
-            fog.autoRecalculate(mapId);
-        }
-        return BoardEvent.tokenRemoved(mapId, token.getId(), knew);
+        return BoardEvent.tokenRemoved(map.getId(), token.getId(), knew);
     }
 
-    /** GM only: reveals an NPC to the players, or hides it from them again. PCs are always known to the players. */
+    /**
+     * GM only: reveals an NPC to the players, or hides it from them again. PCs are always known to the players, and who is
+     * in a party of NPCs never is.
+     */
     public BoardEvent setTokenRevealed(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RevealTokenCommand cmd) {
-        GameMap map = access.gmMap(actor, sessionId, mapId);
+        GameMap map = access.gmAnyMap(actor, sessionId, mapId);
         Token token = token(mapId, cmd.tokenId());
         if (token.getType() != TokenType.NPC) {
             throw Errors.badRequest("Only NPC tokens can be hidden from the players");
         }
+        if (cmd.revealed() && partyPlayers.isAmongNpcs(map, token)) {
+            throw Errors.badRequest("The players are never told who is in a party of NPCs");
+        }
+        Runnable partyNews = partyPlayers.news(sessionId, List.of(token));
         boolean knew = fog.playersKnow(map, token);
         token.setRevealed(cmd.revealed());
         combats.tokenRevealed(map, token.getId());
-        return BoardEvent.tokenUpdated(mapId, tokenCache.dto(tokens.save(token)), knew);
+        Token saved = tokens.save(token);
+        partyNews.run();
+        return BoardEvent.tokenUpdated(mapId, tokenCache.dto(saved), knew);
     }
 
     public BoardEvent setVision(ParticipantPrincipal actor, UUID sessionId, UUID mapId, SetVisionCommand cmd) {

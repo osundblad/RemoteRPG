@@ -11,6 +11,7 @@ import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Resource;
 import se.eris.rrpg.remoterpg.domain.ResourceValue;
 import se.eris.rrpg.remoterpg.domain.Rest;
+import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.RestDto;
 import se.eris.rrpg.remoterpg.dto.RestRequest;
@@ -124,7 +125,7 @@ public class Rests {
     }
 
     /**
-     * Gives the PCs on a map, or on a travel map a party's (see {@link TravelParties#pcsOf}), one of the campaign's
+     * Gives the PCs on a map, or on a travel map a party's (see {@link TravelParties#restingWith}), one of the campaign's
      * rests, by name (ignoring case): one character once, however many of its tokens are there.
      *
      * @throws org.springframework.web.server.ResponseStatusException 400 when the campaign has no such rest, the rest
@@ -166,9 +167,9 @@ public class Rests {
             throw Errors.badRequest(rest.name() + " brings nothing back: no resource comes back with it, and it heals"
                     + " nobody");
         }
-        List<TokenDto> pcs = parties.pcsOf(map, request.partyId());
+        List<TokenDto> pcs = parties.restingWith(map, request.partyId());
         if (pcs.isEmpty() && seconds == 0) {
-            throw Errors.badRequest(map.isTravel() ? "The party has no PC to rest" : "There are no PCs on this map");
+            throw Errors.badRequest(map.isTravel() ? "The party has nobody to rest" : "There are no PCs on this map");
         }
         List<CharacterSheets.Change> changes = new ArrayList<>();
         Map<UUID, Step> steps = new HashMap<>();
@@ -180,7 +181,7 @@ public class Rests {
             }
             CharacterSheet sheet = found.get();
             Values before = Values.of(sheet);
-            refill(campaign, sheet, back);
+            refill(campaign, sheet, back, pc.type() == TokenType.PC);
             if (heals) {
                 heal(sheet);
             }
@@ -230,13 +231,13 @@ public class Rests {
         return new Undone(changes, events, timeBack == null ? null : rest.timeId());
     }
 
-    /** Brings back the resources on the sheet: those it has, with a maximum to fill to, or emptied. */
-    private static void refill(SheetCampaign campaign, CharacterSheet sheet, List<Resource> back) {
+    /** Brings back the resources on the sheet: those it has, as a PC's or an NPC's, with a maximum to fill to, or emptied. */
+    private static void refill(SheetCampaign campaign, CharacterSheet sheet, List<Resource> back, boolean pc) {
         Map<UUID, ResourceValue> values = new HashMap<>(sheet.getResources());
         Supplier<VariableContext> variables = () -> DerivedValues.variables(campaign.stats(),
                 campaign.rules().fields(), sheet);
         for (Resource resource : back) {
-            if (!SheetResources.has(resource, sheet, true)) {
+            if (!SheetResources.has(resource, sheet, pc)) {
                 continue;
             }
             Integer max = SheetResources.maxOf(resource, sheet, variables).value();

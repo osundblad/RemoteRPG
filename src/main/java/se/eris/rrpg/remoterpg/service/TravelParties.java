@@ -5,6 +5,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.Token;
+import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TravelMap;
 import se.eris.rrpg.remoterpg.domain.TravelParty;
 import se.eris.rrpg.remoterpg.domain.TravelPartyKind;
@@ -17,17 +19,23 @@ import se.eris.rrpg.remoterpg.dto.RemovePartyCommand;
 import se.eris.rrpg.remoterpg.dto.TokenDto;
 import se.eris.rrpg.remoterpg.dto.TravelChange;
 import se.eris.rrpg.remoterpg.dto.TravelPartyDto;
+import se.eris.rrpg.remoterpg.repository.TokenRepository;
 import se.eris.rrpg.remoterpg.repository.TravelMapRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * The parties of the travel maps: which there are, whose PCs are in each, and how far each is behind the in-game time
@@ -41,18 +49,25 @@ public class TravelParties {
 
     /** How many parties a map may have, those of NPCs too. */
     static final int MAX_PARTIES = 20;
+    /** How many the GM may put in a party, besides the PCs that players control. */
+    static final int MAX_IN_PARTY = 50;
 
     private final TravelMapRepository lands;
     private final BoardAccess access;
     private final TravelSuggestions suggestions;
     private final TokenCache tokens;
+    private final TokenRepository tokenRows;
+    private final TokenCommands tokenCommands;
     private final PartyPlayers players;
     private final Limits limits;
     /** What was deleted lately: a PC among it may come back to its party. */
     private final UndoStash undo;
 
     public TravelParties(TravelMapRepository lands, BoardAccess access, TravelSuggestions suggestions, TokenCache tokens,
-                         PartyPlayers players, Limits limits, UndoStash undo) {
+                         PartyPlayers players, Limits limits, UndoStash undo, TokenRepository tokenRows,
+                         TokenCommands tokenCommands) {
+        this.tokenRows = tokenRows;
+        this.tokenCommands = tokenCommands;
         this.undo = undo;
         this.lands = lands;
         this.access = access;
@@ -63,8 +78,9 @@ public class TravelParties {
     }
 
     /**
-     * GM only: adds a party, or puts one back as it was. The client gives the id, so it can select it at once. The PCs in
-     * it leave the parties they were in. One that was deleted, and may be put back still, is in it once it is.
+     * GM only: adds a party, or puts one back as it was. The client gives the id, so it can select it at once. Those in
+     * it leave the parties they were in. One that was deleted, and may be put back still, is in it once it is. In one of
+     * NPCs are only NPCs the players do not see.
      */
     public @NonNull BoardEvent add(ParticipantPrincipal actor, UUID sessionId, UUID mapId, TravelPartyDto wanted) {
         GameMap map = access.gmTravelMap(actor, sessionId, mapId);
@@ -79,54 +95,166 @@ public class TravelParties {
         access.requireImageOrNone(sessionId, wanted.imageId());
         TravelParty party = checked(wanted, wanted.id(), wanted.imageId(), land.grid(map.getGridShape()).size());
         limits.requireLength(Limit.PARTY_NAME_LENGTH, "The party's name", party.name(), null);
-        Set<UUID> pcs = new HashSet<>(pcs(map));
-        pcs.addAll(undo.pcs(sessionId));
-        List<UUID> members = wanted.members() == null || !party.ofPlayers() ? List.of()
-                : wanted.members().stream().filter(pcs::contains).distinct().toList();
+        Set<UUID> fitting = fitting(map, party.ofPlayers());
+        List<UUID> members = wanted.members() == null ? List.of()
+                : wanted.members().stream().filter(fitting::contains).distinct().toList();
+        Map<UUID, Token> here = here(mapId);
+        requireRoomInParty(0, members.stream().map(here::get)
+                .filter(token -> token != null && token.getOwnerParticipantId() == null).count());
         return change(land, () -> {
             members.forEach(character -> leave(land, character));
             land.put(party.withMembers(members));
         });
     }
 
-    /** GM only: takes a party off the map. Its PCs join the first one, which is then as far on as the two were. */
-    public @NonNull BoardEvent remove(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RemovePartyCommand cmd) {
-        access.gmTravelMap(actor, sessionId, mapId);
+    /** The characters that may be in a new party, those deleted that may be put back still too. */
+    private @NonNull Set<UUID> fitting(GameMap map, boolean ofPlayers) {
+        Predicate<Token> fits = token -> ofPlayers ? token.getType() == TokenType.PC || isOn(map, token)
+                : token.getType() == TokenType.NPC && isOn(map, token);
+        Set<UUID> fitting = new HashSet<>(undo.characters(map.getSessionId(), fits));
+        here(map.getId()).values().stream().filter(fits).filter(token -> ofPlayers || !token.isRevealed())
+                .forEach(token -> fitting.add(token.getCharacterId()));
+        if (ofPlayers) {
+            fitting.addAll(pcs(map));
+        }
+        return fitting;
+    }
+
+    private static boolean isOn(GameMap map, Token token) {
+        return map.getId().equals(token.getMapId());
+    }
+
+    /**
+     * GM only: takes a party off the map. Who is in one of the players' joins the first one, which is then as far on as
+     * the two were; the NPCs in one of NPCs are deleted from the map with it, and their sheets when they are on no other.
+     */
+    public @NonNull List<BoardEvent> remove(ParticipantPrincipal actor, UUID sessionId, UUID mapId, RemovePartyCommand cmd) {
+        GameMap map = access.gmTravelMap(actor, sessionId, mapId);
         TravelMap land = require(mapId);
         TravelParty party = require(land, cmd.partyId());
         TravelParty first = land.party(null);
         if (party.equals(first)) {
             throw Errors.badRequest("The first party stays");
         }
+        List<Token> gone = party.ofPlayers() ? List.of() : here(mapId).values().stream()
+                .filter(token -> party.members().contains(token.getCharacterId())).toList();
+        UndoStash.Deleted kept = gone.isEmpty() ? null
+                : undo.entry(cmd.undoId(), sessionId, mapId, actor.participantId());
         List<UUID> cleared = suggestions.clear(mapId, party.id());
-        return change(land, () -> {
+        List<BoardEvent> events = new ArrayList<>();
+        BoardEvent changed = change(land, () -> {
+            gone.forEach(token -> events.add(tokenCommands.delete(map, token, kept)));
             land.removeParty(party.id());
             if (party.ofPlayers()) {
                 land.put(first.withBehind(Math.min(first.behind(), party.behind())));
             }
         }, cleared);
+        events.add(changed);
+        return events;
     }
 
-    /** GM only: moves a PC to another party of the players'. */
-    public @NonNull BoardEvent join(ParticipantPrincipal actor, UUID sessionId, UUID mapId, PartyMemberCommand cmd) {
+    /**
+     * GM only: moves PCs to another party of the players', and NPCs kept in the parties to any other, where the players
+     * do not see them until the GM shows them again.
+     */
+    public @NonNull List<BoardEvent> join(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
+                                          PartyMemberCommand cmd) {
         GameMap map = access.gmTravelMap(actor, sessionId, mapId);
         TravelMap land = require(mapId);
         TravelParty party = require(land, cmd.partyId());
-        if (!party.ofPlayers()) {
-            throw Errors.badRequest("The players' PCs are in no party of NPCs");
+        List<UUID> wanted = cmd.characterIds() == null ? List.of() : cmd.characterIds();
+        if (wanted.isEmpty() || wanted.size() > BoardValidation.MAX_TOKENS_PER_MAP) {
+            throw Errors.badRequest("Choose who is to be in the party");
         }
-        if (cmd.characterId() == null || !pcs(map).contains(cmd.characterId())) {
-            throw Errors.notFound("No player has that PC");
-        }
-        return change(land, () -> {
-            leave(land, cmd.characterId());
-            if (!party.id().equals(mapId)) { // the first has those in no other
-                TravelParty now = require(land, party.id());
-                List<UUID> members = new ArrayList<>(now.members());
-                members.add(cmd.characterId());
-                land.put(now.withMembers(members));
+        Map<UUID, Token> here = here(mapId);
+        Set<UUID> pcs = pcs(map);
+        for (UUID character : wanted) {
+            if (character == null || !pcs.contains(character) && !here.containsKey(character)) {
+                throw Errors.notFound("That PC or NPC is in no party");
             }
+            if (pcs.contains(character)) {
+                requireTakes(party, TokenType.PC);
+            }
+        }
+        List<UUID> moving = wanted.stream().distinct()
+                .filter(character -> !land.partyOf(character).id().equals(party.id())).toList();
+        List<Token> moved = moving.stream().map(here::get).filter(Objects::nonNull).toList();
+        requireRoomInParty(keptIn(land, party, here),
+                moved.stream().filter(token -> token.getOwnerParticipantId() == null).count());
+        List<BoardEvent> events = new ArrayList<>();
+        BoardEvent changed = change(land, () -> {
+            moved.stream().filter(token -> token.getType() == TokenType.NPC && token.isRevealed()).forEach(token -> {
+                token.setRevealed(false);
+                events.add(BoardEvent.tokenUpdated(mapId, tokens.dto(tokenRows.save(token)), map.isRevealed()));
+            });
+            putIn(land, party.id(), moving);
         });
+        events.add(changed);
+        return events;
+    }
+
+    /**
+     * New tokens of the map are in the party (null: the first): what the boards are told, of them first. The caller has
+     * asked whether they fit ({@link #requireFits}).
+     */
+    @NonNull List<BoardEvent> arrive(GameMap map, @Nullable UUID partyId, Supplier<List<Token>> arriving) {
+        TravelMap land = require(map.getId());
+        UUID party = require(land, partyId).id();
+        List<BoardEvent> events = new ArrayList<>();
+        BoardEvent changed = change(land, () -> {
+            List<Token> arrived = arriving.get();
+            arrived.forEach(token -> events.add(BoardEvent.tokenAdded(map.getId(), tokens.dto(token))));
+            putIn(land, party, arrived.stream().map(Token::getCharacterId).toList());
+        });
+        events.add(changed);
+        return events;
+    }
+
+    /**
+     * Refuses those of these types when the party (null: the first) takes none such, or when it would have too many:
+     * {@code more} of them are not controlled by a player.
+     */
+    void requireFits(GameMap map, @Nullable UUID partyId, List<TokenType> types, long more) {
+        TravelMap land = require(map.getId());
+        TravelParty party = require(land, partyId);
+        types.forEach(type -> requireTakes(party, type));
+        requireRoomInParty(keptIn(land, party, here(map.getId())), more);
+    }
+
+    private static void requireTakes(TravelParty party, TokenType type) {
+        if (type == TokenType.PC && !party.ofPlayers()) {
+            throw Errors.badRequest("PCs are in no party of NPCs");
+        }
+    }
+
+    /** How many the GM keeps in the party that no player controls. */
+    private static long keptIn(TravelMap land, TravelParty party, Map<UUID, Token> here) {
+        return here.values().stream().filter(token -> token.getOwnerParticipantId() == null
+                && land.partyOf(token.getCharacterId()).id().equals(party.id())).count();
+    }
+
+    private static void requireRoomInParty(long now, long more) {
+        if (more > 0 && now + more > MAX_IN_PARTY) {
+            throw Errors.badRequest("A party has at most " + MAX_IN_PARTY + " PCs and NPCs besides the players' PCs");
+        }
+    }
+
+    /** The characters are in the party, and in no other: the first one lists nobody, as it has those in no other. */
+    private static void putIn(TravelMap land, UUID partyId, List<UUID> characters) {
+        characters.forEach(character -> leave(land, character));
+        if (!partyId.equals(land.getMapId())) {
+            TravelParty now = require(land, partyId);
+            List<UUID> members = new ArrayList<>(now.members());
+            members.addAll(characters);
+            land.put(now.withMembers(members));
+        }
+    }
+
+    /** The map's own tokens by character, in the order they were made. */
+    private @NonNull Map<UUID, Token> here(UUID mapId) {
+        Map<UUID, Token> here = new LinkedHashMap<>();
+        tokenRows.findByMapIdOrderByCreatedAt(mapId).forEach(token -> here.putIfAbsent(token.getCharacterId(), token));
+        return here;
     }
 
     /** GM only: whether the players know of a party of NPCs, where they have explored. */
@@ -164,19 +292,24 @@ public class TravelParties {
     }
 
     /**
-     * The PCs that rest or are taken along with a party (null: the first) of a travel map, by name; on another map all
-     * there.
+     * Who rests with a party (null: the first) of a travel map: its PCs by name, and with one of the players' the NPCs in
+     * it after them; on another map the PCs there.
      *
      * @throws org.springframework.web.server.ResponseStatusException 404 when the map has no such party
      */
-    @NonNull List<TokenDto> pcsOf(GameMap map, @Nullable UUID partyId) {
+    @NonNull List<TokenDto> restingWith(GameMap map, @Nullable UUID partyId) {
         List<TokenDto> all = tokens.pcsOn(map);
         if (!map.isTravel()) {
             return all;
         }
         TravelMap land = require(map.getId());
-        UUID party = require(land, partyId).id();
-        return all.stream().filter(pc -> land.partyOf(pc.characterId()).id().equals(party)).toList();
+        TravelParty party = require(land, partyId);
+        Stream<TokenDto> npcs = !party.ofPlayers() ? Stream.empty()
+                : tokens.onMap(map.getSessionId(), map.getId()).stream()
+                .filter(token -> token.type() == TokenType.NPC)
+                .sorted(Comparator.comparing(TokenDto::label, String.CASE_INSENSITIVE_ORDER));
+        return Stream.concat(all.stream(), npcs)
+                .filter(token -> land.partyOf(token.characterId()).id().equals(party.id())).toList();
     }
 
     /**
@@ -258,22 +391,35 @@ public class TravelParties {
         @Nullable UUID of(@Nullable UUID archived);
     }
 
-    /** Has the PCs of an archive be in the parties they were: {@code characterIds} are their new ids by the old. */
+    /**
+     * Has the PCs and NPCs of an archive be in the parties they were: {@code characterIds} are their new ids by the old.
+     * In a party of NPCs are only NPCs of the map's own, which the players do not see.
+     */
     void linkMembers(UUID mapId, List<TravelPartyDto> from, Map<UUID, UUID> characterIds) {
         TravelMap land = require(mapId);
         List<TravelParty> parties = land.getParties();
         Set<UUID> taken = new HashSet<>();
+        Map<UUID, Token> here = here(mapId);
         // A file whose maps share an id links them all to one, each in place of what the one before it did
         for (int i = 1; i < Math.min(from.size(), parties.size()); i++) {
             List<UUID> members = from.get(i).members();
-            if (parties.get(i).ofPlayers()) {
-                land.put(parties.get(i).withMembers(members == null ? List.of() : members.stream()
-                        .filter(Objects::nonNull).map(characterIds::get).filter(id -> id != null && taken.add(id))
-                        .toList()));
-            }
+            boolean ofPlayers = parties.get(i).ofPlayers();
+            land.put(parties.get(i).withMembers(members == null ? List.of() : members.stream()
+                    .filter(Objects::nonNull).map(characterIds::get)
+                    .filter(id -> id != null && (ofPlayers || isNpc(here.get(id))) && taken.add(id))
+                    .toList()));
         }
         players.letGo(land, 0);
         lands.save(land);
+        here.values().stream().filter(token -> token.getType() == TokenType.NPC && token.isRevealed()
+                && !land.partyOf(token.getCharacterId()).ofPlayers()).forEach(token -> {
+            token.setRevealed(false);
+            tokenRows.save(token);
+        });
+    }
+
+    private static boolean isNpc(@Nullable Token token) {
+        return token != null && token.getType() == TokenType.NPC;
     }
 
     private static @NonNull TravelParty checked(TravelPartyDto wanted, UUID id, @Nullable UUID imageId, int hexes) {
@@ -310,13 +456,13 @@ public class TravelParties {
         }
     }
 
-    /** The PC is in no party but the first. */
+    /** The character is in no party but the first. */
     private static void leave(TravelMap land, UUID characterId) {
         TravelParty party = land.partyOf(characterId);
         land.put(party.withMembers(party.members().stream().filter(id -> !id.equals(characterId)).toList()));
     }
 
-    /** The characters of the players' PCs. */
+    /** The characters of the PCs in the parties. */
     private Set<UUID> pcs(GameMap map) {
         return tokens.pcsOn(map).stream().map(TokenDto::characterId).collect(Collectors.toSet());
     }

@@ -13,11 +13,14 @@ import { hexesOf, Land } from '../../travel/land';
 import { LandGrid } from '../../travel/land-grid';
 import { BoardState } from '../board-state';
 import { BoardStore } from '../board.store';
-import { BoardSnapshot, NewTravelMap, TravelMap } from '../models';
+import { AddTokenCommand, BoardSnapshot, NewTravelMap, TravelMap } from '../models';
 import { boardSession, campaignSnapshot } from '../../../testing/board-session';
-import { TravelCommands } from './travel-commands';
+import { TableCommands } from './table-commands';
+import { TravelCommands, TravelStep } from './travel-commands';
 
 describe('TravelCommands', () => {
+  const restoreDeleted = vi.fn();
+
   function setup(fields: Partial<TravelMap> = {}) {
     const travel = { ...travelMap(), ...fields };
     let board = {
@@ -33,7 +36,12 @@ describe('TravelCommands', () => {
       sendToMap: vi.fn(),
       updateBoard: (change: (state: BoardState) => BoardState) => (board = change(board)),
     };
-    TestBed.configureTestingModule({ providers: [{ provide: BoardStore, useValue: store }] });
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: BoardStore, useValue: store },
+        { provide: TableCommands, useValue: { restoreDeleted } },
+      ],
+    });
     return {
       commands: TestBed.inject(TravelCommands),
       store,
@@ -126,7 +134,7 @@ describe('TravelCommands', () => {
       const back = commands.do('m1', { does: 'remove-party', partyId: 'scouts' });
       expect(ids(travel())).toEqual(['m1', 'patrol']);
       expect(travel().parties[0].behind).toBe(0);
-      const sent = { partyId: 'scouts' };
+      const sent = { partyId: 'scouts', undoId: null };
       expect(store.sendToMap).toHaveBeenLastCalledWith('travel/party/remove', sent, 'm1');
       const again = commands.do('m1', back!);
       expect(travel().parties).toEqual([first, patrol, scouts]);
@@ -139,14 +147,59 @@ describe('TravelCommands', () => {
       expect(commands.do('m1', { does: 'add-party', party: scouts })).toBeNull();
     });
 
+    const join = (characterIds: string[], partyId: string): TravelStep => ({
+      does: 'join',
+      moves: [{ characterIds, partyId }],
+    });
+
+    it('moves several at once, and each back to where they were', () => {
+      const orcs = { ...patrol, members: ['orc'] };
+      const { commands, store, travel } = setup({ parties: [first, scouts, orcs] });
+      const back = commands.do('m1', join(['ari', 'orc', 'bo'], 'm1'));
+      expect(travel().parties.map(({ members }) => members)).toEqual([[], [], []]);
+      expect(store.sendToMap).toHaveBeenLastCalledWith(
+        'travel/party/member',
+        { characterIds: ['ari', 'orc'], partyId: 'm1' }, // Bo is there already
+        'm1',
+      );
+      commands.do('m1', back!);
+      expect(travel().parties.map(({ members }) => members)).toEqual([[], ['ari'], ['orc']]);
+    });
+
+    it('deletes a party of NPCs with those in it, and puts them back with it', () => {
+      const orcs = { ...patrol, members: ['orc'] };
+      const { commands, store } = setup({ parties: [first, orcs] });
+      const back = commands.do('m1', { does: 'remove-party', partyId: 'patrol' });
+      const { undoId } = store.sendToMap.mock.lastCall![1] as { undoId: string };
+      expect(undoId).toBeTruthy();
+      commands.do('m1', back!);
+      expect(store.sendToMap).toHaveBeenCalledWith('travel/party/add', orcs, 'm1');
+      expect(restoreDeleted).toHaveBeenCalledWith(undoId);
+    });
+
+    it('asks for new PCs and NPCs in a party, and for those of other maps', () => {
+      const { commands, store } = setup();
+      const token = { type: 'NPC', label: 'Orc' } as AddTokenCommand;
+      commands.addToParty('m1', 'patrol', token, 'r1');
+      const added = { partyId: 'patrol', token };
+      expect(store.sendToMap).toHaveBeenLastCalledWith(
+        ...['travel/party/people/add', added, 'm1', 'r1'],
+      );
+      commands.bringToParty('m1', 'patrol', ['t1'], 'r2');
+      const brought = { partyId: 'patrol', tokenIds: ['t1'] };
+      expect(store.sendToMap).toHaveBeenLastCalledWith(
+        ...['travel/party/people/bring', brought, 'm1', 'r2'],
+      );
+    });
+
     it('moves a PC to another and back, and lets one behind wait for the time', () => {
       const { commands, store, travel } = setup({ parties: [first, scouts] });
-      const back = commands.do('m1', { does: 'join', characterId: 'ari', partyId: 'm1' });
+      const back = commands.do('m1', join(['ari'], 'm1'));
       expect(travel().parties[1].members).toEqual([]);
-      expect(back).toEqual({ does: 'join', characterId: 'ari', partyId: 'scouts' });
+      expect(back).toEqual(join(['ari'], 'scouts'));
       commands.do('m1', back!);
       expect(travel().parties[1].members).toEqual(['ari']);
-      const joined = { characterId: 'ari', partyId: 'scouts' };
+      const joined = { characterIds: ['ari'], partyId: 'scouts' };
       expect(store.sendToMap).toHaveBeenLastCalledWith('travel/party/member', joined, 'm1');
       expect(commands.do('m1', back!)).toBeNull();
 

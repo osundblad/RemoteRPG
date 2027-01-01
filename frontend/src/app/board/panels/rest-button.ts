@@ -76,7 +76,12 @@ export function offeredRests(
         {{ only ? only.rest.name : 'Rest' }}
       </button>
     } @else {
-      <app-menu label="Rest" [title]="'Give the PCs on this map a rest'">
+      <app-menu
+        label="Rest"
+        [title]="
+          partyName() ? 'Give ' + partyName() + ' a rest' : 'Give the PCs on this map a rest'
+        "
+      >
         <p class="menu-heading">For {{ pcs().join(', ') }}</p>
         @for (o of offered; track $index) {
           <button
@@ -115,11 +120,12 @@ export function offeredRests(
 export class RestButton {
   readonly rests = input.required<readonly Rest[]>();
   readonly resources = input.required<readonly Resource[]>();
-  /** The names of the PCs on the shown map, each character once. */
+  /** The names of the PCs on the shown map, each character once; of everybody in the party that rests. */
   readonly pcs = input.required<readonly string[]>();
   readonly mapId = input.required<string>();
   /** The party of a travel map that rests; null on other maps, where all PCs there do. */
   readonly partyId = input<string | null>(null);
+  readonly partyName = input<string | null>(null);
   /** The campaign's in-game time: while it is kept, a rest with a length moves it on. */
   readonly time = input<GameTime | null>(null);
 
@@ -142,9 +148,13 @@ export class RestButton {
     const pcs = this.pcs();
     const timed = this.timed();
     if (!pcs.length) {
+      const party = this.partyName();
+      const nobody = party
+        ? `nobody is in ${party} to rest`
+        : 'there are no PCs on this map to rest';
       return timed
-        ? `${timed.rest.name}: the time moves on ${durationText(timed.seconds)}; there are no PCs on this map to rest`
-        : 'There are no PCs on this map to rest';
+        ? `${timed.rest.name}: the time moves on ${durationText(timed.seconds)}; ${nobody}`
+        : nobody[0].toUpperCase() + nobody.slice(1);
     }
     const only = this.offers()[0];
     return only.problem ?? `${only.rest.name} for ${pcs.join(', ')}: ${only.fills}`;

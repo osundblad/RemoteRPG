@@ -66,6 +66,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -414,9 +415,9 @@ class TravelPartyTests {
         void areTheGmsToChange() {
             add(scouts, List.of());
             refused(() -> parties.add(player, sessionId, travelId, dto(riders, null, 8, null)), HttpStatus.FORBIDDEN, "Only the game master");
-            refused(() -> parties.remove(player, sessionId, travelId, new RemovePartyCommand(scouts)),
+            refused(() -> parties.remove(player, sessionId, travelId, new RemovePartyCommand(scouts, null)),
                     HttpStatus.FORBIDDEN, "Only the game master");
-            refused(() -> parties.join(player, sessionId, travelId, new PartyMemberCommand(pc("Tove"), scouts)),
+            refused(() -> parties.join(player, sessionId, travelId, new PartyMemberCommand(List.of(pc("Tove")), scouts)),
                     HttpStatus.FORBIDDEN, "Only the game master");
             refused(() -> parties.hide(player, sessionId, travelId, new HidePartyCommand(scouts, true)),
                     HttpStatus.FORBIDDEN, "Only the game master");
@@ -427,8 +428,8 @@ class TravelPartyTests {
         @Test
         void onlyAPlayersPcIsMoved() {
             add(scouts, List.of());
-            refused(() -> join(UUID.randomUUID(), scouts), HttpStatus.NOT_FOUND, "No player has that PC");
-            refused(() -> join(null, scouts), HttpStatus.NOT_FOUND, "No player has that PC");
+            refused(() -> join(UUID.randomUUID(), scouts), HttpStatus.NOT_FOUND, "That PC or NPC is in no party");
+            refused(() -> join(null, scouts), HttpStatus.NOT_FOUND, "That PC or NPC is in no party");
         }
 
         @Test
@@ -704,7 +705,7 @@ class TravelPartyTests {
             for (UUID unseen : List.of(riders, UUID.randomUUID())) { // hidden, and never there: told the same
                 refused(() -> suggest(unseen, 9), HttpStatus.NOT_FOUND, "no longer on the map");
             }
-            refused(() -> join(tove, riders), HttpStatus.BAD_REQUEST, "no party of NPCs");
+            refused(() -> join(tove, riders), HttpStatus.BAD_REQUEST, "in no party of NPCs");
             refused(() -> parties.setBehind(gm, sessionId, travelId, new PartyTimeCommand(riders, 5)),
                     HttpStatus.BAD_REQUEST, "keeps no time");
             refused(() -> parties.hide(gm, sessionId, travelId, new HidePartyCommand(travelId, true)),
@@ -726,19 +727,19 @@ class TravelPartyTests {
 
     private BoardEvent addNpcs(int hex, boolean hidden) {
         return parties.add(gm, sessionId, travelId,
-                new TravelPartyDto(riders, TravelPartyKind.NPC, hex, "Riders", null, hidden, null, null, null));
+                new TravelPartyDto(riders, TravelPartyKind.NPC, hex, "Riders", null, hidden, null, null));
     }
 
     private static TravelPartyDto dto(UUID id, TravelPartyKind kind, int hex, List<UUID> characters) {
-        return new TravelPartyDto(id, kind, hex, "Scouts", null, false, null, characters, null);
+        return new TravelPartyDto(id, kind, hex, "Scouts", null, false, null, characters);
     }
 
     private BoardEvent remove(UUID id) {
-        return parties.remove(gm, sessionId, travelId, new RemovePartyCommand(id));
+        return parties.remove(gm, sessionId, travelId, new RemovePartyCommand(id, null)).getLast();
     }
 
     private void join(UUID characterId, UUID partyId) {
-        parties.join(gm, sessionId, travelId, new PartyMemberCommand(characterId, partyId));
+        parties.join(gm, sessionId, travelId, new PartyMemberCommand(Collections.singletonList(characterId), partyId));
     }
 
     private BoardEvent hide(boolean hidden) {

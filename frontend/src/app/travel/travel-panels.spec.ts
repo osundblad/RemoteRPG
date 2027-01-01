@@ -8,9 +8,12 @@ import { CampaignApiService } from '../core/campaign-api.service';
 import { BUILT_IN_LIMITS, LimitsService } from '../core/limits';
 import type {
   CampaignTableProject,
+  CharacterSheet,
+  ImportableToken,
   Token,
   TravelEncounter,
   TravelMap,
+  TravelParty,
   TravelSite,
   TravelWay,
 } from '../core/models';
@@ -24,7 +27,9 @@ import { hexFacts } from './hex-facts';
 import { JourneyBar } from './journey-bar';
 import { MetBar } from './met-bar';
 import { NewTravelMapDialog } from './new-travel-map-dialog';
+import { peopleIn } from './parties';
 import { PartiesPanel } from './parties-panel';
+import { boardActionsDouble } from '../../testing/board-actions';
 import { SiteList } from './site-list';
 import { SiteMovingBar } from './site-moving-bar';
 import { SiteWindow } from './site-window';
@@ -47,7 +52,12 @@ const cave = travelSite({
 
 function setup(
   fields: Partial<TravelMap> = {},
-  { gm = true, projects = [] as CampaignTableProject[], tokens = [] as Token[] } = {},
+  {
+    gm = true,
+    projects = [] as CampaignTableProject[],
+    tokens = [] as Token[],
+    kept = [] as Token[],
+  } = {},
 ) {
   const map = signal<TravelMap>({ ...travelMap(), sites: [travelSite(), cave], ...fields });
   const pickedHex = signal<number | null>(null);
@@ -68,6 +78,12 @@ function setup(
     severalParties: computed(() => map().parties.length > 1),
     pcs: signal<Token[]>(tokens),
     ownPcs: signal<Token[]>(gm ? tokens : tokens.slice(0, 1)),
+    ownPeople: signal<Token[]>(gm ? [...tokens, ...kept] : tokens.slice(0, 1)),
+    kept: signal<Token[]>(kept),
+    peopleIn: (party: TravelParty) => peopleIn(map(), party, [...tokens, ...kept]),
+    mapsOf: vi.fn((who: Token) => (who.id.startsWith('Lone') ? [] : ['Old mill'])),
+    addableTo: vi.fn((_party: TravelParty): ImportableToken[] => []),
+    addFromMaps: vi.fn(),
     selectParty: vi.fn((id: string) => selected.set(id)),
     addParty: vi.fn(),
     removeParty: vi.fn(),
@@ -134,7 +150,7 @@ function setup(
     maySaveTexts: () => true,
     unsavedIds: () => new Set(['cave']),
     boardOfGm: signal(true),
-    isGm: signal(true),
+    isGm: signal(gm),
     me: signal({ participantId: 'p1', sessionId: 's1' }),
     board: signal<Partial<Record<'maps' | 'rests' | 'resources', unknown[]>>>({
       maps: [
@@ -143,11 +159,13 @@ function setup(
       ],
     }),
     activeMapId: signal('m1'),
+    sheets: signal<Partial<CharacterSheet>[]>([]),
     selectMap: vi.fn(),
     requireSessionId: () => 's1',
   };
   const api = { tableProjects: vi.fn(() => of(projects)) };
   const actions = {
+    ...boardActionsDouble(),
     openSheetWindow: vi.fn(),
     loadTokenImages: async () => [],
     imageUrl: (id: string) => id,
@@ -514,6 +532,8 @@ describe('PartiesPanel', () => {
     const { show, travel, store } = setup({ parties }, { tokens });
     store.board.update((board) => ({ ...board, rests: nights }));
     const { host, button, fixture } = show(PartiesPanel);
+    expect(rowOf(host, 'Scouts').textContent).toContain('1 PC');
+    expect(button('Bo')).toBeUndefined();
     expect(button('Night')!.title).toContain('Night for Tove:');
     button('Scouts')!.click();
     fixture.detectChanges();
@@ -527,13 +547,14 @@ describe('PartiesPanel', () => {
 
   it('moves a PC to another party, but not to one of NPCs', () => {
     const { show, travel } = setup({ parties }, { tokens });
+    travel.selectParty('scouts');
     const { host } = show(PartiesPanel);
     const select = host.querySelector<HTMLSelectElement>('[aria-label="The party Bo is in"]')!;
     expect(select.value).toBe('scouts');
     expect([...select.options].map((option) => option.value)).toEqual(['m1', 'scouts']);
     select.value = 'm1';
     select.dispatchEvent(new Event('change'));
-    expect(travel.joinParty).toHaveBeenCalledWith(tokens[1], parties[0]);
+    expect(travel.joinParty).toHaveBeenCalledWith([tokens[1]], parties[0]);
   });
 
   it('shows NPCs to the players and deletes a party', () => {
@@ -545,6 +566,125 @@ describe('PartiesPanel', () => {
     expect(button('Hide Scouts')).toBeUndefined();
     button('Delete Scouts')!.click();
     expect(travel.removeParty).toHaveBeenCalledWith(scouts);
+  });
+
+  describe('with NPCs kept in them', () => {
+    const npc = (id: string, more: Partial<Token> = {}) =>
+      ({ ...pc(id), type: 'NPC', revealed: false, ...more }) as Token;
+    const orcs = { ...patrol, members: ['c-Orc', 'c-Lone orc'] };
+    const kept = [npc('Guide'), npc('Orc'), npc('Lone orc')];
+    const tokensOf = (host: HTMLElement) =>
+      [...host.querySelectorAll('.person .sheet')].map((name) => name.textContent!.trim());
+
+    it('shows one in the players’ party when its eye is opened, and never one of a party of NPCs', () => {
+      const { show, actions, travel } = setup({ parties: [parties[0], orcs] }, { tokens, kept });
+      const { host, button, fixture } = show(PartiesPanel);
+      expect(tokensOf(host)).toEqual(['Tove', 'Bo', 'Guide']);
+      button('Show Guide')!.click();
+      expect(actions.setTokenRevealed).toHaveBeenCalledWith('Guide', true);
+      expect(rowOf(host, 'Patrol').textContent).toContain('2 NPCs');
+      travel.selectParty('patrol');
+      fixture.detectChanges();
+      expect(tokensOf(host)).toEqual(['Orc', 'Lone orc']);
+      expect(button('Show Orc')).toBeUndefined();
+    });
+
+    it('takes out who is on another map, and deletes who is not, saying which', () => {
+      const { show, actions, travel } = setup({ parties: [parties[0], orcs] }, { tokens, kept });
+      travel.selectParty('patrol');
+      const { button } = show(PartiesPanel);
+      expect(button('Take Orc out of Patrol')!.title).toContain('It stays on Old mill');
+      button('Delete Lone orc and its sheet')!.click();
+      expect(actions.removeToken).toHaveBeenCalledExactlyOnceWith('Lone orc');
+      expect(button('Delete Patrol')!.title).toBe('Delete Patrol and the NPC that is only in it');
+    });
+
+    it('keeps a PC that a player controls in some party, and one that nobody does not', () => {
+      const bo = { ...pc('Bo'), ownerParticipantId: 'p2' };
+      const { show } = setup({ parties: alone }, { kept: [bo, pc('Cy')] });
+      const { button } = show(PartiesPanel);
+      expect(button('Edit Bo')).toBeDefined();
+      expect(button('Take Bo out of The party')).toBeUndefined();
+      expect(button('Take Cy out of The party')).toBeDefined();
+    });
+
+    it('edits one in its row, with its party but no height', () => {
+      const { show, travel } = setup({ parties }, { tokens, kept });
+      const { host, button, fixture } = show(PartiesPanel);
+      button('Edit Guide')!.click();
+      fixture.detectChanges();
+      const editor = host.querySelector('app-selected-token-panel')!;
+      expect(editor.textContent).toContain('Edit Guide (NPC)');
+      expect(editor.querySelector('[name=elevation]')).toBeNull();
+      const select = editor.previousElementSibling!.querySelector('select')!;
+      select.value = 'patrol';
+      select.dispatchEvent(new Event('change'));
+      expect(travel.joinParty).toHaveBeenCalledWith([kept[0]], patrol);
+    });
+
+    it('tells their hit points and who is hurt where the campaign keeps Total HP', () => {
+      const { show, store, actions, travel } = setup(
+        { parties: [parties[0], orcs] },
+        { tokens, kept },
+      );
+      const hitPoints = { enabled: true, totalHpUsed: true };
+      store.board.update((board) => ({ ...board, hitPoints, settings: {} }) as typeof board);
+      store.sheets.set([{ tokenIds: ['Orc'], total: { max: 8, current: 3 } }]);
+      const { host, fixture } = show(PartiesPanel);
+      expect(actions.ensureSheets).toHaveBeenCalled();
+      expect(rowOf(host, 'Patrol').textContent).toContain('2 NPCs, 1 hurt');
+      travel.selectParty('patrol');
+      fixture.detectChanges();
+      expect(host.textContent).toContain('HP 3/8');
+    });
+  });
+
+  describe('adding to the party selected', () => {
+    const rat: ImportableToken = { id: 'rat', label: 'Rat', type: 'NPC', mapName: 'Old mill' };
+
+    it('begins with those of other maps, who come as they are picked', () => {
+      const { show, travel } = setup({ parties }, { tokens });
+      travel.addableTo.mockReturnValue([rat]);
+      const { host, button, fixture } = show(PartiesPanel);
+      button('Add to The party')!.click();
+      fixture.detectChanges();
+      expect(host.querySelector('app-from-map-form')!.textContent).toContain('the same sheet');
+      host.querySelectorAll<HTMLInputElement>('app-from-map-form input')[1].click();
+      fixture.detectChanges();
+      button('Add 1')!.click();
+      expect(travel.addFromMaps).toHaveBeenCalledWith(parties[0], ['rat']);
+      // The party has changed, and more can be added.
+      travel.travel.update((land) => ({ ...land, parties: parties.map((p) => ({ ...p })) }));
+      fixture.detectChanges();
+      expect(host.querySelector('app-from-map-form')).not.toBeNull();
+      button('Add to The party')!.click();
+      fixture.detectChanges();
+      expect(host.querySelector('app-from-map-form')).toBeNull();
+    });
+
+    it('begins with a new one when nobody can come, for a party of NPCs an NPC', async () => {
+      const { show, travel, actions } = setup({ parties }, { tokens });
+      travel.selectParty('patrol');
+      const { host, button, fixture } = show(PartiesPanel);
+      button('Add to Patrol')!.click();
+      fixture.detectChanges();
+      expect(button('New PC')).toBeUndefined();
+      expect(button('Copy from map')!.disabled).toBe(true);
+      const form = host.querySelector('app-add-token-panel')!;
+      expect(form.textContent).toContain('New NPC');
+      expect(form.textContent).toContain('never told who is in a party of NPCs');
+      actions.addToken.mockResolvedValue(['Orc']);
+      const name = form.querySelector<HTMLInputElement>('input[aria-label="Name"]')!;
+      name.value = 'Orc';
+      name.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      form.querySelector<HTMLButtonElement>('.actions .primary')!.click();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      const added = { type: 'NPC', label: 'Orc', partyId: 'patrol' };
+      expect(actions.addToken).toHaveBeenCalledWith(expect.objectContaining(added));
+      expect(form.querySelector('[role=status]')!.textContent).toContain('Added Orc');
+    });
   });
 
   it('makes a party with a name and the PCs ticked, or one of NPCs', () => {
@@ -582,14 +722,16 @@ describe('PartiesPanel', () => {
     expect(button('+ NPC party')!.title).toContain('at most 20');
   });
 
-  it('is only to read for a player, whose own PC opens its sheet', () => {
+  it('is only to read for a player, who opens the sheet of their own PC and edits it', () => {
     const { show, store } = setup({ parties }, { tokens, gm: false });
     store.board.update((board) => ({ ...board, rests: nights }));
     const { host, button } = show(PartiesPanel);
     expect(button('Tove')).toBeDefined();
     expect(button('Bo')).toBeUndefined();
     expect(host.textContent).toContain('Bo');
-    expect(host.querySelectorAll('button')).toHaveLength(1);
+    expect(button('Edit Tove')).toBeDefined();
+    expect(button('Edit Bo')).toBeUndefined();
+    expect(host.querySelectorAll('button')).toHaveLength(2);
     expect(host.querySelector('select')).toBeNull();
   });
 });

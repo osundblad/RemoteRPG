@@ -17,7 +17,7 @@ import type {
 import type { Point } from '../../core/point';
 import { hexFacts } from '../../travel/hex-facts';
 import { LandGrid } from '../../travel/land-grid';
-import { firstParty, partyById, pcsIn, playerParties } from '../../travel/parties';
+import { firstParty, partyById, peopleIn, playerParties } from '../../travel/parties';
 import {
   firstPart,
   hexCount,
@@ -459,12 +459,16 @@ export class BoardJourney {
       return;
     }
     this.left.set({ mapId: travelMapId, partyId: party.id });
-    const there = map.tokens.filter((t) => t.type === 'PC' && t.ownerParticipantId);
+    const there = map.tokens.filter((t) => t.type === 'PC');
     const { pc } = placementAreas(map);
-    this.gather(map, there[0] ?? { x: pc.x + pc.width / 2, y: pc.y + pc.height / 2 });
-    const missing = pcsIn(travel, party, this.boardTravel.pcs()).filter(
-      (pc) => !there.some((t) => whose(t) === whose(pc)),
-    );
+    const player = there.find((t) => t.ownerParticipantId);
+    this.gather(map, player ?? { x: pc.x + pc.width / 2, y: pc.y + pc.height / 2 });
+    const missing = peopleIn(
+      travel,
+      party,
+      this.boardTravel.pcs(),
+      this.mapOf(travelMapId)?.tokens,
+    ).filter((pc) => !there.some((t) => whose(t) === whose(pc)));
     if (missing.length) {
       const names = new Intl.ListFormat('en').format(missing.map((t) => t.label));
       this.notices.info(`${names} ${missing.length === 1 ? 'is' : 'are'} not on ${map.name} yet`, {

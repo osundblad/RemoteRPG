@@ -13,9 +13,11 @@ import {
 } from '../../travel/parties';
 import { siteKind, siteName } from '../../travel/site-kinds';
 import { BoardState, withTravel } from '../board-state';
+import { TableCommands } from './table-commands';
 import { BoardStore, EditOf, siteKey, UnsavedWhy } from '../board.store';
 import { isHexes } from '../hexes';
 import {
+  AddTokenCommand,
   NewTravelMap,
   TravelChange,
   TravelHexes,
@@ -35,6 +37,12 @@ export type SiteTexts = Partial<Pick<TravelSite, 'name' | 'playerText' | 'gmText
 /** What of a site a change may have: where it is has a command of its own. */
 type SiteChange = Partial<Omit<TravelSite, 'id' | 'hex' | 'place'>>;
 
+/** These characters go to the party. */
+export interface PartyMove {
+  readonly characterIds: readonly string[];
+  readonly partyId: string;
+}
+
 /** One thing the GM does on a travel map that can be undone; undoing it is one too. */
 export type TravelStep =
   /** Hexes marked as explored, or as not. */
@@ -53,11 +61,17 @@ export type TravelStep =
    * A party that is new, or back as it was; {@code first}: how far the first was behind then, as it has caught up with
    * the one that joined it since.
    */
-  | { readonly does: 'add-party'; readonly party: TravelParty; readonly first?: number }
-  /** A party taken off the map, its PCs in the first again. */
+  | {
+      readonly does: 'add-party';
+      readonly party: TravelParty;
+      readonly first?: number;
+      /** What the server keeps the NPCs under that were deleted with it, who come back too. */
+      readonly undoId?: string;
+    }
+  /** A party taken off the map: who was in one of the players' in the first again, the NPCs in one of NPCs deleted. */
   | { readonly does: 'remove-party'; readonly partyId: string }
-  /** A PC, by its character, in another party. */
-  | { readonly does: 'join'; readonly characterId: string; readonly partyId: string }
+  /** PCs and NPCs, by their characters, in other parties. */
+  | { readonly does: 'join'; readonly moves: readonly PartyMove[] }
   /** How many seconds a party is behind the in-game time: none once it has waited for it. */
   | { readonly does: 'behind'; readonly partyId: string; readonly behind: number }
   /** A site as it is to be; null for none. With {@code isNew}, one that was never there: others are put back. */
@@ -92,6 +106,7 @@ export function moveHides(travel: TravelMap, site: TravelSite, hex: number): boo
 @Injectable({ providedIn: 'root' })
 export class TravelCommands {
   private readonly store = inject(BoardStore);
+  private readonly table = inject(TableCommands);
 
   /** Makes a travel map and shows it here; an empty name gives it one. */
   addTravelMap(name: string, travel: NewTravelMap): void {
@@ -157,7 +172,7 @@ export class TravelCommands {
         return { does: 'party', partyId, hex: before, unexplore: explored };
       }
       case 'add-party': {
-        const { party, first } = step;
+        const { party, first, undoId } = step;
         if (partyById(travel, party.id)) {
           return null;
         }
@@ -165,6 +180,9 @@ export class TravelCommands {
         this.store.sendToMap('travel/party/add', party, mapId);
         if (first) {
           this.setBehind(mapId, firstParty(travel).id, first);
+        }
+        if (undoId) {
+          this.table.restoreDeleted(undoId);
         }
         return { does: 'remove-party', partyId: party.id };
       }
@@ -175,18 +193,40 @@ export class TravelCommands {
           return null;
         }
         this.setParties(mapId, withRemoved(travel.parties, party.id));
-        this.store.sendToMap('travel/party/remove', { partyId: party.id }, mapId);
-        return { does: 'add-party', party, ...(first.behind ? { first: first.behind } : {}) };
+        const undoId = party.kind === 'NPC' && party.members.length ? crypto.randomUUID() : null;
+        this.store.sendToMap('travel/party/remove', { partyId: party.id, undoId }, mapId);
+        return {
+          does: 'add-party',
+          party,
+          ...(first.behind ? { first: first.behind } : {}),
+          ...(undoId ? { undoId } : {}),
+        };
       }
       case 'join': {
-        const { characterId, partyId } = step;
-        const from = partyOf(travel, { characterId });
-        if (from.id === partyId || !partyById(travel, partyId)) {
+        const back = new Map<string, string[]>();
+        let parties = travel.parties;
+        for (const { characterIds, partyId } of step.moves) {
+          const moving = characterIds.filter(
+            (characterId) => partyOf(travel, { characterId }).id !== partyId,
+          );
+          if (!moving.length || !partyById(travel, partyId)) {
+            continue;
+          }
+          for (const characterId of moving) {
+            const from = partyOf(travel, { characterId }).id;
+            back.set(from, [...(back.get(from) ?? []), characterId]);
+          }
+          parties = withJoined(parties, moving, partyId);
+          this.store.sendToMap('travel/party/member', { characterIds: moving, partyId }, mapId);
+        }
+        if (!back.size) {
           return null;
         }
-        this.setParties(mapId, withJoined(travel.parties, characterId, partyId));
-        this.store.sendToMap('travel/party/member', { characterId, partyId }, mapId);
-        return { does: 'join', characterId, partyId: from.id };
+        this.setParties(mapId, parties);
+        return {
+          does: 'join',
+          moves: [...back].map(([partyId, characterIds]) => ({ characterIds, partyId })),
+        };
       }
       case 'behind': {
         const { partyId, behind } = step;
@@ -344,6 +384,24 @@ export class TravelCommands {
   setPartyLook(mapId: string, look: Pick<TravelParty, 'id' | 'name' | 'imageId'>): void {
     const { id: partyId, name, imageId } = look;
     this.store.sendToMap('travel/party-look', { name, imageId, partyId }, mapId);
+  }
+
+  /**
+   * Adds a new PC or NPC to a party. With a {@code requestId} ({@link BoardStore.whenAdded}), the server says what it
+   * added.
+   */
+  addToParty(mapId: string, partyId: string, token: AddTokenCommand, requestId?: string): void {
+    this.store.sendToMap('travel/party/people/add', { partyId, token }, mapId, requestId);
+  }
+
+  /** Has PCs and NPCs of other maps, by their tokens there, be in a party too; {@code requestId} as above. */
+  bringToParty(
+    mapId: string,
+    partyId: string,
+    tokenIds: readonly string[],
+    requestId?: string,
+  ): void {
+    this.store.sendToMap('travel/party/people/bring', { partyId, tokenIds }, mapId, requestId);
   }
 
   /** Whether the players know of a party of NPCs, where they have explored. */

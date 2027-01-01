@@ -53,8 +53,14 @@ export class TokenCommands {
     this.store.sendToMap('stairs/take', { tokenId, objectId, way, undoId });
   }
 
+  /** GM only: who controls a PC, on whichever map its token is. */
   assignOwner(tokenId: string, ownerParticipantId: string | null): void {
-    this.store.sendToMap('token/assign', { tokenId, ownerParticipantId });
+    const map = this.store.board()?.maps.find((m) => m.tokens?.some((t) => t.id === tokenId));
+    this.store.sendToMap(
+      'token/assign',
+      { tokenId, ownerParticipantId },
+      map?.id ?? this.store.activeMap()?.id,
+    );
   }
 
   /** Renames the token and sets its description, color and picture; the GM, or a player for a token they own. */

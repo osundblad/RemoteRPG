@@ -698,7 +698,7 @@ describe('BoardPage wiring', () => {
     button('Delete Pip').click();
     fixture.detectChanges();
     expect(socket.sent.at(-1)).toBe('map/m1/token/remove');
-    expect(told()).toEqual(['info: Pip deleted']);
+    expect(told()).toEqual(['info: Pip deleted, with its sheet']);
 
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', ctrlKey: true }));
     expect(socket.sent.at(-1)).toBe('undo/restore');

@@ -395,8 +395,8 @@ public class ImageReferences {
      * GMs all of that, the players the parties they know of; null when nothing of it showed one of them.
      */
     private @Nullable BoardEvent replaceOn(TravelMap land, Map<UUID, UUID> replaced) {
-        Map<UUID, UUID> owners = partyPlayers.of(land);
-        TravelKnowledge before = TravelKnowledge.ofParties(land, owners);
+        PartyPlayers.InParties people = partyPlayers.of(land);
+        TravelKnowledge before = TravelKnowledge.ofParties(land, people);
         List<TravelPartyDto> parties = new ArrayList<>();
         for (TravelParty party : land.getParties()) {
             UUID to = to(replaced, party.imageId());
@@ -418,7 +418,7 @@ public class ImageReferences {
         lands.save(land);
         return TravelMaps.changed(land.getMapId(),
                 TravelChange.builder().parties(parties.isEmpty() ? null : parties).picture(shown).build(),
-                TravelKnowledge.ofParties(land, owners).since(before).build());
+                TravelKnowledge.ofParties(land, people).since(before).build());
     }
 
     /** The picture {@code replaced} maps {@code imageId} to; {@code imageId} itself (or none) when it maps it nowhere. */

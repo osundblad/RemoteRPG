@@ -139,6 +139,7 @@ public class UndoService {
         Back back = whatComesBack(kept);
         requireRoomFor(actor, sessionId, mapId, back);
         forgetOnceSaved(cmd.undoId(), kept);
+        partyPlayers.hideAmongNpcs(access.anyMapFor(actor, sessionId, mapId), back.tokens());
         Runnable partyNews = partyPlayers.news(sessionId, back.tokens());
         List<BoardEvent> events = putBack(sessionId, mapId, kept, back);
         partyNews.run();
@@ -164,6 +165,10 @@ public class UndoService {
     /** Refuses the undo when the actor may no longer see its map or make such changes on it. */
     private void requireMayPutBack(ParticipantPrincipal actor, UUID sessionId, UndoStash.Deleted kept) {
         UUID mapId = kept.mapId();
+        if (actor.isGm() && kept.isOfTokensAlone()) {
+            access.gmAnyMap(actor, sessionId, mapId); // also who was in the parties of a travel map
+            return;
+        }
         access.mapFor(actor, sessionId, mapId);
         if (!kept.objects.isEmpty() || !kept.floors.isEmpty() || !kept.notes.isEmpty() || !kept.walls.isEmpty()
                 || kept.picture != null) {

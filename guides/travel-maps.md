@@ -26,9 +26,10 @@ Travel maps are in beta, and may change.
 ## Try it
 
 Give a site one of your maps under **Its own map**, and send the party there. Then press
-**Take everyone there**: everybody is on that map. **Back to the journey**, in **Play**, takes them back.
+**Take everyone there**. **Back to the journey**, in **Play**, takes them back.
 
-To split up, press **+ Party** in **Parties**, on the right. The party you click there travels.
+To split up, press **+ Party** in **Parties**, on the right. The party you click there travels. **+ Add**
+brings in NPCs.
 
 ## More in the help
 

@@ -97,12 +97,25 @@ export type UndoStep =
    * PCs/NPCs, objects or notes added here, with where each landed, to take away again; {@code things} fills in as the
    * server says what it added.
    */
-  | { kind: 'take-added'; mapId: string; things: Added[] }
+  | {
+      kind: 'take-added';
+      mapId: string;
+      things: Added[];
+      /** New to a party of a travel map: who has been put on another map since is spared. */
+      fresh?: boolean;
+    }
   /**
    * Added things taken away (named {@code label}), which the server keeps under {@code undoId}, to put back (redo
    * adding them).
    */
-  | { kind: 'restore-added'; mapId: string; label: string; undoId: string; things: Added[] }
+  | {
+      kind: 'restore-added';
+      mapId: string;
+      label: string;
+      undoId: string;
+      things: Added[];
+      fresh?: boolean;
+    }
   /** Objects pasted here, to take away again. */
   | { kind: 'remove-objects'; mapId: string; ids: string[] }
   | { kind: 'floor-edit'; mapId: string; floor: Floor }

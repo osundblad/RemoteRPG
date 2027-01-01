@@ -356,7 +356,12 @@ class StompRoutesTests {
                     error("That can only be done on a travel map")),
             new Command(MAP + "/travel/party/remove", "{\"partyId\":\"{new}\"}",
                     error("That can only be done on a travel map")),
-            new Command(MAP + "/travel/party/member", "{\"characterId\":\"{new}\"}",
+            new Command(MAP + "/travel/party/member", "{\"characterIds\":[\"{new}\"]}",
+                    error("That can only be done on a travel map")),
+            new Command(MAP + "/travel/party/people/add", "{\"token\":{\"type\":\"NPC\",\"label\":\"Orc\",\"x\":0,"
+                    + "\"y\":0,\"color\":\"#aa0000\"}}",
+                    error("That can only be done on a travel map")),
+            new Command(MAP + "/travel/party/people/bring", "{\"tokenIds\":[\"{new}\"]}",
                     error("That can only be done on a travel map")),
             new Command(MAP + "/travel/party/hidden", "{\"partyId\":\"{new}\",\"hidden\":true}",
                     error("That can only be done on a travel map")),
@@ -412,6 +417,7 @@ class StompRoutesTests {
             "combat/previous", "combat/new-round", "combat/move", "combat/add", "combat/remove", "combat/group",
             "combat/split", "combat/card", "template/clear", "safety/got", "travel/paint", "travel/explore", "travel/party",
             "travel/party-look", "travel/party/add", "travel/party/remove", "travel/party/member",
+            "travel/party/people/add", "travel/party/people/bring",
             "travel/party/hidden", "travel/party/behind", "travel/picture", "travel/rules", "travel/site",
             "travel/site/add", "travel/site/move",
             "travel/site/hidden", "travel/site/remove");
@@ -513,7 +519,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(142);
+        assertThat(COMMANDS).hasSize(144);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }

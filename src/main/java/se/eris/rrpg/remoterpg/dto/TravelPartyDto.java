@@ -21,21 +21,39 @@ import java.util.UUID;
  * @param hidden  whether the players do not know of it; they are never sent one that is; missing
  *                from such files too, and a party of NPCs is hidden without it
  * @param behind  how many seconds it is behind the in-game time; null for the players, who may not see the time
- * @param members the characters of the PCs in it, none for the first party; none for the players, see {@code players}
+ * @param members the characters in it, none for the first party; none for the players, see {@code players}
  * @param players the players whose PCs are in it, for the players alone; missing (null) for the GMs and in files
+ * @param tokens  the tokens of the travel map in it that the players see, for the players alone, as {@code players}
  */
 public record TravelPartyDto(@Nullable UUID id, @Nullable TravelPartyKind kind, @Nullable Integer hex, String name,
                              @Nullable UUID imageId, @Nullable Boolean hidden, @Nullable Long behind,
-                             @Nullable List<UUID> members, @Nullable List<UUID> players) {
+                             @Nullable List<UUID> members, @Nullable List<UUID> players,
+                             @Nullable List<UUID> tokens) {
+
+    /** As the GMs have it, and files. */
+    public TravelPartyDto(@Nullable UUID id, @Nullable TravelPartyKind kind, @Nullable Integer hex, String name,
+                          @Nullable UUID imageId, @Nullable Boolean hidden, @Nullable Long behind,
+                          @Nullable List<UUID> members) {
+        this(id, kind, hex, name, imageId, hidden, behind, members, null, null);
+    }
 
     public static @NonNull TravelPartyDto from(TravelParty party) {
         return new TravelPartyDto(party.id(), party.kind(), party.hex(), party.name(), party.imageId(), party.hidden(),
-                party.behind(), party.members(), null);
+                party.behind(), party.members());
     }
 
-    /** The party as the players have it: {@code owners} are the players of the campaign's PCs, by character. */
-    public static @NonNull TravelPartyDto forPlayers(TravelParty party, Map<UUID, UUID> owners) {
+    /**
+     * The party as the players have it: {@code owners} are the players of the campaign's PCs, and {@code shown} the
+     * tokens of the map that they see, both by character.
+     */
+    public static @NonNull TravelPartyDto forPlayers(TravelParty party, Map<UUID, UUID> owners,
+                                                     Map<UUID, UUID> shown) {
         return new TravelPartyDto(party.id(), party.kind(), party.hex(), party.name(), party.imageId(), false, null,
-                List.of(), party.members().stream().map(owners::get).filter(Objects::nonNull).distinct().sorted().toList());
+                List.of(), known(party, owners), known(party, shown));
+    }
+
+    /** Sorted, so that their order does not tell who joined when. */
+    private static @NonNull List<UUID> known(TravelParty party, Map<UUID, UUID> byCharacter) {
+        return party.members().stream().map(byCharacter::get).filter(Objects::nonNull).distinct().sorted().toList();
     }
 }

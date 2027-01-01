@@ -661,8 +661,12 @@ export interface ImportableToken {
   id: string;
   label: string;
   type: TokenType;
-  /** The map the token comes from, shown to the GM. */
+  /** The map the token comes from, or the party it is only in, shown to the GM. */
   mapName: string;
+  /** For a party of a travel map: what there is to know before it is added, such as the party it leaves. */
+  note?: string;
+  /** Whether it is where it would be added already, and is shown only to say so. */
+  here?: boolean;
 }
 
 /** What the add-token form produces; the page turns it into an {@link AddTokenCommand}. */
@@ -692,6 +696,8 @@ export interface NewToken {
    * {@code description} describes them all when it is not null, else each has the one it rolled.
    */
   rolled?: readonly RolledNpc[];
+  /** The party of the travel map shown that it is to be in; left out on other maps. */
+  partyId?: string;
 }
 
 /** An NPC a form made: its sheet, and the name and description it rolled (null: none). */
