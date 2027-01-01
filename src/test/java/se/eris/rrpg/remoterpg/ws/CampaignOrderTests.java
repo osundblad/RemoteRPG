@@ -4,6 +4,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ReadListener;
 import jakarta.servlet.ServletInputStream;
 import jakarta.servlet.http.HttpServletRequest;
+import org.apache.commons.logging.LogFactory;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -11,11 +12,14 @@ import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.messaging.Message;
 import org.springframework.messaging.MessageHandler;
+import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
 import org.springframework.messaging.simp.annotation.support.SimpAnnotationMethodMessageHandler;
+import org.springframework.messaging.simp.broker.OrderedMessageChannelDecorator;
 import org.springframework.messaging.simp.broker.SimpleBrokerMessageHandler;
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.simp.user.UserDestinationMessageHandler;
+import org.springframework.messaging.support.ExecutorSubscribableChannel;
 import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -174,7 +178,7 @@ class CampaignOrderTests {
 
     /**
      * The sender is checked in the turn, not before it. A command whose sender's login holds no more is dropped, and
-     * so is one whose check fails, which its sender is told; the turn ends then, as Spring tells the interceptor of no end of such a command.
+     * so is one whose check fails, which its sender is told; the turn ends then.
      */
     @Test
     void aCommandWhoseSenderNoLongerHoldsInTheTurnIsDropped_andTheTurnEnded() throws Exception {
@@ -192,7 +196,9 @@ class CampaignOrderTests {
             return false;
         });
 
-        assertThat(interceptor.beforeHandle(command, null, app)).as("dropped").isNull();
+        Message<?> dropped = interceptor.beforeHandle(command, null, app);
+        assertDropped(dropped);
+        interceptor.afterMessageHandled(dropped, null, app, null);
         assertThat(checkedInTurn).isTrue();
         assertThat(closedOutsideTurn).isTrue();
         assertThat(order.remembered()).isZero();
@@ -201,8 +207,42 @@ class CampaignOrderTests {
         IllegalStateException noAnswer = new IllegalStateException("no answer");
         when(guard.stillHolds(failing)).thenThrow(noAnswer);
         verify(events, never()).publishEvent(any(Object.class));
-        assertThat(interceptor.beforeHandle(failing, null, app)).as("dropped").isNull();
+        assertDropped(interceptor.beforeHandle(failing, null, app));
         verify(events).publishEvent(new CampaignOrderInterceptor.NotChecked("connection", noAnswer));
+        assertThat(order.remembered()).isZero();
+    }
+
+    /** Spring's handlers pass by what has no destination; the rest of it is as it was. */
+    private static void assertDropped(Message<?> message) {
+        StompHeaderAccessor headers = StompHeaderAccessor.wrap(message);
+        assertThat(headers.getDestination()).isNull();
+        assertThat(headers.getCommand()).isEqualTo(StompCommand.SEND);
+        assertThat(headers.getSessionId()).isEqualTo("connection");
+    }
+
+    /** After a command that was dropped, the connection's next one is handled, as the channel hands them on in order. */
+    @Test
+    void theNextCommandOfAConnectionIsHandledAfterOneThatWasDropped() {
+        ExecutorSubscribableChannel channel = new ExecutorSubscribableChannel();
+        channel.addInterceptor(new CampaignOrderInterceptor(order, guard, events));
+        OrderedMessageChannelDecorator.configureInterceptor(channel, true);
+        SimpAnnotationMethodMessageHandler app = mock(SimpAnnotationMethodMessageHandler.class);
+        List<String> handled = new ArrayList<>();
+        doAnswer(call -> handled.add(String.valueOf(SimpMessageHeaderAccessor.getDestination(
+                call.<Message<?>>getArgument(0).getHeaders())))).when(app).handleMessage(any());
+        channel.subscribe(app);
+        when(guard.stillHolds(any())).thenThrow(new IllegalStateException("no answer")).thenReturn(false, true);
+        OrderedMessageChannelDecorator connection = new OrderedMessageChannelDecorator(channel,
+                LogFactory.getLog(CampaignOrderTests.class));
+
+        for (String command : List.of("first", "second", "third")) {
+            StompHeaderAccessor headers = StompHeaderAccessor.create(StompCommand.SEND);
+            headers.setDestination("/app/session/" + campaign + "/" + command);
+            headers.setLeaveMutable(true);
+            connection.send(MessageBuilder.createMessage(new byte[0], headers.getMessageHeaders()));
+        }
+
+        assertThat(handled).containsExactly("null", "null", "/app/session/" + campaign + "/third");
         assertThat(order.remembered()).isZero();
     }
 

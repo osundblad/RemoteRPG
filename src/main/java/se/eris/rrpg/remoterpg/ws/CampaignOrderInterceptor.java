@@ -10,6 +10,7 @@ import org.springframework.messaging.simp.annotation.support.SimpAnnotationMetho
 import org.springframework.messaging.simp.stomp.StompCommand;
 import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.messaging.support.ExecutorChannelInterceptor;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.messaging.support.MessageHeaderAccessor;
 import org.springframework.stereotype.Component;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
@@ -49,9 +50,13 @@ public class CampaignOrderInterceptor implements ExecutorChannelInterceptor {
         this.guard = guard;
     }
 
-    /** Null for a command that is dropped, whose turn is ended here: Spring does not call the end below for it. */
+    /**
+     * A command that is dropped has its turn ended here, and goes on without its destination, so that no handler does
+     * anything with it. Were it stopped here instead, the interceptors after this one would hear nothing of it; the one
+     * that hands on the connection's next command is among them, and would never do so again.
+     */
     @Override
-    public @Nullable Message<?> beforeHandle(Message<?> message, MessageChannel channel, MessageHandler handler) {
+    public Message<?> beforeHandle(Message<?> message, MessageChannel channel, MessageHandler handler) {
         UUID campaign = campaignOf(message, handler);
         if (campaign == null) {
             return message;
@@ -67,7 +72,13 @@ public class CampaignOrderInterceptor implements ExecutorChannelInterceptor {
                 events.publishEvent(new NotChecked(connection, e));
             }
         }
-        return null;
+        return withoutDestination(message);
+    }
+
+    private static Message<?> withoutDestination(Message<?> command) {
+        StompHeaderAccessor headers = StompHeaderAccessor.wrap(command);
+        headers.removeHeader(SimpMessageHeaderAccessor.DESTINATION_HEADER);
+        return MessageBuilder.createMessage(command.getPayload(), headers.getMessageHeaders());
     }
 
     /** Takes the campaign's turn for the command, and keeps it only when its sender still holds. */

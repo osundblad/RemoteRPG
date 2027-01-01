@@ -117,7 +117,8 @@ class LightViewTests {
         AtomicInteger tasks = new AtomicInteger();
         FogService fog = mock(FogService.class);
         when(fog.context(any())).thenReturn(FogContext.disabled());
-        LightService slow = new LightService(new GameMapRepository(play.state(), mock(JdbcTemplate.class)), fog,
+        GameMapRepository maps = new GameMapRepository(play.state(), mock(JdbcTemplate.class));
+        LightService slow = new LightService(maps, fog,
                 caches, mock(ApplicationEventPublisher.class), play.transactions(),
                 new FogThreads(Runnable::run, Runnable::run, Runnable::run, work -> {
                     tasks.incrementAndGet();
@@ -130,6 +131,13 @@ class LightViewTests {
         slow.shone(cave);
         slow.onChanged(new LightChanges.Changed(cave.getId()));
         assertThat(tasks).as("no more until something changes").hasValue(1 + 1 + LightService.MOST_AGAIN);
+
+        play.inTransaction(() -> maps.findById(cave.getId()).orElseThrow().setDark(false));
+        slow.onChanged(new LightChanges.Changed(cave.getId()));
+        play.inTransaction(() -> maps.findById(cave.getId()).orElseThrow().setDark(true));
+        slow.onChanged(new LightChanges.Changed(cave.getId()));
+        assertThat(tasks).as("once more, not as often again, as it is dark again")
+                .hasValue(1 + 1 + LightService.MOST_AGAIN + 1);
 
         slow.forget(List.of(cave.getId()));
         verify(fog).forget(List.of(cave.getId()));

@@ -659,7 +659,8 @@ class StompRoutesTests {
 
     /**
      * Commands that wait for the campaign's turn while their senders are removed, or made a player from a game master:
-     * neither is carried out once the turn is free, and the campaign goes on.
+     * neither is carried out once the turn is free, and the campaign goes on. Nor do those behind them wait on for ever,
+     * or the connections stayed counted.
      */
     @Test
     void aCommandWaitingWhileItsSenderIsRemovedOrDemotedIsDropped() {
@@ -679,7 +680,9 @@ class StompRoutesTests {
         order.lock(board.campaign);
         try {
             player.send(board.command("roll"), "{\"notation\":\"1d6\",\"hidden\":false}");
+            player.send(board.command("roll"), "{\"notation\":\"1d6\",\"hidden\":false}");
             coGm.send(board.mapCommand("rename"), "{\"name\":\"Never renamed\"}");
+            coGm.send(board.mapCommand("rename"), "{\"name\":\"Nor to this\"}");
             members.removeParticipant(board.gmLogin, null, board.campaign, pat.participantId());
             sockets.close(pat.participantId());
             members.setRole(board.gmLogin, null, board.campaign, kim.participantId(), Role.PLAYER);
@@ -691,6 +694,8 @@ class StompRoutesTests {
         }
 
         await().atMost(WAIT).until(() -> playersWaiting.waiting() == 0 && coGmsWaiting.waiting() == 0);
+        await().atMost(WAIT).until(() -> !guard.keepsSubscriptionsOf(coGm.getId())
+                && !guard.keepsSubscriptionsOf(player.getId()));
         assertThat(board.gm.sync()).map(Frame::eventType).doesNotContain("ROLLED", "MAP_UPDATED");
         assertThat(board.snapshot().maps().getFirst().name()).isEqualTo(name);
         board.gm.command(board.mapCommand("rename"), "{\"name\":\"Goes on\"}", "MAP_UPDATED");

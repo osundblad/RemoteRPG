@@ -237,9 +237,11 @@ public class LightService {
      * Has the light of a map that the time was not enough for worked out further. A few times in all until the time is
      * enough: on a map it never is, each change would otherwise cost as many.
      */
-    private void againIfCutShort(UUID mapId, boolean whole) {
-        if (whole) {
-            cutShort.remove(mapId);
+    private void againIfCutShort(UUID mapId, Shone shone) {
+        if (shone.whole()) {
+            if (!shone.lit().isEmpty()) { // that nothing shines says nothing of the time it takes
+                cutShort.remove(mapId);
+            }
             return;
         }
         int times = cutShort.merge(mapId, 1, (before, _) -> Math.min(before + 1, MOST_AGAIN + 2));
@@ -414,7 +416,7 @@ public class LightService {
         }
         // The light is worked out once; only the players' is cut to what they know.
         Shone shone = shone(map, true);
-        againIfCutShort(mapId, shone.whole());
+        againIfCutShort(mapId, shone);
         FogContext known = fog.context(mapId);
         List<GlowDto> gm = glows(map, shone, FogContext.disabled(), true);
         List<GlowDto> players = glows(map, shone, known, true);
