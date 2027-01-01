@@ -54,6 +54,9 @@ public record TravelPartyDto(@Nullable UUID id, @Nullable TravelPartyKind kind, 
 
     /** Sorted, so that their order does not tell who joined when. */
     private static @NonNull List<UUID> known(TravelParty party, Map<UUID, UUID> byCharacter) {
+        if (!party.ofPlayers()) {
+            return List.of(); // the players are not told that anybody is in it
+        }
         return party.members().stream().map(byCharacter::get).filter(Objects::nonNull).distinct().sorted().toList();
     }
 }

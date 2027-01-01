@@ -112,8 +112,13 @@ public class TravelParties {
         Predicate<Token> fits = token -> ofPlayers ? token.getType() == TokenType.PC || isOn(map, token)
                 : token.getType() == TokenType.NPC && isOn(map, token);
         Set<UUID> fitting = new HashSet<>(undo.characters(map.getSessionId(), fits));
-        here(map.getId()).values().stream().filter(fits).filter(token -> ofPlayers || !token.isRevealed())
-                .forEach(token -> fitting.add(token.getCharacterId()));
+        here(map.getId()).values().forEach(token -> {
+            if (fits.test(token) && (ofPlayers || !token.isRevealed())) {
+                fitting.add(token.getCharacterId());
+            } else { // as it is now, whatever was deleted of it before
+                fitting.remove(token.getCharacterId());
+            }
+        });
         if (ofPlayers) {
             fitting.addAll(pcs(map));
         }
@@ -143,7 +148,7 @@ public class TravelParties {
         List<UUID> cleared = suggestions.clear(mapId, party.id());
         List<BoardEvent> events = new ArrayList<>();
         BoardEvent changed = change(land, () -> {
-            gone.forEach(token -> events.add(tokenCommands.delete(map, token, kept)));
+            events.addAll(tokenCommands.deleteAll(map, gone, kept));
             land.removeParty(party.id());
             if (party.ofPlayers()) {
                 land.put(first.withBehind(Math.min(first.behind(), party.behind())));
@@ -233,6 +238,18 @@ public class TravelParties {
                 && land.partyOf(token.getCharacterId()).id().equals(party.id())).count();
     }
 
+    /**
+     * Refuses tokens of the map that an undo puts back when a party of NPCs they come back to has too many by now. One of
+     * the players' may hold more: it takes in those of a party taken off the map.
+     */
+    void requireRoomAgain(GameMap map, List<Token> back) {
+        TravelMap land = require(map.getId());
+        Map<UUID, Token> here = here(map.getId());
+        land.getParties().stream().filter(party -> !party.ofPlayers()).forEach(party ->
+                requireRoomInParty(keptIn(land, party, here), back.stream()
+                        .filter(token -> land.partyOf(token.getCharacterId()).id().equals(party.id())).count()));
+    }
+
     private static void requireRoomInParty(long now, long more) {
         if (more > 0 && now + more > MAX_IN_PARTY) {
             throw Errors.badRequest("A party has at most " + MAX_IN_PARTY + " PCs and NPCs besides the players' PCs");
@@ -250,7 +267,7 @@ public class TravelParties {
         }
     }
 
-    /** The map's own tokens by character, in the order they were made. */
+    /** The map's own tokens by character, in the order they were made: each character has one at most. */
     private @NonNull Map<UUID, Token> here(UUID mapId) {
         Map<UUID, Token> here = new LinkedHashMap<>();
         tokenRows.findByMapIdOrderByCreatedAt(mapId).forEach(token -> here.putIfAbsent(token.getCharacterId(), token));
@@ -393,7 +410,8 @@ public class TravelParties {
 
     /**
      * Has the PCs and NPCs of an archive be in the parties they were: {@code characterIds} are their new ids by the old.
-     * In a party of NPCs are only NPCs of the map's own, which the players do not see.
+     * In a party of NPCs are only NPCs of the map's own, which the players do not see, as many as it may have: others are
+     * in the first.
      */
     void linkMembers(UUID mapId, List<TravelPartyDto> from, Map<UUID, UUID> characterIds) {
         TravelMap land = require(mapId);
@@ -407,7 +425,7 @@ public class TravelParties {
             land.put(parties.get(i).withMembers(members == null ? List.of() : members.stream()
                     .filter(Objects::nonNull).map(characterIds::get)
                     .filter(id -> id != null && (ofPlayers || isNpc(here.get(id))) && taken.add(id))
-                    .toList()));
+                    .limit(ofPlayers ? Long.MAX_VALUE : MAX_IN_PARTY).toList()));
         }
         players.letGo(land, 0);
         lands.save(land);

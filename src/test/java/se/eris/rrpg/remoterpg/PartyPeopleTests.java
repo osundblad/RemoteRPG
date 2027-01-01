@@ -17,6 +17,7 @@ import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.AddToPartyCommand;
 import se.eris.rrpg.remoterpg.dto.AssignOwnerCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.BoardSnapshot;
 import se.eris.rrpg.remoterpg.dto.BringToPartyCommand;
 import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.EventType;
@@ -51,13 +52,21 @@ import se.eris.rrpg.remoterpg.service.TravelParties;
 import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.web.ResourceController;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.util.zip.ZipOutputStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static se.eris.rrpg.remoterpg.Refusals.refused;
@@ -360,6 +369,16 @@ class PartyPeopleTests {
     class Resting {
 
         @Test
+        void ofNobodyThePlayersSeeIsALineForTheGmsAlone() {
+            resources.update(gm, sessionId, new ResourcesRequest(List.of(), List.of(new Rest("Rest", true))));
+            npc(scouts, "Spy");
+            resourceController.rest(sessionId, new RestRequest("Rest", travelId, scouts), gm);
+
+            assertThat(dice.visibleTo(player, sessionId, false)).isEmpty();
+            assertThat(dice.visibleTo(gm, sessionId, false)).hasSize(1);
+        }
+
+        @Test
         void theNpcsOfAPlayersPartyRestToo_andTheLogNamesThoseThePlayersSee() {
             resources.update(gm, sessionId, new ResourcesRequest(List.of(), List.of(new Rest("Rest", true))));
             people.add(gm, sessionId, travelId, adding(scouts, TokenType.PC, "Bo", null));
@@ -409,6 +428,140 @@ class PartyPeopleTests {
             assertThat(boardOf(gm, copy).tokens()).isEmpty();
             assertThat(boardOf(gm, copy).travel().parties()).allSatisfy(p -> assertThat(p.members()).isEmpty());
         }
+    }
+
+    /** A character is in the parties of a map once, however it came back there. */
+    @Nested
+    class AddedAgainBeforeAnUndo {
+
+        @Test
+        void isThereOnce_andStaysOutOfThePartyOfNpcsWhileThePlayersSeeIt() {
+            TokenDto orc = onBoard(TokenType.NPC, "Orc", null);
+            bring(riders, orc.id());
+            TravelPartyDto before = partyOf(gm, riders);
+            UUID undoId = UUID.randomUUID();
+            parties.remove(gm, sessionId, travelId, new RemovePartyCommand(riders, undoId));
+            TokenDto again = bring(null, orc.id()).getFirst().token();
+            reveal(again, true);
+
+            parties.add(gm, sessionId, travelId, before);
+            undo.restore(gm, sessionId, new RestoreCommand(undoId));
+
+            assertThat(travel(gm).tokens()).extracting(TokenDto::id).containsExactly(again.id());
+            assertThat(partyOf(gm, riders).members()).isEmpty();
+            assertThat(travel(player).tokens()).hasSize(1); // in the players' party, as the GM had it
+        }
+
+        @Test
+        void isHiddenAndDeletedWithThePartyItMovesTo() {
+            TokenDto guide = onBoard(TokenType.NPC, "Guide", null);
+            TokenDto first = bring(scouts, guide.id()).getFirst().token();
+            reveal(first, true);
+            UUID undoId = UUID.randomUUID();
+            tokens.removeToken(gm, sessionId, travelId, new RemoveTokenCommand(first.id(), undoId));
+            reveal(bring(scouts, guide.id()).getFirst().token(), true);
+            undo.restore(gm, sessionId, new RestoreCommand(undoId));
+
+            join(riders, guide.characterId());
+            assertThat(travel(player).tokens()).isEmpty();
+            parties.remove(gm, sessionId, travelId, new RemovePartyCommand(riders, null));
+            assertThat(travel(gm).tokens()).isEmpty();
+        }
+
+        @Test
+        void isRefusedWhereThePartyOfNpcsIsFullByNow() {
+            UUID undoId = UUID.randomUUID();
+            TokenDto orc = npc(riders, "Orc");
+            tokens.removeToken(gm, sessionId, travelId, new RemoveTokenCommand(orc.id(), undoId));
+            IntStream.range(0, 50).forEach(i -> npc(riders, "More " + i));
+            refused(() -> undo.restore(gm, sessionId, new RestoreCommand(undoId)), HttpStatus.BAD_REQUEST,
+                    "at most 50");
+
+            tokens.removeToken(gm, sessionId, travelId, new RemoveTokenCommand(travel(gm).tokens().getFirst().id(), null));
+            undo.restore(gm, sessionId, new RestoreCommand(undoId)); // it was kept
+            assertThat(partyTokens(riders)).hasSize(50).contains("Orc");
+        }
+    }
+
+    @Nested
+    class AnArchiveChangedByHand {
+
+        @Test
+        void hasEachCharacterOnce_andNobodyAmongNpcsIsShown() throws IOException {
+            npc(riders, "Orc");
+
+            MapBoardDto seen = importedAsThePlayersSeeIt(map -> {
+                ArrayNode all = (ArrayNode) map.path("tokens");
+                ObjectNode twin = ((ObjectNode) all.get(0).deepCopy()).put("revealed", true).put("label", "Twin")
+                        .put("id", UUID.randomUUID().toString());
+                all.add(twin).add(twin.deepCopy().put("type", "PC").put("label", "Disguised"));
+            });
+
+            assertThat(seen.tokens()).isEmpty();
+            assertThat(seen.travel().parties()).allSatisfy(party -> assertThat(party.tokens()).isEmpty());
+        }
+
+        @Test
+        void hasNoMoreInAPartyOfNpcsThanItTakes() throws IOException {
+            npc(riders, "Orc");
+            UUID campaign = imported(map -> {
+                ArrayNode all = (ArrayNode) map.path("tokens");
+                ArrayNode members = (ArrayNode) map.path("travel").path("parties").get(2).path("members");
+                for (int i = 0; i < 60; i++) {
+                    String character = UUID.randomUUID().toString();
+                    all.add(((ObjectNode) all.get(0).deepCopy()).put("characterId", character)
+                            .put("id", UUID.randomUUID().toString()));
+                    members.add(character);
+                }
+            }).sessionId();
+
+            MapBoardDto copy = travelOf(board(snapshots, new ParticipantPrincipal(gm.participantId(), campaign,
+                    gm.role()), campaign));
+            assertThat(copy.tokens()).hasSize(61);
+            assertThat(copy.travel().parties().get(2).members()).hasSize(50);
+        }
+
+        private MapBoardDto importedAsThePlayersSeeIt(Consumer<JsonNode> change) throws IOException {
+            ParticipantPrincipal theirs = imported(change);
+            return travelOf(board(snapshots, theirs, theirs.sessionId(), true));
+        }
+
+        /** The GM of a campaign made from this one's archive, its travel map changed. */
+        private ParticipantPrincipal imported(Consumer<JsonNode> change) throws IOException {
+            ByteArrayOutputStream file = new ByteArrayOutputStream();
+            archives.export(sessionId, file);
+            ByteArrayOutputStream changed = new ByteArrayOutputStream();
+            try (ZipInputStream in = new ZipInputStream(new ByteArrayInputStream(file.toByteArray()));
+                 ZipOutputStream out = new ZipOutputStream(changed)) {
+                for (ZipEntry entry = in.getNextEntry(); entry != null; entry = in.getNextEntry()) {
+                    byte[] bytes = in.readAllBytes();
+                    if (entry.getName().endsWith(".json")) {
+                        JsonNode root = JsonMapper.shared().readTree(bytes);
+                        for (JsonNode map : root.path("maps")) {
+                            if (map.path("travel").isObject()) {
+                                change.accept(map);
+                            }
+                        }
+                        bytes = JsonMapper.shared().writeValueAsBytes(root);
+                    }
+                    out.putNextEntry(new ZipEntry(entry.getName()));
+                    out.write(bytes);
+                }
+            }
+            var joined = archives.importArchive(new ByteArrayInputStream(changed.toByteArray()), "GM", null);
+            return new ParticipantPrincipal(joined.participantId(), joined.sessionId(), gm.role());
+        }
+
+        private static MapBoardDto travelOf(BoardSnapshot board) {
+            return board.maps().stream().filter(map -> map.travel() != null).findFirst().orElseThrow();
+        }
+    }
+
+    /** Who is in the party, by name, as the GM has it. */
+    private List<String> partyTokens(UUID party) {
+        List<UUID> members = partyOf(gm, party).members();
+        return travel(gm).tokens().stream().filter(token -> members.contains(token.characterId()))
+                .map(TokenDto::label).toList();
     }
 
     private void party(UUID id, TravelPartyKind kind, List<UUID> characters) {

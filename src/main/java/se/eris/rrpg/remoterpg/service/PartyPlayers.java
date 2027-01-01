@@ -51,7 +51,7 @@ class PartyPlayers {
      * Who may be in the parties of a travel map, by character.
      *
      * @param players the players of the campaign's PCs
-     * @param shown   the map's own tokens that the players see: its PCs, and the NPCs in parties of the players' that the
+     * @param shown   the map's own tokens in parties of the players' that the players see: the PCs, and the NPCs that the
      *                GM shows them. Never one in a party of NPCs, not even that there is one
      */
     record InParties(Map<UUID, UUID> players, Map<UUID, UUID> shown) {
@@ -68,8 +68,8 @@ class PartyPlayers {
     private @NonNull Map<UUID, UUID> shown(UUID sessionId, TravelMap land) {
         Map<UUID, UUID> shown = new HashMap<>();
         tokens.onMap(sessionId, land.getMapId()).stream()
-                .filter(token -> token.type() == TokenType.PC
-                        || token.revealed() && land.partyOf(token.characterId()).ofPlayers())
+                .filter(token -> (token.type() == TokenType.PC || token.revealed())
+                        && land.partyOf(token.characterId()).ofPlayers())
                 .forEach(token -> shown.putIfAbsent(token.characterId(), token.id()));
         return shown;
     }

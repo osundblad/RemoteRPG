@@ -390,12 +390,7 @@ class MapArchive {
             map.setTurnsEnabled(true);
             maps.save(map);
         }
-        for (Token token : tokens.findByMapIdOrderByCreatedAt(mapId)) {
-            if (token.getStates().stream().anyMatch(s -> s.getTurnOf() != null)) {
-                token.getStates().forEach(s -> s.setTurnOf(s.getTurnOf() == null ? null : entryIds.get(s.getTurnOf())));
-                tokens.save(token);
-            }
-        }
+        linkTurns(mapId, entryIds);
         // Objects first, so the walls that belong to them can say which.
         Map<UUID, UUID> objectIds = importObjects(sessionId, mapId, ArchiveFile.listOf(entry.objects()), imageIds);
         Map<UUID, UUID> wallIds = importWalls(sessionId, mapId, ArchiveFile.listOf(entry.walls()), objectIds);
@@ -436,9 +431,23 @@ class MapArchive {
         travelMaps.add(land);
         travelMaps.addSites(map.getSessionId(), land.grid(map.getGridShape()), map.getId(),
                 ArchiveFile.listOf(entry.travel().sites()));
-        importTokens(map.getSessionId(), map.getId(), ArchiveFile.listOf(entry.tokens()), imageIds, characterIds,
-                descriptions, states);
+        // Each character is in the parties once, whatever the file says
+        Set<UUID> characters = new HashSet<>();
+        importTokens(map.getSessionId(), map.getId(), ArchiveFile.listOf(entry.tokens()).stream()
+                .filter(token -> token.characterId() == null || characters.add(token.characterId())).toList(),
+                imageIds, characterIds, descriptions, states);
+        linkTurns(map.getId(), Map.of()); // no fight is there
         return map.getId();
+    }
+
+    /** Has the states of the map's tokens count on the turns of the fight's new entries, by the archived ones' ids. */
+    private void linkTurns(UUID mapId, Map<UUID, UUID> entryIds) {
+        for (Token token : tokens.findByMapIdOrderByCreatedAt(mapId)) {
+            if (token.getStates().stream().anyMatch(s -> s.getTurnOf() != null)) {
+                token.getStates().forEach(s -> s.setTurnOf(s.getTurnOf() == null ? null : entryIds.get(s.getTurnOf())));
+                tokens.save(token);
+            }
+        }
     }
 
     /**

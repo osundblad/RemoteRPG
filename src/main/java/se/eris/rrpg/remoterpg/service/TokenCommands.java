@@ -524,6 +524,21 @@ public class TokenCommands {
 
     /** Deletes the token, with its character's sheet when it is its last, both kept in {@code kept} (null: not). */
     BoardEvent delete(GameMap map, Token token, UndoStash.@Nullable Deleted kept) {
+        BoardEvent removed = deleteButSheet(map, token, kept);
+        sheets.deleteOrphans(map.getSessionId());
+        return removed;
+    }
+
+    /** As {@link #delete}, of several. */
+    @NonNull List<BoardEvent> deleteAll(GameMap map, List<Token> gone, UndoStash.@Nullable Deleted kept) {
+        List<BoardEvent> events = gone.stream().map(token -> deleteButSheet(map, token, kept)).toList();
+        if (!gone.isEmpty()) {
+            sheets.deleteOrphans(map.getSessionId()); // once, as it goes through all of the campaign's tokens
+        }
+        return events;
+    }
+
+    private BoardEvent deleteButSheet(GameMap map, Token token, UndoStash.@Nullable Deleted kept) {
         if (kept != null) {
             sheets.orphanedWithout(token).ifPresent(kept.sheets::add);
         }
@@ -531,7 +546,6 @@ public class TokenCommands {
         tokens.delete(token);
         approaches.forget(token.getId());
         combats.tokenRemoved(map, token.getId(), knew);
-        sheets.deleteOrphans(map.getSessionId());
         if (kept != null) {
             // Detached by now: plain lists keep what it was in, had and was hurt in, for putting it back.
             token.setStates(new ArrayList<>(token.getStates()));

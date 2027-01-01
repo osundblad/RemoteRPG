@@ -301,7 +301,8 @@ the answer does not tell which.
   player only while the stairs at both ends are where they were and still open to them.
 - **Travel maps:** only the GMs make and paint them, mark hexes as explored or not, make, change and delete sites, add,
   name, place and delete parties, say whose PCs are in which, how far each is behind the in-game time and whether the
-  players know of one of NPCs, send a party on a journey, halt it and take it back, and choose how far is explored and how long hexes
+  players know of one of NPCs, add PCs and NPCs to them, move them and take them out (`PartyPeople`, `TravelParties`),
+  send a party on a journey, halt it and take it back, and choose how far is explored and how long hexes
   take. The party travels only on a map the players see; hidden while it travels, the time it took waits until the map
   is shown. Only the GMs roll for what the party meets on the way, on tables of projects the campaign links to, and only
   they are told: in the answer to who asked and in a Dice log line the players are not sent; nor are the players sent
@@ -309,8 +310,12 @@ the answer does not tell which.
   rivers and roads they share with an explored one (`TravelKnowledge`) and which one a party of theirs is in: no land, height or
   site. A party of NPCs they are sent only while it is not hidden and in a hex they have explored, and one they are not
   sent is answered as one that is gone. Of any party they are told which players have a PC in it, never the characters'
-  ids, and not how far it is behind the time. A roll for all PCs or a rest there is for the players' PCs on every map,
-  and one that stands only on maps hidden from the players is called by its player in the Dice log (`PartyNames`), as is
+  ids, and not how far it is behind the time. Those kept in the parties are tokens of the travel map: the players see the
+  PCs, and an NPC in a party of the players' once a GM shows it (a move hides it again), and are told which party each is
+  in (`PartyPlayers`). Nobody in a party of NPCs is ever shown, nor that there is somebody: only NPCs are taken there, and
+  hidden. A player changes the look of their own PC there, as on any map, and nothing else. A roll for all PCs there is
+  for the players' PCs on every map and those kept there, and a rest for the NPCs in the party too: the Dice log names
+  an NPC only when the players see it, and a rest with nobody to name is a line for the GMs alone. A PC that stands only on maps hidden from the players is called by its player in the Dice log (`PartyNames`), as is
   such a PC on any map, also in a roll from its sheet and a change of a resource everybody sees. They are never
   sent a hidden site, the GMs' notes on a site, that a site has a map of its own, or how far around the party is
   explored. Nor are they sent the picture a GM paints the map over, not even its id, or which hexes are painted (who
