@@ -81,6 +81,20 @@ describe('SteadyDoubleClick', () => {
     expect(list.centered).toBe(0);
   });
 
+  it('leaves a press with Ctrl alone, which opens a menu on a Mac and ends without a click', () => {
+    click(row, 1);
+    const press = new MouseEvent('mousedown', {
+      bubbles: true,
+      cancelable: true,
+      detail: 2,
+      ctrlKey: true,
+    });
+    trash.dispatchEvent(press);
+    send(trash, 'click', 0);
+    expect(press.defaultPrevented).toBe(false);
+    expect(list).toMatchObject({ centered: 0, trashed: 1 });
+  });
+
   it('waits for nothing after a click by the keyboard', () => {
     send(row, 'click', 0);
     click(trash, 2);
@@ -91,6 +105,13 @@ describe('SteadyDoubleClick', () => {
     click(row, 1);
     send(trash, 'mousedown', 2);
     click(trash, 1);
+    expect(list).toMatchObject({ centered: 0, trashed: 1 });
+  });
+
+  it('leaves a click by the keyboard alone after a second press that ended without a click', () => {
+    click(row, 1);
+    send(trash, 'mousedown', 2);
+    send(trash, 'click', 0);
     expect(list).toMatchObject({ centered: 0, trashed: 1 });
   });
 

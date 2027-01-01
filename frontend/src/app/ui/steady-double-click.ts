@@ -31,14 +31,19 @@ export class SteadyDoubleClick {
 
   private pressed(event: MouseEvent): void {
     this.waiting.abort();
-    if (event.detail !== 2 || event.button !== 0 || this.host.contains(event.target as Node)) {
-      return; // a press of its own, or a double-click the button gets from the browser
+    const second = event.detail === 2 && event.button === 0 && !event.ctrlKey;
+    if (!second || this.host.contains(event.target as Node)) {
+      return; // a press of its own (with Ctrl it opens a menu on a Mac), or a double-click the browser gives the button
     }
     swallow(event);
     this.listen({
       // Another press: this one ended without a click, as when it was dragged away.
       mousedown: () => this.waiting.abort(),
       click: (click) => {
+        if (click.detail === 0) {
+          this.waiting.abort(); // by a key or a script: the press ended without a click
+          return;
+        }
         swallow(click);
         this.appSteadyDoubleClick.emit();
       },
