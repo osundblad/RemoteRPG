@@ -113,9 +113,10 @@ describe('library selection', () => {
 
   it('counts the whole days a picture has left in the trash, never below none', () => {
     const trashed = Date.parse('2026-12-21T10:00:00Z');
-    expect(daysLeft('2026-12-21T10:00:00Z', trashed)).toBe(7);
-    expect(daysLeft('2026-12-21T10:00:00Z', trashed + 1)).toBe(7);
-    expect(daysLeft('2026-12-21T10:00:00Z', trashed + 6.5 * 86_400_000)).toBe(1);
-    expect(daysLeft('2026-12-21T10:00:00Z', trashed + 8 * 86_400_000)).toBe(0);
+    expect(daysLeft('2026-12-21T10:00:00Z', trashed, 7)).toBe(7);
+    expect(daysLeft('2026-12-21T10:00:00Z', trashed + 1, 7)).toBe(7);
+    expect(daysLeft('2026-12-21T10:00:00Z', trashed + 6.5 * 86_400_000, 7)).toBe(1);
+    expect(daysLeft('2026-12-21T10:00:00Z', trashed + 8 * 86_400_000, 7)).toBe(0);
+    expect(daysLeft('2026-12-21T10:00:00Z', trashed + 8 * 86_400_000, 30)).toBe(22);
   });
 });

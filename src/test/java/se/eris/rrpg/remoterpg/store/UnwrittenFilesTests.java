@@ -124,22 +124,24 @@ class UnwrittenFilesTests {
     @Test
     void aFileIsWholeAndItsOwnersOnly_orThereIsNone() throws IOException {
         Path saved = UnwrittenFiles.in(dir.resolve("new"), NOW);
-        UnwrittenFiles.save(saved, "[1]");
+        UnwrittenFiles.save(saved, UnwrittenText.of("[1]"));
 
         assertThat(saved).hasContent("[1]");
         assertThat(Files.getPosixFilePermissions(saved)).isEqualTo(PosixFilePermissions.fromString("rw-------"));
 
         Path full = UnwrittenFiles.in(dir.resolve("full"), NOW);
-        try (var _ = mockStatic(Files.class, call -> {
-            if (call.getMethod().getName().equals("writeString")) {
-                Files.write(call.getArgument(0), new byte[]{'['});
-                throw new IOException("No space left on device");
-            }
-            return call.callRealMethod();
-        })) {
-            assertThatThrownBy(() -> UnwrittenFiles.save(full, "[2]")).hasMessage("No space left on device");
-        }
+        UnwrittenFiles.Content noRoom = out -> {
+            out.write('[');
+            throw new IOException("No space left on device");
+        };
+        assertThatThrownBy(() -> UnwrittenFiles.save(full, noRoom)).hasMessage("No space left on device");
         assertThat(full.getParent()).isEmptyDirectory();
+
+        assertThatThrownBy(() -> UnwrittenFiles.putInPlaceOf(saved, noRoom)).hasMessage("No space left on device");
+        assertThat(saved).hasContent("[1]");
+        try (var files = Files.list(saved.getParent())) {
+            assertThat(files).containsExactly(saved);
+        }
     }
 
     /**
@@ -205,7 +207,7 @@ class UnwrittenFilesTests {
         Files.writeString(dir.resolve("rrpg-unwritten-1.json.left"), "from a start that was killed");
         Files.writeString(dir.resolve("rrpg-unwritten-1.json.left.part"), "from another");
 
-        files(dir).replace(file, "the rest");
+        files(dir).replace(file, UnwrittenText.of("the rest"));
 
         assertThat(file).hasContent("the rest");
         assertThat(Files.getLastModifiedTime(file).toInstant()).isEqualTo(NOW.minus(Duration.ofDays(59)));

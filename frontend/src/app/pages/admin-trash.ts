@@ -1,7 +1,8 @@
-import { Component, inject, OnInit, output, signal } from '@angular/core';
+import { Component, computed, inject, OnInit, output, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { AdminApiService } from '../core/admin-api.service';
 import { changeErrorText, errorText } from '../core/api-error';
+import { daysText, LimitsService } from '../core/limits';
 import { AdminTrashedCampaign } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { VIEWER_CLOCK } from '../core/session-times';
@@ -20,8 +21,8 @@ import { BOXED_TABLE_STYLES } from './page-styles';
   imports: [DeleteForGoodDialog, Icon],
   template: `
     <p class="lead">
-      Deleted campaigns wait here for 30 days, then they are deleted for good. One an admin deleted
-      can't be restored by its owner.
+      Deleted campaigns wait here for {{ trashTime() }}, then they are deleted for good. One an
+      admin deleted can't be restored by its owner.
     </p>
     @if (error(); as message) {
       <p class="problem" role="alert">{{ message }}</p>
@@ -119,6 +120,9 @@ export class AdminTrash implements OnInit {
   private readonly notices = inject(NoticeService);
   private readonly rejoinKeys = inject(RejoinKeysService);
   private readonly zone = inject(VIEWER_CLOCK).zone;
+  private readonly trashDays = inject(LimitsService).trashDays;
+  /** How long a deleted campaign can be restored: "30 days". */
+  protected readonly trashTime = computed(() => daysText(this.trashDays().campaignTrashDays));
 
   /** A campaign was restored: the list of all campaigns has it again. */
   readonly restored = output<void>();

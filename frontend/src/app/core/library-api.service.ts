@@ -140,7 +140,7 @@ export class LibraryApiService {
     });
   }
 
-  /** Moves pictures to the trash, where they wait 7 days; how many went. Admins only. */
+  /** Moves pictures to the trash, where they wait some days (`LimitsService.trashDays`); how many went. Admins only. */
   trashLibraryImages(ids: readonly string[]): Observable<number> {
     return this.http.post<number>('/api/library/images/trash', { ids });
   }

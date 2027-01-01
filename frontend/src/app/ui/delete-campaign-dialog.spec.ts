@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { STOCKHOLM_CLOCK } from '../../testing/schedule';
+import { LimitsService } from '../core/limits';
 import { CampaignDeletionPreview } from '../core/models';
 import { VIEWER_CLOCK } from '../core/session-times';
 import { DeleteCampaignDialog } from './delete-campaign-dialog';
@@ -41,6 +42,17 @@ describe('DeleteCampaignDialog', () => {
     expect(document.activeElement).toBe(button('Cancel'));
     button('Delete campaign')!.click();
     expect(confirmed).toHaveBeenCalledOnce();
+  });
+
+  it('says how long the trash keeps it on this server', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ campaignTrashDays: 1 }));
+    const { fixture, text } = render(EMPTY);
+
+    await TestBed.inject(LimitsService).load();
+    fixture.detectChanges();
+
+    expect(text('p')).toContain('It goes to the trash for 1 day, where you can restore it');
+    vi.unstubAllGlobals();
   });
 
   it("names who can't open it and who is on the board now", () => {

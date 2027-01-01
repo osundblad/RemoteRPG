@@ -230,7 +230,7 @@ the answer does not tell which.
   one whose sender was blocked meanwhile is refused. The dialog that asks to confirm a deletion names who is in the
   campaign and who of them is on the board, and its next session; an admin gets that for every campaign (All campaigns
   page).
-- **The trash** (`CampaignTrash`): a deleted campaign waits there for 30 days, then it is deleted for good. All of it
+- **The trash** (`CampaignTrash`): a deleted campaign waits there for 30 days (unless the server is set otherwise), then it is deleted for good. All of it
   stays as it was, its members' logins and keys too, but nothing reaches it: the repositories of the campaigns and of
   the participants leave it out of all they find, except where they are asked for the trash, so no login of it lets
   anybody in, nobody joins or rejoins it, and its calendar feeds show it no more. Its owner restores it, downloads it
@@ -315,8 +315,10 @@ the answer does not tell which.
   sent a hidden site, the GMs' notes on a site, that a site has a map of its own, or how far around the party is
   explored. Nor are they sent the picture a GM paints the map over, not even its id, or which hexes are painted (who
   knows the id is refused it, also for their token, unless something they may see shows the picture too:
-  `ImageReferences.hiddenFrom`); a road along a hex's sides they are sent with that hex. A site put back is hidden when
-  the server does not know any more whether it was.
+  `ImageReferences.hiddenFrom`, where a PC does not show them the background of a hidden map; or they took it off that
+  token themselves in the last half hour and no GM has changed its picture or whose it is, or put it back after it was
+  deleted, since: `PicturesTakenOff`); a road along a hex's sides they are sent with that hex. A site put back is
+  hidden when the server does not know any more whether it was.
   They are told how long hexes take, and each may suggest one way for one of the players' parties on a map they see,
   drawn for everybody there, and take it away; a GM takes away anybody's. A way
   over land the players do not know is never refused for what is there, as that would tell them.
@@ -366,7 +368,7 @@ the answer does not tell which.
   may. Those of them who may download several pictures at once also download the whole library, as such archives one
   after the other. An archive tells its pictures' names and labels, which whoever browses the library sees anyway; an
   upload puts on labels only as its uploader may, and one of a picture the library has already adds none and only puts
-  the labels on it. A deleted picture waits in the trash for 7 days, where only those who may change the library see it,
+  the labels on it. A deleted picture waits in the trash for 7 days (unless the server is set otherwise), where only those who may change the library see it,
   get it served and restore it or delete it for good; then it is deleted. Using a picture in a campaign copies it among
   the campaign's images (reused when used again): a GM for objects, tokens and backgrounds, a player for their token,
   within the player limits; a picture in the trash cannot be used. Deleting a library picture leaves the copies. The

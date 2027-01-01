@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.Test;
 import se.eris.rrpg.remoterpg.service.Limit;
+import se.eris.rrpg.remoterpg.service.TrashTimes;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -49,6 +50,12 @@ class LimitsInFrontendTests {
 
         assertThat(new TreeMap<>(inFrontend)).isEqualTo(Arrays.stream(Limit.values())
                 .collect(Collectors.toMap(Limit::key, Limit::byDefault, (a, _) -> a, TreeMap::new)));
+    }
+
+    @Test
+    void theFrontendHasTheServersDaysInTheTrash() throws IOException {
+        assertThat(Files.readString(LIMITS)).contains("BUILT_IN_TRASH_DAYS = {\n  campaignTrashDays: "
+                + TrashTimes.CAMPAIGNS.toDays() + ",\n  libraryTrashDays: " + TrashTimes.LIBRARY.toDays() + ",\n}");
     }
 
     /** The two word a refusal alike: whose things a limit counts, and what one and several are called. */

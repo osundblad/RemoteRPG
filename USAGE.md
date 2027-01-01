@@ -2269,14 +2269,14 @@ the campaign as one file, and **Delete campaign...**. Only the campaign's owner 
 it asks the owner, whom the row names, or an admin when it has [no owner](#owner-gms-and-players). On a server where
 nobody signs in, every GM has them.
 
-Deleting moves the campaign to the trash for 30 days. The dialog says first who else is in it, who of them is on the board
+Deleting moves the campaign to the trash for 30 days (the server may be set to another time, which the dialog says). The dialog says first who else is in it, who of them is on the board
 now and which session is off. From then on nobody in it can open it, its invitation code and its links don't work, and
 nobody is reminded of its sessions; whoever is on its board is told that it has been deleted. To let the group play on
 without you, [offer the campaign to another GM](#giving-a-campaign-to-another-gm) instead.
 
 **Undo** in the notice brings it back, and so does **Restore** under **Trash**, folded below your campaigns while anything is
 in it: everything in the campaign is as it was, for everybody, with the same invitation code, links and planned sessions.
-**Delete for good...** there doesn't wait for the 30 days: it takes everything in the campaign from everybody in it (maps, PCs and
+**Delete for good...** there doesn't wait for that: it takes everything in the campaign from everybody in it (maps, PCs and
 NPCs with their sheets, pictures, notes, handouts, logs and planned sessions) and can't be undone. It has **Download
 campaign first**, and with anybody else in the campaign, type **delete** to confirm. A campaign that an admin of the server
 deleted is marked so, and only an admin restores it.
@@ -3506,7 +3506,7 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
   - **Delete 5 pictures...** (or the **Delete** key) asks first, then moves them to the trash, with **Undo**;
     campaigns that use them keep their copies. Samples among them stay (**Delete 3 of 5 pictures...**). **Trash** shows
     the deleted pictures instead of the library, with how many days each has left: select them to **Restore** them
-    (with their labels) or **Delete for good...** at once. After 7 days in the trash a picture is deleted for good;
+    (with their labels) or **Delete for good...** at once. After 7 days in the trash (unless the server is set to another time) a picture is deleted for good;
     **Back to the library** shows the library again.
   - **Manage labels** lists the labels the same way, with a **Find a label** search and **Unused only** for the
     labels on no picture. Click a label to select it: rename it in its name field (Escape puts the name back; the

@@ -322,11 +322,11 @@ class CampaignTrashTests {
     @Test
     void itGoesForGoodAfterThirtyDays() {
         delete();
-        trashedSince(Instant.now().minus(CampaignTrash.KEPT).plus(Duration.ofHours(1)));
+        trashedSince(Instant.now().minus(TrashTimes.CAMPAIGNS).plus(Duration.ofHours(1)));
         trash.empty();
         assertThat(exists()).isTrue();
 
-        trashedSince(Instant.now().minus(CampaignTrash.KEPT).minus(Duration.ofHours(1)));
+        trashedSince(Instant.now().minus(TrashTimes.CAMPAIGNS).minus(Duration.ofHours(1)));
         trash.empty();
         assertThat(exists()).isFalse();
     }

@@ -65,12 +65,12 @@ class UnwrittenRestoreTests {
 
     private Path file(long at, String schema, OfCampaign... campaigns) throws IOException {
         Path file = UnwrittenFiles.in(dir, Instant.ofEpochMilli(at));
-        UnwrittenFiles.save(file, new Unwritten(schema, List.of(campaigns)).toJson());
+        UnwrittenFiles.save(file, new Unwritten(schema, List.of(campaigns))::writeTo);
         return file;
     }
 
     private static List<OfCampaign> in(Path file) throws IOException {
-        return Unwritten.fromJson(Files.readString(file)).campaigns();
+        return UnwrittenText.fromJson(Files.readString(file)).campaigns();
     }
 
     @Test

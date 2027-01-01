@@ -243,6 +243,9 @@ database refuses are not kept: the app's log says how many. Of two files with th
 and the older never while the later could still be, or cannot be read. One file has a campaign twice when a save of it
 was still under way as the app stopped: once for each way that save can have ended. The database fits only one of them,
 which is put back, and the other is dropped.
+The play state is saved first, and then, in its place, the same with the dice and fight logs of as many campaigns as the
+next start has the memory to read, those with the fewest first. The app's log says when they are saved too, and of how
+many campaigns they are left out.
 To look at the files that are left: `docker compose --env-file .env.prod cp app:/var/lib/rrpg ~/rrpg-unwritten` (after
 `down`, start the app first), outside the checkout, as they hold what only the GMs may see, and invitation codes; delete
 the copy afterwards. Putting one back by hand may bring back what somebody has deleted since.
@@ -264,8 +267,9 @@ reached: its changes wait, and are written when it can be again. From the first 
 every five seconds whether it is back, and refuses at once what needs it (joining, a new map, an upload) rather than
 having everybody wait. After two minutes the campaign's game masters are told that the game is not saved. A single
 change the database refuses is not told them: only the log names it, and the app's `playState` health is down. Of the
-logs only about 4 MB a campaign wait, of which rolls leave a quarter to the fights, and 32 MB in all (whatever the
-others have, 250 KB of each campaign up to 64 MB in all, and always 50 KB): what comes after that is not kept.
+logs only about 4 MB a campaign wait, of which rolls leave a quarter to the fights, and 32 MB in all unless set
+(`RRPG_STORE_LOGSINMEMORY`; whatever the others have, 250 KB of each campaign up to twice that in all, and always 50 KB):
+what comes after that is not kept.
 
 Caddy starts once the app answers (its health check), so `docker compose ps` shows the app as `healthy` when it is up.
 
@@ -749,7 +753,7 @@ Environment variables used by the app:
 | `BACKUP_GOOGLE_DRIVE_DIR`                  | (empty: no Google Drive)                     | Folder Google Drive syncs, for backups (see Backups)   |
 | `BACKUP_LOCAL_DIR`                         | `./backups`                                  | Folder for backups kept on the computer only           |
 | `BACKUP_TIME_ZONE`, `BACKUP_HOUR`          | `UTC`, `4`                                   | When the nightly backup is made                        |
-| `RRPG_IMAGES_PLAYERCAMPAIGNLIMIT`          | `1GB`                                        | Players may upload while a campaign's images are below |
+| `RRPG_IMAGES_PLAYERCAMPAIGNLIMIT`          | `1GB`                                        | Players may upload while a campaign's images are below, each picture counted whole also when its file is stored once with another's |
 | `RRPG_PICTURES_CACHE`                      | `64MB`                                       | How much of the campaigns' pictures sent lately is kept in memory, so that the players of a campaign fetch them without the database (and up to half as much more while they are read); `0` keeps none |
 | `RRPG_JOIN_MAXFAILURES`                    | `10`                                         | Wrong join codes a browser (or a user, or all the logins of one campaign), or an address, may try per window |
 | `RRPG_JOIN_MAXFAILURESTOTAL`               | `300`                                        | Wrong join codes the whole server takes per window (signed-in users' do not count, nor are they stopped by it) |
@@ -767,6 +771,12 @@ Environment variables used by the app:
 | `RRPG_STORE_LOCKWAIT`                      | `2s`                                         | How long a write of the play state waits for a row something else has locked in the database, before it gives up: what waited in memory is tried again later, and a change saved at once is refused. With its unit, from `1ms` to less than `4s`, or the app does not start |
 | `RRPG_STORE_CAMPAIGNIDLE`                  | `30m`                                        | How long a campaign nobody uses stays in memory, once everything of it is written |
 | `RRPG_STORE_UNWRITTENDIR`                  | (the temporary folder; Compose: `/var/lib/rrpg`) | Where what could not be written when the app stopped is saved, as JSON, for 60 days |
+| `RRPG_STORE_LOGSINMEMORY`                  | `32MB`                                       | About how much of all campaigns' dice and fight logs waits to be written before what comes is no longer kept in them (at most twice this, when many campaigns have a little each, and always 50 KB of each); it fills while the database is away. `16MB` to `256MB`, and more than the default only up to a sixteenth of the memory the app may use |
+| `RRPG_FOG_THREADS`                         | `2`                                          | Threads that work out what is in view and lit in the background, and as many more for the maps that take long. More suit a server with many processors and many campaigns played at once. `2` to `256` |
+| `RRPG_FOG_REQUESTTHREADS`                  | (half the processors, at least `2`)          | Threads that do it for what requests ask for. `2` to `256` |
+| `RRPG_WEBSOCKET_READPACE`                  | `2MB`                                        | How much one board connection may send at once, and how much a second after that; the rest waits. `256KB` to `1GB` |
+| `RRPG_CAMPAIGNS_TRASHTIME`                 | `30d`                                        | How long a deleted campaign can be restored, in whole days (`1d` to `3650d`). A shorter time counts for those in the trash already too: what has been there for longer is deleted for good soon after the start. Change `TERMS.md` with it, which says 30 days |
+| `RRPG_LIBRARY_TRASHTIME`                   | `7d`                                         | The same for a picture deleted from the image library |
 
 The sign-in gate for hosting is on only with the `prod` profile (`SPRING_PROFILES_ACTIVE=prod`); see
 [Restricting who can run a game](#restricting-who-can-run-a-game).
@@ -789,7 +799,7 @@ as a file. **Import as new campaign** turns such a file (up to 100 MB) into a ne
 with you as its game master; players join it with its new invitation code. Participants are not exported, so PC tokens come
 back unassigned. Admins find the same on the **All campaigns** page, for every campaign: **Download** on its row, and
 **Import campaign**. A campaign's owner also downloads it, and deletes it, from its **...** on the home page. A deleted
-campaign can be restored from the trash for 30 days; its pictures take room in the database until it is deleted for good. The home
+campaign can be restored from the trash for 30 days (`RRPG_CAMPAIGNS_TRASHTIME`); its pictures take room in the database until it is deleted for good. The home
 page's **Game Master tools** (**Run your own game** without any campaign yet) make a new campaign from a file too
 (**Create from file...**): a campaign file, or a Universal VTT map (`.dd2vtt`, `.df2vtt`, `.uvtt`, or a ZIP holding one), which becomes its first
 map with its walls, doors and lights.

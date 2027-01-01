@@ -47,6 +47,7 @@ import se.eris.rrpg.remoterpg.service.LibraryTurnsProbe;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SamplePictures;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.TrashTimes;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
@@ -667,7 +668,7 @@ class LibraryTests {
             LibraryImageDto recent = upload(tag + " recent");
             library.trash(List.of(old.id(), recent.id()));
             LibraryImage stored = libraryImages.findById(old.id()).orElseThrow();
-            stored.setTrashedAt(Instant.now().minus(LibraryService.TRASH_TIME).minusSeconds(60));
+            stored.setTrashedAt(Instant.now().minus(TrashTimes.LIBRARY).minusSeconds(60));
             libraryImages.save(stored);
 
             assertThat(library.emptyTrash()).isGreaterThanOrEqualTo(1);

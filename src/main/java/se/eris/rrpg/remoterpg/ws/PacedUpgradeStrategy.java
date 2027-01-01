@@ -9,6 +9,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.http.server.ServerHttpRequest;
 import org.springframework.http.server.ServerHttpResponse;
 import org.springframework.http.server.ServletServerHttpRequest;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.socket.WebSocketExtension;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.server.standard.StandardWebSocketUpgradeStrategy;
@@ -29,10 +30,16 @@ public class PacedUpgradeStrategy extends StandardWebSocketUpgradeStrategy {
     /** Whose share the connections without a campaign login have together, which are closed as they open. */
     private static final UUID NOBODY = new UUID(0, 0);
 
-    private final ReadingWork work;
+    /** The setting for how fast a connection is read, with what it is unless set. */
+    public static final String READ_PACE = ReadingPace.SETTING;
 
-    public PacedUpgradeStrategy(ReadingWork work) {
+    private final ReadingWork work;
+    private final long pace;
+
+    /** One whose connections may each send {@code pace} at once, and as much a second after that. */
+    public PacedUpgradeStrategy(ReadingWork work, DataSize pace) {
         this.work = work;
+        this.pace = ReadingPace.requirePace(pace);
     }
 
     @Override
@@ -42,9 +49,9 @@ public class PacedUpgradeStrategy extends StandardWebSocketUpgradeStrategy {
         ReadingWork.Share share = Principals.find(user)
                 .map(login -> work.share(login.sessionId(), login.participantId()))
                 .orElseGet(() -> work.share(NOBODY, NOBODY));
-        ReadingPace pace = new ReadingPace(share);
-        attributes.put(ReadingPace.ATTRIBUTE, pace); // for who closes the connection
-        super.upgrade(new ServletServerHttpRequest(new Paced(getHttpServletRequest(request), pace)),
+        ReadingPace reading = new ReadingPace(share, pace);
+        attributes.put(ReadingPace.ATTRIBUTE, reading); // for who closes the connection
+        super.upgrade(new ServletServerHttpRequest(new Paced(getHttpServletRequest(request), reading)),
                 response, protocol, extensions, user, handler, attributes);
     }
 

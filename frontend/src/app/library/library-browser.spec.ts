@@ -7,6 +7,7 @@ import { zip } from '../objects/zip-writer';
 import { ConfirmService } from '../ui/confirm';
 import { NoticeService } from '../ui/notices';
 
+import { LimitsService } from '../core/limits';
 import { LibraryImage, LibraryLabel, LibraryUploaded, SamplePicture } from '../core/models';
 import {
   LIBRARY_VIEW_KEY,
@@ -1413,6 +1414,35 @@ describe('LibraryBrowser', () => {
       notices[0].action!.run();
       await settle();
       expect(api.changeLibraryLabels).toHaveBeenLastCalledWith(['a', 'b'], [], ['l1'], []);
+    });
+
+    it('tells how long the trash keeps them on this server', async () => {
+      const { el, settle, button, select } = setup({ canEdit: true });
+      await settle();
+      vi.stubGlobal('fetch', async () => Response.json({ libraryTrashDays: 3000 }));
+      await TestBed.inject(LimitsService).load();
+      vi.unstubAllGlobals();
+      await settle();
+
+      button('Select all 2 shown').click();
+      await settle();
+      button('Delete 2 pictures').click();
+      await settle();
+      expect(el.textContent).toContain('They wait in the trash for 3000 days');
+      [...el.querySelectorAll<HTMLButtonElement>('app-confirm-dialog button')]
+        .find((b) => b.textContent?.trim() === 'Cancel')!
+        .click();
+      await settle();
+
+      button('Trash').click();
+      await settle();
+      expect(el.textContent).toContain('Deleted pictures wait here for 3000 days');
+      await select('Old map');
+      const gone = Date.parse('2026-12-20T10:00:00Z') + 3000 * 86_400_000;
+      const left = Math.max(0, Math.ceil((gone - Date.now()) / 86_400_000));
+      expect(el.querySelector('.details')?.textContent).toContain(
+        `deleted for good in ${left} day`,
+      );
     });
 
     it('deletes several pictures after asking, saying how many', async () => {

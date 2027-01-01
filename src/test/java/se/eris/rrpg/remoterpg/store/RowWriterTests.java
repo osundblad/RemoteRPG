@@ -56,7 +56,7 @@ class RowWriterTests {
     void aTransactionWaitsForALockedRowAsLongAsTheSettingSays(Duration lockWait, long milliseconds) {
         JdbcTemplate database = mock(JdbcTemplate.class);
 
-        new RowWriter(database, new StoreProperties(null, null, null, lockWait)).waitBrieflyForLocks();
+        new RowWriter(database, new StoreProperties(null, null, null, lockWait, null)).waitBrieflyForLocks();
 
         verify(database).execute(eq("set local lock_timeout = " + milliseconds),
                 ArgumentMatchers.<PreparedStatementCallback<Boolean>>any());

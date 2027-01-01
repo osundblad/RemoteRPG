@@ -128,7 +128,7 @@ class UnwrittenRoundTripTests {
     /** A server's writer; each look at the clock is so many milliseconds on. */
     private DelayedWrites server(PlatformTransactionManager with, long step) {
         return new DelayedWrites(writer, with, store, order,
-                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), dir, null), () -> now.addAndGet(step));
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), dir, null, null), () -> now.addAndGet(step));
     }
 
     private static Change now(Token token) {
@@ -396,7 +396,7 @@ class UnwrittenRoundTripTests {
         startAgain();
 
         assertThat(heroInTheDatabase()).isEqualTo(commits ? 12 : 1);
-        assertThat(Unwritten.fromJson(Files.readString(files().getFirst())).campaigns())
+        assertThat(UnwrittenText.fromJson(Files.readString(files().getFirst())).campaigns())
                 .extracting(Unwritten.OfCampaign::campaign).containsExactly(gone);
     }
 
@@ -500,7 +500,7 @@ class UnwrittenRoundTripTests {
                 Set.of(new DelayedWrites.Key(Kinds.TOKEN, hero.getId())));
         UnwrittenFiles.save(UnwrittenFiles.in(dir, Instant.now()), new Unwritten(writer.schemaVersion(),
                 List.of(new Unwritten.OfCampaign(id, UUID.randomUUID(), List.of(underWay), UUID.randomUUID(),
-                        List.of(now(hero), now(orc)), List.of()))).toJson());
+                        List.of(now(hero), now(orc)), List.of())))::writeTo);
 
         startAgain();
 
@@ -609,7 +609,7 @@ class UnwrittenRoundTripTests {
         startAgain();
 
         assertThat(heroInTheDatabase()).isEqualTo(9);
-        assertThat(Unwritten.fromJson(Files.readString(files().getFirst())).campaigns()).singleElement()
+        assertThat(UnwrittenText.fromJson(Files.readString(files().getFirst())).campaigns()).singleElement()
                 .satisfies(left -> assertThat(left.changes()).extracting(Change::id).containsExactly(nowhere.getId()));
     }
 }

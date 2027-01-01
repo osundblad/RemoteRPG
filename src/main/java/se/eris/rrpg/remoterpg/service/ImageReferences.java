@@ -155,22 +155,26 @@ public class ImageReferences {
     }
 
     /**
-     * Whether the picture is the GMs' alone: the background of maps the players have not been shown; or, while nothing the
-     * player may see shows it, one a travel map is painted over or any other background, also one not used any more.
+     * Whether the picture is the GMs' alone: one a travel map is painted over, or any map's background, also one not used
+     * any more, while neither a map the players have been shown nor anything else the player may see shows it. A player's
+     * token does not show them the background of a hidden map: they may have given it the picture while the map was shown.
      */
     @Transactional(readOnly = true)
     public boolean hiddenFrom(UUID playerId, UUID sessionId, UUID imageId) {
         List<GameMap> using = maps.findBySessionIdAndMapImageId(sessionId, imageId);
-        if (!using.isEmpty()) {
-            return using.stream().noneMatch(GameMap::isRevealed);
+        if (using.stream().anyMatch(GameMap::isRevealed)) {
+            return false;
         }
         // Asked for every picture a player loads: what shows it is looked for only when it may be the GMs'
-        return (lands.isPaintedOver(sessionId, imageId) || known.isBackground(sessionId, imageId))
-                && !shownTo(playerId, sessionId, imageId);
+        return (!using.isEmpty() || lands.isPaintedOver(sessionId, imageId) || known.isBackground(sessionId, imageId))
+                && !shownTo(playerId, sessionId, imageId, using.isEmpty());
     }
 
-    /** Whether something other than a map's background shows the picture to the player, wherever there may be fog. */
-    private boolean shownTo(UUID playerId, UUID sessionId, UUID imageId) {
+    /**
+     * Whether something other than a map's background shows the picture to the player, wherever there may be fog; a PC
+     * only when {@code alsoPcs}.
+     */
+    private boolean shownTo(UUID playerId, UUID sessionId, UUID imageId, boolean alsoPcs) {
         List<GameMap> shown = maps.findBySessionIdOrderBySortOrder(sessionId).stream().filter(GameMap::isRevealed)
                 .toList();
         Set<UUID> shownIds = shown.stream().map(GameMap::getId).collect(Collectors.toSet());
@@ -178,7 +182,7 @@ public class ImageReferences {
                 || floors.findAllBySessionId(sessionId).stream().anyMatch(floor -> imageId.equals(floor.getImageId())
                 && shownIds.contains(floor.getMapId()))
                 || tokens.findAllBySessionId(sessionId).stream().anyMatch(token -> imageId.equals(token.getImageId())
-                && (token.isRevealed() || token.getType() == TokenType.PC) && shownIds.contains(token.getMapId()))
+                && (token.getType() == TokenType.PC ? alsoPcs : token.isRevealed()) && shownIds.contains(token.getMapId()))
                 || objects.findAllBySessionId(sessionId).stream().anyMatch(object -> object.isRevealed()
                 && (imageId.equals(object.getImageId()) || imageId.equals(object.getOverheadImageId()))
                 && shownIds.contains(object.getMapId()))

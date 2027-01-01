@@ -110,15 +110,22 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
   right soon, the owner decides on.
 - One pull request of the owner's at a time is on its way into `main`: while one that is not a draft is open, a new
   one is opened as a draft, and made ready once that one is merged, closed or made a draft again. The fix of a hole
-  already deployed waits only for the fix of another such hole that is already pushed and that nothing holds back, and
-  for one that puts `main`'s checks right, and is itself not pushed at all while it waits, not as a draft either; of
-  several not pushed yet, the one for the more severe hole goes first, then the one whose review finished first, and
-  when in doubt the owner decides in the session. One the owner calls urgent in the session waits only for such a fix
-  that is pushed, or reviewed and about to be, and for another urgent one already open. As the owner's fix of a
-  deployed hole, one that puts `main`'s checks right, or the pull request they called urgent in the session, is
-  pushed, the open one is made a draft and it goes in its place. A fix of Low holes only need not go first: it waits
-  for the owner's open pull request, which is not made a draft for it, and stays unpushed meanwhile. Anyone else's,
-  Dependabot's too, stand outside this: no pull request waits for them.
+  already deployed, unless all its holes are Low (below), waits only for the fix of another such hole that is already
+  pushed and that nothing holds back, and for one that puts `main`'s checks right, and is itself not pushed at all
+  while it waits, not as a draft either; of several not pushed yet, the one for the more severe hole goes first, then
+  the one whose review finished first, and when in doubt the owner decides in the session. One the owner calls urgent
+  in the session waits only for such a fix that is pushed, or reviewed and about to be, and for another urgent one
+  already open. As the owner's fix of a deployed hole, one that puts `main`'s checks right, or the pull request they
+  called urgent in the session, is pushed, the open one is made a draft and it goes in its place. A fix of Low holes
+  only (as its reviewers judge them, never a report; in doubt a hole is not Low) need not go first: it waits,
+  unpushed, for the owner's open pull request that is not a draft, which is not made a draft for it, and then goes
+  before the next draft, but after any fix of a worse hole, any urgent pull request and any that puts `main`'s checks
+  right. Of several that wait, the one whose review finished first goes first. The owner is told in the session that
+  it waits, and decides there when it has waited a week. An urgent pull request does not wait for it while it waits;
+  once pushed, it counts as any pushed fix of a deployed hole. The whole fix goes first when one of its holes is or
+  turns out medium or worse, is exploited or becomes public, or when the open pull request is held back by one of them
+  or cannot be merged without the fix. Anyone else's, Dependabot's too, stand outside this: no pull request waits for
+  them.
 - Everything reaches `main` through a pull request: the repository's ruleset "main via PRs" blocks pushing to it,
   force pushes and deleting it, for everyone, and requires the CI's checks, the `security-review` status and a branch
   up to date with `main`, and the ruleset "signed commits" refuses an unverified commit on any branch, and "lowercase
@@ -154,10 +161,11 @@ STOMP simple broker and its subscriptions, undo, dice logs, presence, the thrott
 work that takes long (`HeavyWork`) and who imports a file (`ImportPlaces`), the drags under way (`DragSnapshots`,
 `UnfinishedDrags`), the side each token on a wall line came from (`TokenApproaches`), the party's journeys over travel
 maps (`Journeys`), the ways players suggest (`TravelSuggestions`) and the ids of sites removed lately
-(`RemovedSites`), the sites a move hid (`SitesHiddenByMoves`), the campaigns' Discord channels (`DiscordChannels`),
-whose turn it is to change the image library (`LibraryTurns`), the open sockets and the per-campaign ordering (`CampaignOrder`). So
-only one instance may run against a database, and nothing else may write the play state's tables; all of that but the
-play state starts empty after a restart (clients reconnect and reload).
+(`RemovedSites`), the sites a move hid (`SitesHiddenByMoves`), the pictures players took off their tokens
+(`PicturesTakenOff`), the campaigns' Discord channels (`DiscordChannels`), whose turn it is to change the image
+library (`LibraryTurns`), the open sockets and the per-campaign ordering (`CampaignOrder`). So only one instance may
+run against a database, and nothing else may write the play state's tables; all of that but the play state starts
+empty after a restart (clients reconnect and reload).
 Running more would need a STOMP broker relay, a shared store and lock, and a cluster-wide signal for closing sockets.
 
 The play state (campaigns, members, maps, settings, sheets, tokens, walls, objects, drawings, notes, fog) is read from
