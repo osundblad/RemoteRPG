@@ -7,12 +7,8 @@ import { TokenPictures } from '../tokens/token-pictures.service';
 import { Box, Source } from '../tokens/token-rendering';
 import { ConfirmService } from '../ui/confirm';
 import { UnsavedWork } from '../ui/unsaved-work';
-import {
-  PICTURE_TOOL_KEY,
-  PictureToolPage,
-  storedSaving,
-  WRITE_DELAY_MS,
-} from './picture-tool-page';
+import { WRITE_DELAY_MS } from '../pictures/picture-work';
+import { PICTURE_TOOL_KEY, PictureToolPage, storedSaving } from './picture-tool-page';
 
 const TYPES = { auto: 'jpeg', webp: 'webp', jpeg: 'jpeg', png: 'png' };
 

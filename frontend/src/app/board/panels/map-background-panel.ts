@@ -27,6 +27,7 @@ import { ImageSelector } from '../image-selector';
 import { LineUpControls } from '../line-up-controls';
 import { mapFileKind } from '../map-file-kind';
 import { VttImportDialog } from '../vtt-import-dialog';
+import { LARGE_MAP_BYTES } from '../../uploads/picture-uploads.service';
 import { MAX_IMAGE_OFFSET, MAX_SCALE_PERCENT, MIN_SCALE_PERCENT } from '../line-up';
 import { fittedBoard, mismatchOf, mismatchWords, PictureOnBoard, shrinks } from '../picture-fit';
 import { leftOffWords } from '../pixi/off-board';
@@ -111,6 +112,7 @@ import { LimitsService } from '../../core/limits';
         [currentImageId]="map()?.mapImageId ?? null"
         [resetKey]="map()?.id ?? null"
         [acceptMapFiles]="true"
+        [large]="largeMap"
         (fileChosen)="uploadPicture($event)"
         (mapFileChosen)="importMapFile($event)"
         (imageChosen)="choosePicture($event.id)"
@@ -656,6 +658,8 @@ export class MapBackgroundPanel {
     this.vttFile.set(null);
     void this.actions.importVttInPlace(file, options);
   }
+
+  protected readonly largeMap = LARGE_MAP_BYTES;
 
   protected uploadPicture(file: File): void {
     this.fitOpen.set(true);

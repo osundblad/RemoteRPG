@@ -1,8 +1,9 @@
-import { Component } from '@angular/core';
+import { Component, input } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router } from '@angular/router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { App } from './app';
+import { PictureQuestion, PictureQuestions } from './pictures/picture-question';
 import { LIBRARY_TAB } from './core/library-tab';
 import { LimitsService } from './core/limits';
 import { TOKEN_MAKER_TAB } from './core/token-maker-tab';
@@ -96,6 +97,33 @@ describe('App', () => {
     fixture.detectChanges();
     await expect(answer).resolves.toBe(true);
     expect(root.querySelector('[role=dialog]')).toBeNull();
+  });
+
+  it('shows the picture tool for a picture chosen for upload, a new one for each', () => {
+    let made = 0;
+    @Component({
+      selector: 'app-tool-stub',
+      template: '{{ question().type }} in tool {{ number }}',
+    })
+    class ToolStub {
+      readonly question = input.required<PictureQuestion>();
+      protected readonly number = ++made;
+    }
+    TestBed.configureTestingModule({ providers: [provideRouter([])] });
+    const fixture = TestBed.createComponent(App);
+    const questions = TestBed.inject(PictureQuestions);
+    const shown = () => {
+      fixture.detectChanges();
+      return (fixture.nativeElement as HTMLElement).querySelector('app-tool-stub')?.textContent;
+    };
+    expect(shown()).toBeUndefined();
+    void questions.ask(ToolStub, { type: 'TOKEN' } as PictureQuestion);
+    expect(shown()).toBe('TOKEN in tool 1');
+    questions.answer(null);
+    void questions.ask(ToolStub, { type: 'BACKGROUND' } as PictureQuestion);
+    expect(shown()).toBe('BACKGROUND in tool 2');
+    questions.answer(null);
+    expect(shown()).toBeUndefined();
   });
 
   it('shows the notices pages tell through the NoticeService, over any page', () => {

@@ -6,35 +6,18 @@ import {
   ElementRef,
   inject,
   signal,
-  untracked,
   viewChild,
 } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { downloadBlob } from '../core/download';
-import { readNumberField } from '../core/number-field';
 import { isRecord } from '../core/plain-values';
 import { readJson, writeJson } from '../core/storage';
-import {
-  CropShape,
-  PictureSize,
-  sameBox,
-  scaledSize,
-  squareIn,
-  wholeOf,
-  withNumber,
-} from '../pictures/crop';
+import { CropShape } from '../pictures/crop';
 import { PictureCropper } from '../pictures/picture-cropper';
-import {
-  DrawnPicture,
-  OpenedPicture,
-  PictureMaker,
-  SAVE_FORMATS,
-  SaveFormat,
-} from '../pictures/picture-maker.service';
-import { TokenPictures } from '../tokens/token-pictures.service';
-import { Box } from '../tokens/token-rendering';
+import { CropFields, FormatFields, SCALES } from '../pictures/picture-fields';
+import { PictureMaker, SAVE_FORMATS, SaveFormat } from '../pictures/picture-maker.service';
+import { DEFAULT_QUALITY, PictureWork, Wanted } from '../pictures/picture-work';
 import { ConfirmService } from '../ui/confirm';
-import { numberOf } from '../ui/dom-events';
 import { FeedbackLink } from '../ui/feedback-link';
 import { FileButton } from '../ui/file-button';
 import { fileSize } from '../ui/file-size';
@@ -47,10 +30,6 @@ import { SECTION_HEADING_STYLES } from './page-styles';
 
 /** Where the page keeps how pictures are saved, in this browser only; the pictures are not kept. */
 export const PICTURE_TOOL_KEY = 'rrpg.pictureTool';
-/** How long the crop and the settings rest before the picture is written again, in milliseconds. */
-export const WRITE_DELAY_MS = 250;
-
-const DEFAULT_QUALITY = 0.85;
 const FORMAT_NAMES: Record<string, string> = {
   'image/webp': 'WebP',
   'image/jpeg': 'JPEG',
@@ -69,28 +48,6 @@ export function storedSaving(): { format: SaveFormat; quality: number; shape: Cr
   };
 }
 
-/** The picture worked on. */
-interface Picture extends OpenedPicture {
-  readonly file: File;
-}
-
-/** What is to be written: everything the file depends on. */
-interface Wanted {
-  readonly picture: Picture;
-  readonly crop: Box;
-  readonly size: PictureSize;
-  readonly format: SaveFormat;
-  readonly quality: number;
-}
-
-/** A file written, and what it was written of. */
-interface Written {
-  readonly of: Wanted;
-  readonly blob: Blob;
-  readonly url: string;
-  readonly drawn: DrawnPicture;
-}
-
 /**
  * The picture tool: crops a picture and makes its file smaller, by fewer pixels, another format or less quality, and
  * shows what comes of it before it is downloaded. Open to everybody, as the token maker is: it all happens in the
@@ -99,6 +56,8 @@ interface Written {
 @Component({
   selector: 'app-picture-tool-page',
   imports: [
+    CropFields,
+    FormatFields,
     FeedbackLink,
     FileButton,
     Icon,
@@ -107,7 +66,7 @@ interface Written {
     RouterLink,
     SegmentedControl,
   ],
-  providers: [UnsavedDrafts],
+  providers: [PictureWork, UnsavedDrafts],
   host: {
     '(dragover)': 'dragOver($event)',
     '(dragleave)': 'dropping.set(false)',
@@ -135,13 +94,17 @@ interface Written {
           appFileButton
           accept="image/*"
           fileInputName="picture"
-          [class.primary]="!picture()"
+          [class.primary]="!work.picture()"
           [disabled]="opening()"
           (picked)="add($event)"
         >
           <app-icon name="image" [size]="16" />
           {{
-            opening() ? 'Reading the picture...' : picture() ? 'Another picture' : 'Add a picture'
+            opening()
+              ? 'Reading the picture...'
+              : work.picture()
+                ? 'Another picture'
+                : 'Add a picture'
           }}
         </button>
         <span class="hint">or drop one anywhere on the page</span>
@@ -149,7 +112,7 @@ interface Written {
       @if (message(); as text) {
         <p class="banner warning message" role="status">{{ text }}</p>
       }
-      @if (picture(); as shown) {
+      @if (work.picture(); as shown) {
         <div class="layout">
           <section class="view" aria-label="The picture">
             <div class="row">
@@ -175,15 +138,15 @@ interface Written {
               <app-picture-cropper
                 [image]="shown.source.image"
                 [size]="shown.source"
-                [crop]="crop()"
-                [shape]="shape()"
-                (cropChange)="crop.set($event)"
+                [crop]="work.crop()"
+                [shape]="work.shape()"
+                (cropChange)="work.crop.set($event)"
               />
             } @else {
               <!-- At its own size, a pixel for a pixel, so that what the quality costs is seen. -->
               <div class="result" role="group" tabindex="0" aria-label="The picture as it is saved">
                 <div class="pixels">
-                  @if (written(); as file) {
+                  @if (work.written(); as file) {
                     <img [src]="file.url" alt="The picture as it is saved" [hidden]="comparing()" />
                   }
                   <div #original [hidden]="!comparing()"></div>
@@ -194,29 +157,7 @@ interface Written {
 
           <section class="settings" aria-label="How the picture is saved">
             <h2>Crop</h2>
-            <app-segmented-control
-              label="Shape of the crop"
-              [options]="shapes"
-              [value]="shape()"
-              (picked)="setShape($event)"
-            />
-            <div class="numbers">
-              @for (field of cropFields; track field.key) {
-                <label class="field"
-                  >{{ field.label }}
-                  <input
-                    type="number"
-                    [name]="'crop-' + field.key"
-                    [min]="field.least"
-                    [value]="crop()[field.key]"
-                    (change)="setNumber(field.key, $event)"
-                  />
-                </label>
-              }
-            </div>
-            <button type="button" [disabled]="isWhole()" (click)="keepWhole()">
-              Whole picture
-            </button>
+            <app-crop-fields />
 
             <h2>Save as</h2>
             <div class="numbers">
@@ -226,10 +167,10 @@ interface Written {
                   type="number"
                   name="saveWidth"
                   min="1"
-                  [max]="crop().width"
-                  [value]="size().width"
+                  [max]="work.crop().width"
+                  [value]="work.size().width"
                   title="No larger than the crop; the height follows"
-                  (change)="setSaved('width', $event)"
+                  (change)="work.setSaved('width', $event)"
                 />
               </label>
               <label class="field"
@@ -238,49 +179,26 @@ interface Written {
                   type="number"
                   name="saveHeight"
                   min="1"
-                  [max]="crop().height"
-                  [value]="size().height"
+                  [max]="work.crop().height"
+                  [value]="work.size().height"
                   title="No larger than the crop; the width follows"
-                  (change)="setSaved('height', $event)"
+                  (change)="work.setSaved('height', $event)"
                 />
               </label>
             </div>
             <app-segmented-control
               label="Size, in percent of the crop"
               [options]="scales"
-              [value]="scale()"
-              (picked)="scale.set($event)"
+              [value]="work.scale()"
+              (picked)="work.scale.set($event)"
             />
-            @if (scale() < 1) {
+            @if (work.scale() < 1) {
               <p class="hint">
                 For a map: fewer pixels cover fewer squares. Set Width in squares once it is
                 uploaded.
               </p>
             }
-            <app-segmented-control
-              label="Format"
-              fitWords
-              [options]="formats()"
-              [value]="format()"
-              (picked)="format.set($event)"
-            />
-            @if (!webp()) {
-              <p class="hint">This browser cannot save WebP.</p>
-            }
-            @if (format() !== 'png') {
-              <label class="field" title="Lower makes smaller files with less detail"
-                >Quality: {{ qualityPercent() }}%
-                <input
-                  type="range"
-                  name="quality"
-                  min="10"
-                  max="100"
-                  step="5"
-                  [value]="qualityPercent()"
-                  (input)="quality.set(numberOf($event) / 100)"
-                />
-              </label>
-            }
+            <app-format-fields />
 
             <h2>Result</h2>
             <p class="sizes">
@@ -288,14 +206,14 @@ interface Written {
               <span>{{ fileSize(shown.file.size) }}</span>
               <span>{{ shown.source.width }} × {{ shown.source.height }}</span>
               <span class="hint">After</span>
-              @if (written(); as file) {
+              @if (work.written(); as file) {
                 <strong>{{ fileSize(file.blob.size) }}</strong>
                 <span>{{ file.of.size.width }} × {{ file.of.size.height }}</span>
               } @else {
                 <span class="working">Working...</span>
               }
             </p>
-            @if (problem(); as text) {
+            @if (work.problem(); as text) {
               <p class="banner error" role="alert">{{ text }}</p>
             }
             @for (note of notes(); track note) {
@@ -453,59 +371,26 @@ interface Written {
 })
 export class PictureToolPage implements HasUnsavedChanges {
   private readonly maker = inject(PictureMaker);
+  protected readonly work = inject(PictureWork, { self: true });
   private readonly confirm = inject(ConfirmService);
   private readonly drafts = inject(UnsavedDrafts, { self: true });
 
-  protected readonly picture = signal<Picture | null>(null);
   protected readonly opening = signal(false);
   protected readonly message = signal<string | null>(null);
   protected readonly dropping = signal(false);
 
-  private readonly start = storedSaving();
-  protected readonly shape = signal<CropShape>(this.start.shape);
-  /** The part that is kept, in the picture's pixels. */
-  protected readonly crop = signal<Box>({ x: 0, y: 0, width: 1, height: 1 });
-  /** The free crop a square was made of, and that square: back to Free gives it back while the square is untouched. */
-  private beforeSquare: { free: Box; square: Box } | null = null;
-  /** The size it is saved in as a share of the crop's, so that it follows the crop; 1 at most. */
-  protected readonly scale = signal(1);
-  protected readonly format = signal<SaveFormat>(this.start.format);
-  protected readonly quality = signal(this.start.quality);
-  /** Whether this browser can write WebP; taken to until it is known. */
-  protected readonly webp = signal(true);
-
-  protected readonly size = computed(() => scaledSize(this.crop(), this.scale()));
-  protected readonly qualityPercent = computed(() => Math.round(this.quality() * 100));
-  protected readonly isWhole = computed(() => {
-    const picture = this.picture();
-    return !picture || sameBox(this.crop(), wholeOf(picture.source));
-  });
-
-  private readonly wanted = computed<Wanted | null>(() => {
-    const picture = this.picture();
-    return (
-      picture && {
-        picture,
-        crop: this.crop(),
-        size: this.size(),
-        format: this.format(),
-        quality: this.quality(),
-      }
-    );
-  });
-  /** The file written last; that of a moment ago while the next one is being written. */
-  protected readonly written = signal<Written | null>(null);
-  protected readonly problem = signal<string | null>(null);
   /** What was downloaded last: as long as nothing has changed since, there is nothing to lose. */
   private readonly downloaded = signal<Wanted | null>(null);
   private readonly dirty = computed(() => {
-    const wanted = this.wanted();
-    return !!wanted && wanted !== this.downloaded() && (!this.isWhole() || this.scale() < 1);
+    const wanted = this.work.wanted();
+    return (
+      !!wanted && wanted !== this.downloaded() && (!this.work.isWhole() || this.work.scale() < 1)
+    );
   });
 
   /** What there is to say of the file beside its size. */
   protected readonly notes = computed(() => {
-    const file = this.written();
+    const file = this.work.written();
     if (!file) {
       return [];
     }
@@ -526,7 +411,7 @@ export class PictureToolPage implements HasUnsavedChanges {
   });
   /** The size as a screen reader is told it, once a file is written: not at every step of a drag. */
   protected readonly told = computed(() => {
-    const file = this.written();
+    const file = this.work.written();
     if (!file) {
       return '';
     }
@@ -547,82 +432,31 @@ export class PictureToolPage implements HasUnsavedChanges {
       title: 'The picture as it is saved, at its own size',
     },
   ];
-  protected readonly shapes: SegmentOption<CropShape>[] = [
-    { value: 'free', label: 'Free', text: 'Free', title: 'Any width and height' },
-    { value: 'square', label: 'Square', text: 'Square', title: 'As wide as it is high' },
-  ];
-  protected readonly scales: SegmentOption<number>[] = [1, 0.75, 0.5, 0.25].map((scale) => ({
-    value: scale,
-    label: `${scale * 100}%`,
-    text: `${scale * 100}%`,
-    title:
-      scale === 1 ? 'As many pixels as the crop has' : `${scale * 100}% of its width and height`,
-  }));
-  protected readonly formats = computed<SegmentOption<SaveFormat>[]>(() => [
-    {
-      value: 'auto',
-      label: 'Automatic',
-      text: 'Automatic',
-      title: 'JPEG, or a format that can be see-through when parts of the picture are',
-    },
-    ...(this.webp()
-      ? [{ value: 'webp', label: 'WebP', text: 'WebP', title: 'The smallest files' } as const]
-      : []),
-    {
-      value: 'jpeg',
-      label: 'JPEG',
-      text: 'JPEG',
-      title: 'Small files that every program reads; not see-through',
-    },
-    { value: 'png', label: 'PNG', text: 'PNG', title: 'Without loss, in larger files' },
-  ]);
-  protected readonly cropFields = [
-    { key: 'x', label: 'Left', least: 0 },
-    { key: 'y', label: 'Top', least: 0 },
-    { key: 'width', label: 'Width', least: 1 },
-    { key: 'height', label: 'Height', least: 1 },
-  ] as const;
-  protected readonly numberOf = numberOf;
+  protected readonly scales = SCALES;
   protected readonly fileSize = fileSize;
 
-  /** The crop drawn last, which another format or quality is written of without drawing it again. */
-  private drawn: { of: Wanted; result: Promise<DrawnPicture> } | null = null;
-  /** The file being written, and what of. */
-  private writing: { of: Wanted; done: Promise<Written | null> } | null = null;
-  private timer: ReturnType<typeof setTimeout> | undefined;
   private left = false;
 
   constructor() {
+    const { format, quality, shape } = storedSaving();
+    this.work.format.set(format);
+    this.work.quality.set(quality);
+    this.work.shape.set(shape);
     this.drafts.track(this.dirty);
     // A picture added is kept nowhere but here, so no new version may load by itself over it.
     const untrack = inject(UnsavedWork).trackOpen(
-      computed(() => this.picture() !== null || this.opening()),
+      computed(() => this.work.picture() !== null || this.opening()),
     );
-    void inject(TokenPictures)
-      .writesWebp()
-      .then((can) => {
-        this.webp.set(can);
-        if (!can && this.format() === 'webp') {
-          this.format.set('auto');
-        }
-      });
     effect(() =>
       writeJson(PICTURE_TOOL_KEY, {
-        format: this.format(),
-        quality: this.quality(),
-        shape: this.shape(),
+        format: this.work.format(),
+        quality: this.work.quality(),
+        shape: this.work.shape(),
       }),
     );
     effect(() => {
-      const wanted = this.wanted();
-      clearTimeout(this.timer);
-      if (wanted) {
-        this.timer = setTimeout(() => void this.write(wanted), WRITE_DELAY_MS);
-      }
-    });
-    effect(() => {
       const place = this.original()?.nativeElement;
-      const canvas = this.written()?.drawn.canvas;
+      const canvas = this.work.written()?.drawn.canvas;
       if (place && canvas && this.comparing()) {
         place.replaceChildren(canvas);
       }
@@ -630,8 +464,6 @@ export class PictureToolPage implements HasUnsavedChanges {
     inject(DestroyRef).onDestroy(() => {
       this.left = true;
       untrack();
-      clearTimeout(this.timer);
-      this.letGo();
     });
   }
 
@@ -674,7 +506,8 @@ export class PictureToolPage implements HasUnsavedChanges {
       if (this.left || !mayReplace) {
         return;
       }
-      this.show(file, opened);
+      this.work.show(file, opened);
+      this.view.set('crop');
       if (more.length) {
         this.message.set(`One picture at a time: ${file.name} is here, the others were left out.`);
       }
@@ -687,148 +520,14 @@ export class PictureToolPage implements HasUnsavedChanges {
     }
   }
 
-  private show(file: File, opened: OpenedPicture): void {
-    this.letGo();
-    const whole = wholeOf(opened.source);
-    this.written.set(null);
-    this.problem.set(null);
-    this.picture.set({ ...opened, file });
-    this.beforeSquare = null;
-    this.crop.set(whole);
-    this.scale.set(1);
-    this.view.set('crop');
-    if (this.shape() === 'square') {
-      this.makeSquare();
-    }
-  }
-
-  /** Lets go of the file made of the picture, which the browser keeps in memory. */
-  private letGo(): void {
-    const made = untracked(this.written);
-    if (made) {
-      URL.revokeObjectURL(made.url);
-    }
-    this.drawn = null;
-    this.writing = null;
-  }
-
-  protected setShape(shape: CropShape): void {
-    this.shape.set(shape);
-    if (shape === 'square') {
-      this.makeSquare();
-    } else if (this.beforeSquare && sameBox(this.crop(), this.beforeSquare.square)) {
-      this.crop.set(this.beforeSquare.free);
-    }
-  }
-
-  private makeSquare(): void {
-    const free = this.crop();
-    const square = squareIn(free);
-    this.beforeSquare = { free, square };
-    this.crop.set(square);
-  }
-
-  /** The whole picture is kept again, of any proportions: a square is the whole of few pictures. */
-  protected keepWhole(): void {
-    const picture = this.picture();
-    if (picture) {
-      const whole = wholeOf(picture.source);
-      if (whole.width !== whole.height) {
-        this.shape.set('free');
-      }
-      this.crop.set(whole);
-    }
-  }
-
-  protected setNumber(field: keyof Box, event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const picture = this.picture();
-    const value = readNumberField(input, { current: this.crop()[field], decimals: 0 });
-    if (picture && value !== null) {
-      this.crop.update((crop) => withNumber(crop, field, value, picture.source, this.shape()));
-      input.value = String(this.crop()[field]); // also when it was moved back to what it was
-    }
-  }
-
-  /** The width or height to save in, as typed; the other follows. */
-  protected setSaved(side: 'width' | 'height', event: Event): void {
-    const input = event.target as HTMLInputElement;
-    const whole = this.crop()[side];
-    const value = readNumberField(input, {
-      current: this.size()[side],
-      min: 1,
-      max: whole,
-      decimals: 0,
-    });
-    if (value !== null) {
-      this.scale.set(value / whole);
-    }
-  }
-
   /** Downloads the picture as it is set now, writing it first when that is not done yet. */
   protected async download(): Promise<void> {
-    const wanted = this.wanted();
-    if (!wanted) {
-      return;
-    }
-    clearTimeout(this.timer);
-    const file = await this.write(wanted);
+    const file = await this.work.finish();
     if (file) {
-      const name = wanted.picture.file.name.replace(/\.[^./\\]*$/, '') || 'picture';
+      const name = file.of.picture.file.name.replace(/\.[^./\\]*$/, '') || 'picture';
       const extension = file.blob.type.replace('image/', '').replace('jpeg', 'jpg');
       downloadBlob(`${name}.${extension}`, file.blob);
-      this.downloaded.set(wanted);
+      this.downloaded.set(file.of);
     }
-  }
-
-  /** Writes what is wanted as a file, once; null when that failed, or something else is wanted by then. */
-  private write(wanted: Wanted): Promise<Written | null> {
-    if (this.writing?.of !== wanted) {
-      this.writing = { of: wanted, done: this.makeFile(wanted) };
-    }
-    return this.writing.done;
-  }
-
-  private async makeFile(of: Wanted): Promise<Written | null> {
-    try {
-      const drawn = await this.draw(of);
-      const blob = await this.maker.write(drawn, of.format, of.quality);
-      if (this.left || this.writing?.of !== of) {
-        return null;
-      }
-      const before = this.written();
-      const file = { of, blob, drawn, url: URL.createObjectURL(blob) };
-      this.written.set(file);
-      this.problem.set(null);
-      if (before) {
-        URL.revokeObjectURL(before.url);
-      }
-      return file;
-    } catch (e) {
-      if (!this.left && this.writing?.of === of) {
-        this.writing = null; // Download tries again
-        this.drawn = null;
-        this.written.set(null);
-        this.problem.set(
-          e instanceof Error ? e.message : 'This browser could not save the picture.',
-        );
-      }
-      return null;
-    }
-  }
-
-  private draw(of: Wanted): Promise<DrawnPicture> {
-    const last = this.drawn;
-    if (
-      last?.of.picture === of.picture &&
-      sameBox(last.of.crop, of.crop) &&
-      last.of.size.width === of.size.width &&
-      last.of.size.height === of.size.height
-    ) {
-      return last.result;
-    }
-    const result = this.maker.draw(of.picture.source, of.crop, of.size);
-    this.drawn = { of, result };
-    return result;
   }
 }

@@ -7,6 +7,7 @@ import { Floor, ImageInfo, LibraryImage, MapState } from '../../core/models';
 import { floor } from '../../../testing/pixi-board';
 import { boardErrors, provideBoardStore } from '../../../testing/board-store';
 import { BoardFloors } from './board-floors';
+import { PicturePrompt } from '../../uploads/picture-prompt.service';
 import { PictureUploads } from '../../uploads/picture-uploads.service';
 import { NoticeService } from '../../ui/notices';
 import { BoardSelection } from './board-selection';
@@ -207,6 +208,21 @@ describe('BoardFloors', () => {
       await floors.upload(file);
       expect(store.latestError()?.text).toBeTruthy();
       expect(floors.texture()).toEqual({ imageId: 'lib-1', name: 'Marble' });
+    });
+
+    it('is uploaded as the picture tool made it, and not at all when that is canceled', async () => {
+      const { floors, store } = setup();
+      const prompt = TestBed.inject(PicturePrompt);
+      vi.spyOn(prompt, 'shows').mockReturnValue(true);
+      const cropped = new File(['c'], 'Red tiles.webp');
+      const choose = vi.spyOn(prompt, 'choose').mockResolvedValueOnce(null);
+      const file = new File(['x'], 'Red tiles.jpg');
+      await floors.upload(file);
+      expect(store.uploadImage).not.toHaveBeenCalled();
+      choose.mockResolvedValueOnce(cropped);
+      await floors.upload(file);
+      expect(choose).toHaveBeenLastCalledWith(file, 'FLOOR');
+      expect(store.uploadImage).toHaveBeenCalledExactlyOnceWith(cropped, 'FLOOR');
     });
 
     it('made smaller at the upload is the original again when asked, on the floors that have it', async () => {

@@ -8,6 +8,8 @@ import { provideApi } from '../../testing/api';
 import { ImageInfo } from '../core/models';
 import { chooseFile, clearImage } from '../../testing/dom-helpers';
 import { tellTokensAdded, TOKEN_MAKER_TAB } from '../core/token-maker-tab';
+import { PicturePrompt } from '../uploads/picture-prompt.service';
+import { LARGE_BYTES, PictureUploads } from '../uploads/picture-uploads.service';
 import { ImageSelector } from './image-selector';
 
 /** The store's part for a GM in the campaign s1. */
@@ -650,6 +652,62 @@ describe('ImageSelector, with the token maker', () => {
     await vi.waitFor(() => {
       fixture.detectChanges();
       expect(loadImages).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('with the picture tool shown at uploads', () => {
+    const cropped = new File(['c'], 'cropped.webp');
+
+    /** Chooses a file, and gives what the tool is asked about and a way to answer it. */
+    async function choosing() {
+      let answer!: (file: File | null) => void;
+      const choose = vi.fn(() => new Promise<File | null>((resolve) => (answer = resolve)));
+      TestBed.overrideProvider(PicturePrompt, { useValue: { shows: () => true, choose } });
+      const made = await setup((fixture) => fixture.componentRef.setInput('resetKey', 't1'));
+      const tellGivenUp = vi.spyOn(TestBed.inject(PictureUploads), 'tellGivenUp').mockReturnValue();
+      chooseFile(made.el, 'orc.png');
+      return {
+        ...made,
+        choose,
+        tellGivenUp,
+        answer: async (file: File | null) => {
+          answer(file);
+          await Promise.resolve();
+          await Promise.resolve();
+        },
+      };
+    }
+
+    it('hands on what was made of the picture', async () => {
+      const { files, choose, answer } = await choosing();
+      expect(choose).toHaveBeenCalledWith(expect.anything(), 'TOKEN', {
+        large: LARGE_BYTES,
+        isMap: false,
+      });
+      expect(files).toEqual([]);
+      await answer(cropped);
+      expect(files).toEqual(['cropped.webp']);
+    });
+
+    it('hands on nothing when it is canceled', async () => {
+      const { files, answer, tellGivenUp } = await choosing();
+      await answer(null);
+      expect(files).toEqual([]);
+      expect(tellGivenUp).not.toHaveBeenCalled();
+    });
+
+    it('does not give the picture to another token selected meanwhile, or to none', async () => {
+      const first = await choosing();
+      first.fixture.componentRef.setInput('resetKey', 't2');
+      await first.answer(cropped);
+      expect(first.files).toEqual([]);
+      expect(first.tellGivenUp).toHaveBeenCalledOnce();
+
+      TestBed.resetTestingModule();
+      const second = await choosing();
+      second.fixture.destroy();
+      await second.answer(cropped);
+      expect(second.files).toEqual([]);
     });
   });
 });

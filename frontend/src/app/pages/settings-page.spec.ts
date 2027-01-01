@@ -206,6 +206,21 @@ describe('SettingsPage', () => {
     }
   });
 
+  it('has uploads show the picture tool on the misc tab, for players too; off by default', () => {
+    for (const isGm of [true, false]) {
+      localStorage.clear();
+      const { root, open, settings } = create(isGm);
+      open('Misc');
+      const box = root.querySelector<HTMLInputElement>(
+        '[aria-label="Show the picture tool when I upload a picture"]',
+      )!;
+      expect(box.checked).toBe(false);
+      box.click();
+      expect(settings.pictureToolAtUploads()).toBe(true);
+      TestBed.resetTestingModule();
+    }
+  });
+
   it('puts the background and grid palettes on the maps tab', () => {
     const { fixture, root, open, settings } = create(true);
     open('Maps');

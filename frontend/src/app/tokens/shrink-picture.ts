@@ -1,13 +1,6 @@
 import { firstPicture, JpegPicture } from './jpeg-parts';
-import { decode, MAX_PIXELS } from './token-pictures.service';
-import {
-  drawScaled,
-  encoded,
-  makeCanvas,
-  Source,
-  TOKEN_PIXELS,
-  TokenPixels,
-} from './token-rendering';
+import { decode, DecodedPicture, MAX_PIXELS } from './token-pictures.service';
+import { drawScaled, encoded, makeCanvas, TOKEN_PIXELS, TokenPixels } from './token-rendering';
 
 /** The size pictures uploaded for tokens are made unless the campaign says otherwise. */
 export const DEFAULT_TOKEN_PICTURE_SIZE: TokenPixels = 256;
@@ -15,7 +8,8 @@ export const DEFAULT_TOKEN_PICTURE_SIZE: TokenPixels = 256;
 const HEAVY_BYTES = 300 * 1024;
 /** One written anew at the size it had is worth its loss only when it gets at most this share of its file. */
 const WORTH_IT = 0.7;
-const QUALITY = 0.8;
+/** The quality of a token's picture, which is mostly looked at small. */
+export const TOKEN_QUALITY = 0.8;
 /** The quality of a picture that keeps its pixels, which is looked at closely: as the server's own small copies. */
 const FULL_SIZE_QUALITY = 0.85;
 /** A larger file is not read at all: it could take all the memory the page has. */
@@ -140,8 +134,17 @@ export async function lightenPicture(file: File, large: number): Promise<File | 
   }
 }
 
+/** The picture of a file, to work on; null when it is animated, or cannot be read or would take too long to. */
+export async function readStillPicture(file: File): Promise<DecodedPicture | null> {
+  try {
+    return (await read(file))?.source ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** The picture of a file that is to be written anew; null when it is animated, or too large or slow to read. */
-async function read(file: File): Promise<{ source: Source; isJpeg: boolean } | null> {
+async function read(file: File): Promise<{ source: DecodedPicture; isJpeg: boolean } | null> {
   if (file.size > MAX_READ_BYTES) {
     return null;
   }
@@ -159,7 +162,7 @@ async function read(file: File): Promise<{ source: Source; isJpeg: boolean } | n
 }
 
 /** What was written, named as the file it was made of: the server names the picture so, without the extension. */
-function named(blob: Blob, file: File): File {
+export function named(blob: Blob, file: File): File {
   const extension = blob.type.replace('image/', '').replace('jpeg', 'jpg');
   return new File([blob], `${file.name.replace(/\.[^./\\]*$/, '')}.${extension}`, {
     type: blob.type,
@@ -194,7 +197,7 @@ export async function howMuchIsSeen(
 
 /** The canvas as a WebP, or else the best the browser can write; asked for a type it cannot, it writes a PNG. */
 async function written(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D): Promise<Blob> {
-  const first = await encoded(canvas, 'image/webp', QUALITY);
+  const first = await encoded(canvas, 'image/webp', TOKEN_QUALITY);
   if (first.type === 'image/webp') {
     return first;
   }
@@ -204,5 +207,5 @@ async function written(canvas: HTMLCanvasElement, ctx: CanvasRenderingContext2D)
       return first;
     }
   }
-  return encoded(canvas, 'image/jpeg', QUALITY);
+  return encoded(canvas, 'image/jpeg', TOKEN_QUALITY);
 }

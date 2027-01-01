@@ -2271,6 +2271,23 @@ that works until you move or scale the picture or change the board's size. Like 
 starts the players' explored fog anew. A picture that would hardly get smaller is sent as it is, and so are animated
 ones, those from the image library and those in a ZIP or map file.
 
+### Choosing how a picture is uploaded
+
+To crop a picture or choose its size yourself at each upload, turn on **Show the picture tool when I upload a picture**
+on the **Misc** tab of the settings page (off by default; kept in your browser). A dialog then opens when you have
+chosen a file with **Upload...**:
+
+- **Crop** it as in the [Picture tool](#picture-tool), in any proportions or as a square. For a token a faint circle
+  shows what the board will show of it.
+- **Size:** for a token 128, 256 or 512 pixels along its shorter side, starting at the campaign's size; for anything else
+  a percentage of the crop. For a map the dialog says how many squares wide it gets. The size of the file is shown below.
+- **More** holds the format and the quality.
+- **Use this** uploads the result. If you change nothing, that is the same file as without the dialog. **Use the
+  original** uploads the file as you chose it (a token's only up to 2 MB), and **Cancel** uploads nothing.
+- Untick **Show this at every upload** to turn the setting off from there.
+
+It does not open for a ZIP or map file, a picture from the library, or one that moves.
+
 ### Name
 
 The GM can rename the campaign later: double-click its name at the top of the board, change it under

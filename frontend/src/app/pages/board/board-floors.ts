@@ -15,6 +15,7 @@ import { BoardStore } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';
 import { FloorCommands } from '../../core/commands/floor-commands';
 import { Floor, ImageInfo, LibraryImage } from '../../core/models';
+import { PicturePrompt } from '../../uploads/picture-prompt.service';
 import { PictureUploads } from '../../uploads/picture-uploads.service';
 import { BoardSelection } from './board-selection';
 import { BoardUndo } from './board-undo';
@@ -55,6 +56,7 @@ export class BoardFloors {
   private readonly store = inject(BoardStore);
   private readonly images = inject(CampaignImages);
   private readonly pictures = inject(PictureUploads);
+  private readonly prompt = inject(PicturePrompt);
   private readonly maker = inject(FloorTextures);
   private readonly commands = inject(FloorCommands);
   private readonly selection = inject(BoardSelection);
@@ -240,7 +242,11 @@ export class BoardFloors {
   }
 
   /** Uploads a picture as a texture, and picks it. */
-  async upload(file: File): Promise<void> {
+  async upload(picked: File): Promise<void> {
+    const file = this.prompt.shows() ? await this.prompt.choose(picked, 'FLOOR') : picked;
+    if (!file) {
+      return;
+    }
     const name = file.name.replace(/\.[^.]*$/, '') || 'Texture';
     const remember = (id: string) =>
       this.remember({
