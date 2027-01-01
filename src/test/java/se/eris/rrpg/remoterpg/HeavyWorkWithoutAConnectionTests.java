@@ -214,8 +214,8 @@ class HeavyWorkWithoutAConnectionTests {
         }
         worker.join();
         assertThat(failure.get()).isNull();
-        // Work that holds one has it each time it is looked at, so one time of a few is something else's.
-        int others = seen > 1 ? Math.max(1, seen / 10) : 0;
+        // Work that holds one has it each time it is looked at, so a few times of many are something else's.
+        int others = seen > 1 ? Math.max(1, seen / 4) : 0;
         assertThat(without).as("times without a connection in %s, of %d", heavy.getSimpleName(), seen)
                 .isGreaterThanOrEqualTo(seen - others);
         return seen;

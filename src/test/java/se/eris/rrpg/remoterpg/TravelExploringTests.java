@@ -264,8 +264,9 @@ class TravelExploringTests {
 
             UUID other = images.store(gm, sessionId, new MockMultipartFile("file", "cart.png", "image/png",
                     TestImages.pngBytes("cart")), ImageType.TOKEN);
-            assertThat(references.replace(sessionId, Map.of(wagon, other))).extracting(BoardEvent::mapId)
-                    .containsExactly(travelId);
+            assertThat(references.replace(sessionId, Map.of(wagon, other))).singleElement()
+                    .satisfies(told -> assertThat(heard(told).parties()).singleElement()
+                            .satisfies(party -> assertThat(party.imageId()).isEqualTo(other)));
             assertThat(land(gm).parties().getFirst().imageId()).isEqualTo(other);
 
             assertThat(look(" ", null).travelChange().parties().getFirst().name()).isEqualTo("The party");

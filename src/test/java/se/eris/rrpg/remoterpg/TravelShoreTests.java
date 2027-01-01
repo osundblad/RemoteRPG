@@ -417,8 +417,13 @@ class TravelShoreTests {
 
         UUID other = store("other");
         List<BoardEvent> told = references.replace(sessionId, Map.of(scan, other));
-        assertThat(told).extracting(BoardEvent::mapId).containsExactly(travelId);
-        assertThat(filter.forPlayers(told.getFirst())).isNull();
+        assertThat(told).singleElement().satisfies(event -> {
+            assertThat(event.mapId()).isEqualTo(travelId);
+            assertThat(event.travelChange().picture()).isEqualTo(new TravelPicture(other, 1.5, -20, 30));
+            assertThat(event.travelChange().parties()).singleElement()
+                    .satisfies(party -> assertThat(party.imageId()).isEqualTo(other));
+            assertThat(event.playersTravelChange().picture()).as("the GMs' alone").isNull();
+        });
         assertThat(land(gm).picture()).isEqualTo(new TravelPicture(other, 1.5, -20, 30));
     }
 
