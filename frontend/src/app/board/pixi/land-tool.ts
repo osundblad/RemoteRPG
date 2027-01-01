@@ -18,7 +18,9 @@ import { isWater, NO_VEGETATION, PLAIN, UNEXPLORED } from '../../travel/land-kin
 import { insidePieces, nearestOn, Piece } from '../../travel/road-lines';
 import { hasLine } from '../../travel/roads';
 import type { BoardContext } from './board-context';
-import { LandLayer, lineBetween, ROAD_COLOR } from './land-layer';
+import { LandLayer } from './land-layer';
+import { ROAD_COLOR } from './land-lines';
+import { lineBetween } from '../../travel/line-between';
 import {
   InsideRoad,
   linesOf,

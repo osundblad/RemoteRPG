@@ -557,7 +557,8 @@ public class LibraryService {
         if (!actor.isGm() && type != ImageType.TOKEN) {
             throw Errors.forbidden("Players may only use library pictures for tokens");
         }
-        var existing = images.findFirstBySessionIdAndLibraryImageIdAndType(sessionId, libraryImageId, type);
+        var existing = images.findFirstBySessionIdAndLibraryImageIdAndType(sessionId, libraryImageId, type)
+                .filter(copy -> imageService.mayUse(actor, copy));
         if (existing.isPresent()) {
             return existing.get().getId();
         }
@@ -572,7 +573,7 @@ public class LibraryService {
         StoredImage copy = new StoredImage(sessionId, source.getName(), type, source.getContentType());
         copy.setFolder(COPY_FOLDER);
         copy.setLibraryImageId(source.getId());
-        return imageService.save(copy, data).getId();
+        return imageService.saveFor(actor, copy, data).getId();
     }
 
     // ---- Helpers --------------------------------------------------------------------------------------------------

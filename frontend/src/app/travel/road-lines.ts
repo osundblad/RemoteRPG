@@ -72,8 +72,15 @@ function innerCorner(grid: LandGrid, hex: number, corner: number): HexPoint {
   return { x: middle.x + (x - middle.x) * inward, y: middle.y + (y - middle.y) * inward };
 }
 
-/** All the roads of a land, and the bridges where they go over a river. */
-export function roadLines(grid: LandGrid, at: LandAt): { pieces: Piece[]; bridges: Bridge[] } {
+/**
+ * The roads of the {@code hexes} of a land, and the bridges where they go over a river. What lies between two hexes is
+ * one's alone, so that the roads of all parts of a land are all of its roads, each once.
+ */
+export function roadLines(
+  grid: LandGrid,
+  at: LandAt,
+  hexes: Iterable<number>,
+): { pieces: Piece[]; bridges: Bridge[] } {
   const pieces: Piece[] = [];
   const bridges: Bridge[] = [];
   const add = (piece: Piece, overRiver: boolean) => {
@@ -82,7 +89,7 @@ export function roadLines(grid: LandGrid, at: LandAt): { pieces: Piece[]; bridge
       bridges.push(bridgeOn(piece));
     }
   };
-  for (let hex = 0; hex < grid.size; hex++) {
+  for (const hex of hexes) {
     const land = at(hex);
     insidePieces(grid, hex, land.sideRoads).forEach(({ line }) => add(line, false));
     // What lies between two hexes belongs to the first three sides of one of them.

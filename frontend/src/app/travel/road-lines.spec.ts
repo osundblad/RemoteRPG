@@ -9,6 +9,9 @@ import { firstHalf, hasRoad, secondHalf, sideRoadsMeet, wayIn, wholeSide } from 
 const HEX = 2 * 8 + 3;
 const length = ([a, b]: Piece) => Math.hypot(a.x - b.x, a.y - b.y);
 
+/** The numbers of all the hexes. */
+const all = (grid: LandGrid) => Array.from({ length: grid.size }, (_, hex) => hex);
+
 describe.each<HexShape>(['HEX_FLAT', 'HEX_POINTY'])('roads on a %s map', (shape) => {
   const grid = new LandGrid(shape, 8, 6);
   const land = (hexes: Record<number, Partial<HexLand>>) => (index: number) => ({
@@ -43,7 +46,7 @@ describe.each<HexShape>(['HEX_FLAT', 'HEX_POINTY'])('roads on a %s map', (shape)
       });
       expect(sideRoadsMeet(grid, both, HEX, next, side)).toHaveLength(2);
       expect(hasRoad(grid, both, HEX, next)).toBe(true);
-      const { pieces, bridges } = roadLines(grid, both);
+      const { pieces, bridges } = roadLines(grid, both, all(grid));
       expect(pieces).toHaveLength(4);
       expect(pieces.map(length).filter((long) => long < 20)).toHaveLength(2);
       expect(bridges).toHaveLength(0);
@@ -59,19 +62,19 @@ describe.each<HexShape>(['HEX_FLAT', 'HEX_POINTY'])('roads on a %s map', (shape)
     });
     expect(river.index).toBe(HEX);
     expect(hasRoad(grid, across, HEX, next)).toBe(true);
-    expect(roadLines(grid, across).bridges).toHaveLength(1);
+    expect(roadLines(grid, across, all(grid)).bridges).toHaveLength(1);
 
     const along = land({
       [HEX]: { sideRoads: wholeSide(0), lines: river.bit },
       [next]: { sideRoads: wholeSide(3) },
     });
     expect(hasRoad(grid, along, HEX, next)).toBe(false);
-    expect(roadLines(grid, along).bridges).toHaveLength(0);
+    expect(roadLines(grid, along, all(grid)).bridges).toHaveLength(0);
   });
 
   it('run from a corner in to the middle, where those through the hexes are', () => {
     const inside = land({ [HEX]: { sideRoads: wayIn(2) } });
-    const { pieces } = roadLines(grid, inside);
+    const { pieces } = roadLines(grid, inside, all(grid));
     expect(pieces).toHaveLength(1);
     const middle = hexCenter(shape, grid.hex(HEX));
     expect(nearestOn(pieces[0], middle).away).toBeCloseTo(0);
@@ -86,6 +89,7 @@ describe.each<HexShape>(['HEX_FLAT', 'HEX_POINTY'])('roads on a %s map', (shape)
       const { pieces } = roadLines(
         grid,
         land({ [HEX]: { sideRoads: half | wayIn(half === firstHalf(1) ? 2 : 3), lines: through } }),
+        all(grid),
       );
       const [road, side] = pieces.sort((a, b) => length(b) - length(a)).filter((_, i) => i !== 1);
       expect(length(side)).toBeCloseTo(length(sidePiece(grid, HEX, 1)) / 2);
@@ -105,7 +109,7 @@ describe.each<HexShape>(['HEX_FLAT', 'HEX_POINTY'])('roads on a %s map', (shape)
   it('go from middle to middle over a river by a bridge', () => {
     const next = grid.next(HEX, 1);
     const bits = grid.between(HEX, next, 'river')!.bit | grid.between(HEX, next, 'road')!.bit;
-    const { pieces, bridges } = roadLines(grid, land({ [HEX]: { lines: bits } }));
+    const { pieces, bridges } = roadLines(grid, land({ [HEX]: { lines: bits } }), all(grid));
     expect(pieces).toHaveLength(1);
     expect(bridges).toHaveLength(1);
     expect(nearestOn(pieces[0], bridges[0].at).away).toBeCloseTo(0);

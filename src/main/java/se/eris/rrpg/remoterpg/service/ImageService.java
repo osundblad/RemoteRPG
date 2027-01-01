@@ -40,6 +40,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.LongConsumer;
+import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.zip.ZipException;
@@ -124,7 +125,8 @@ public class ImageService {
 
     /**
      * Stores an uploaded picture in the campaign. The same bytes under the same name, as the same type, are the
-     * picture the campaign has already; under another name, a picture of its own that shares the bytes stored.
+     * picture the campaign has already; under another name, a picture of its own that shares the bytes stored. What a
+     * player uploads is for a token, whatever {@code type} says, and never one the campaign has that they may not see.
      */
     public UUID store(ParticipantPrincipal actor, UUID sessionId, MultipartFile file, ImageType type) {
         return store(actor, sessionId, file, type, null);
@@ -142,12 +144,22 @@ public class ImageService {
             requirePlayerRoom(sessionId, upload.data(),
                     "The campaign's images are full; ask the game master to upload the picture");
         }
-        StoredImage image = new StoredImage(sessionId, name, type, upload.contentType());
+        StoredImage image = new StoredImage(sessionId, name, actor.isGm() ? type : ImageType.TOKEN, upload.contentType());
         if (builtin != null) {
             image.setBuiltin(builtin);
             image.setFolder(BUILTIN_FOLDER);
         }
-        return save(image, upload.data()).getId();
+        return saveFor(actor, image, upload.data()).getId();
+    }
+
+    /** {@link #save} for who uses the picture: a player never gets one the campaign has that they may not see. */
+    StoredImage saveFor(ParticipantPrincipal actor, StoredImage image, byte[] data) {
+        return save(image, data, same -> mayUse(actor, same));
+    }
+
+    /** Whether the actor, who is in the campaign of the picture, may see it: a GM any, a player all but the GMs' alone. */
+    boolean mayUse(ParticipantPrincipal actor, StoredImage image) {
+        return actor.isGm() || !references.hiddenFrom(actor.participantId(), image.getSessionId(), image.getId());
     }
 
     /** An uploaded picture, read and checked: its bytes and what kind of picture they are. */
@@ -261,6 +273,11 @@ public class ImageService {
      * whatever its size, or fail at it. What is left is checked once more, since that is what browsers get.
      */
     StoredImage save(StoredImage image, byte[] file) {
+        return save(image, file, _ -> true);
+    }
+
+    /** {@link #save(StoredImage, byte[])}, returning a picture the campaign has only when it {@code mayBe} that one. */
+    private StoredImage save(StoredImage image, byte[] file, Predicate<StoredImage> mayBe) {
         byte[] data = PictureOnly.of(file);
         requireSize(data, "The picture");
         UUID sessionId = image.getSessionId();
@@ -277,7 +294,7 @@ public class ImageService {
             StoredImage same = images.findBySessionIdAndDataIdAndNameAndTypeAndFloor(sessionId, dataId,
                             image.getName(), StoredImage.storedAs(image.getType()), image.getType() == ImageType.FLOOR)
                     .stream()
-                    .filter(other -> samePicture(other, image))
+                    .filter(other -> samePicture(other, image) && mayBe.test(other))
                     .min(KEPT_FIRST)
                     .orElse(null);
             if (same != null) {
@@ -635,9 +652,7 @@ public class ImageService {
         Authorization.requireMember(actor, sessionId);
         if (!actor.isGm()) {
             // The picture of a map the players have not been shown must not leak, nor what a travel map is painted over.
-            List<GameMap> using = maps.findBySessionIdAndMapImageId(sessionId, imageId);
-            if (!using.isEmpty() && using.stream().noneMatch(GameMap::isRevealed)
-                    || references.onlyPaintedOver(sessionId, imageId)) {
+            if (references.hiddenFrom(actor.participantId(), sessionId, imageId)) {
                 throw Errors.notFound("Image not found");
             }
         }

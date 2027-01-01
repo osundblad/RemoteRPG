@@ -440,8 +440,11 @@ public class TravelMaps {
                 site == null ? List.of() : List.of(site), owners);
         requireLengths(wanted, site == null ? removed.lengthsOf(mapId, wanted.id()) : SiteLengths.of(site));
         if (site == null) {
-            site = added(sessionId, mapId, grid, onMap, wanted);
+            site = added(sessionId, land, grid, onMap, wanted);
         } else if (wanted.hidden()) { // as a page from before hideSite asks for it
+            if (!site.isHidden()) {
+                hiddenByMoves.forget(mapId, site.getId()); // one left by a move that was not saved
+            }
             site.setHidden(true);
         }
         fill(site, wanted);
@@ -452,8 +455,9 @@ public class TravelMaps {
     }
 
     /** A site new to the map, or put back on it, in the hex wanted; not saved yet, nor with its name and texts. */
-    private TravelSite added(UUID sessionId, UUID mapId, TravelGrid grid, List<TravelSite> onMap,
+    private TravelSite added(UUID sessionId, TravelMap land, TravelGrid grid, List<TravelSite> onMap,
                              TravelSiteDto wanted) {
+        UUID mapId = land.getMapId();
         // Looked for again last: one put back meanwhile is let go of only when it is there.
         if (sites.existsById(wanted.id()) || removed.isKeptElsewhere(mapId, wanted.id())
                 || sites.existsById(wanted.id())) {
@@ -467,8 +471,10 @@ public class TravelMaps {
         requireFree(onMap, wanted.hex(), wanted.id());
         TravelSite site = new TravelSite(wanted.id(), sessionId, mapId);
         put(site, grid, wanted.hex(), wanted.place());
-        // Whoever puts it back may not have heard yet that it was hidden when it went.
-        site.setHidden(wanted.hidden() || removed.wasHidden(mapId, wanted.id()));
+        // Whoever puts it back may not have heard yet that it was hidden when it went; and nobody may have heard that the
+        // players have explored the hex: as when it is moved, they are shown there only what they knew.
+        site.setHidden(wanted.hidden() || removed.wasHidden(mapId, wanted.id())
+                || land.isExplored(site.getHex()) && !removed.wasKnown(mapId, wanted.id()));
         return site;
     }
 
@@ -535,7 +541,7 @@ public class TravelMaps {
         TravelSite site = BoardValidation.requireOnMap(sites, cmd.siteId(), mapId, "Site");
         Map<UUID, UUID> owners = players.of(land);
         TravelKnowledge before = TravelKnowledge.of(land, grid, List.of(), List.of(site), owners);
-        removed.keep(mapId, site);
+        removed.keep(mapId, site, !before.sites().isEmpty());
         hiddenByMoves.forget(mapId, site.getId());
         sites.delete(site);
         return changed(mapId, TravelChange.builder().sitesGone(List.of(site.getId())).build(),

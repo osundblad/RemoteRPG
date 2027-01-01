@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.GridShape;
 import se.eris.rrpg.remoterpg.domain.ImageType;
 import se.eris.rrpg.remoterpg.domain.TravelGrid;
@@ -94,6 +95,8 @@ class TravelExploringTests {
     ImageService images;
     @Autowired
     ImageReferences references;
+    @Autowired
+    TransactionTemplate transactions;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -339,6 +342,7 @@ class TravelExploringTests {
             explore(true, MIDDLE);
             TravelSiteDto cave = site(MIDDLE, false, null);
             save(cave);
+            hide(cave, false);
 
             assertThat(filter.forPlayers(save(new TravelSiteDto(cave.id(), MIDDLE, cave.type(), cave.name(),
                     cave.playerText(), "Eight at night", false, boardId, 0)))).isNull();
@@ -350,6 +354,7 @@ class TravelExploringTests {
             explore(true, MIDDLE);
             TravelSiteDto cave = site(MIDDLE, false, null);
             save(cave);
+            hide(cave, false);
             assertThat(heard(move(cave, CORNER)).sitesGone()).containsExactly(cave.id());
             BoardEvent back = move(cave, MIDDLE);
             assertThat(back.travelChange().sites()).containsExactly(with(cave, MIDDLE, true));
@@ -468,6 +473,50 @@ class TravelExploringTests {
             travelMaps.removeSite(gm, sessionId, travelId, new RemoveSiteCommand(cave.id()));
             save(with(cave, CORNER, false));
             assertThat(heard(explore(true, CORNER)).sites()).as("nor as its hex is explored").isNull();
+        }
+
+        /** As by a page that has not heard that the hex is explored, or puts back one the server knows no more. */
+        @Test
+        void oneNewInAnExploredHex_isHiddenUntilTheGmShowsIt() {
+            show();
+            explore(true, MIDDLE);
+            TravelSiteDto cave = site(MIDDLE, false, null);
+
+            BoardEvent added = save(cave);
+
+            assertThat(added.travelChange().sites()).containsExactly(with(cave, MIDDLE, true));
+            assertThat(filter.forPlayers(added)).isNull();
+            assertThat(heard(hide(cave, false)).sites()).hasSize(1);
+        }
+
+        @Test
+        void oneTheyDidNotKnowWhenItWasRemoved_isPutBackHiddenWhereTheyHaveExploredSince() {
+            show();
+            TravelSiteDto cave = site(MIDDLE, false, null);
+            save(cave);
+            travelMaps.removeSite(gm, sessionId, travelId, new RemoveSiteCommand(cave.id()));
+            explore(true, MIDDLE);
+
+            BoardEvent back = save(cave);
+
+            assertThat(back.travelChange().sites()).containsExactly(with(cave, MIDDLE, true));
+            assertThat(filter.forPlayers(back)).isNull();
+        }
+
+        /** As when a page from before hideSite hides one that a move, never saved, would have hidden. */
+        @Test
+        void oneHiddenBySavingIt_isNotShownByAMoveTakenBack() {
+            TravelSiteDto cave = site(CORNER, false, null);
+            save(cave);
+            explore(true, MIDDLE);
+            transactions.executeWithoutResult(move -> {
+                move(cave, MIDDLE);
+                move.setRollbackOnly();
+            });
+
+            save(with(cave, CORNER, true));
+
+            assertThat(moveBack(cave, 3).travelChange().sites()).containsExactly(with(cave, 3, true));
         }
 
         @Test

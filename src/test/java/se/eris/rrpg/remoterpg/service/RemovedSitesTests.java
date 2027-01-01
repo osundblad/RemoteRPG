@@ -26,7 +26,7 @@ class RemovedSitesTests {
     @BeforeEach
     void setUp() {
         when(clock.instant()).thenReturn(START);
-        removed.keep(mapId, site(siteId));
+        removed.keep(mapId, site(siteId), false);
     }
 
     @Test
@@ -51,7 +51,7 @@ class RemovedSitesTests {
         UUID secret = UUID.randomUUID();
         TravelSite cave = site(secret);
         cave.setHidden(true);
-        removed.keep(mapId, cave);
+        removed.keep(mapId, cave, false);
 
         assertThat(removed.wasHidden(mapId, secret)).isTrue();
         assertThat(removed.wasHidden(mapId, siteId)).isFalse();
@@ -59,14 +59,24 @@ class RemovedSitesTests {
     }
 
     @Test
+    void whetherThePlayersKnewItIsKnownOnItsOwnMap() {
+        UUID town = UUID.randomUUID();
+        removed.keep(mapId, site(town), true);
+
+        assertThat(removed.wasKnown(mapId, town)).isTrue();
+        assertThat(removed.wasKnown(mapId, siteId)).isFalse();
+        assertThat(removed.wasKnown(UUID.randomUUID(), town)).isFalse();
+    }
+
+    @Test
     void aMapKeepsItsLatest_andTakesNothingFromAnother() {
         UUID busy = UUID.randomUUID();
         UUID first = UUID.randomUUID();
         when(clock.instant()).thenReturn(START.plusSeconds(1));
-        removed.keep(busy, site(first));
+        removed.keep(busy, site(first), false);
         when(clock.instant()).thenReturn(START.plusSeconds(2));
         for (int i = 0; i < RemovedSites.KEPT; i++) {
-            removed.keep(busy, site(UUID.randomUUID()));
+            removed.keep(busy, site(UUID.randomUUID()), false);
         }
 
         assertThat(removed.isKeptElsewhere(mapId, first)).isFalse();
@@ -80,7 +90,7 @@ class RemovedSitesTests {
         cave.setName("Cave");
         cave.setPlayerText("A narrow opening");
         cave.setGmText("Six at night");
-        removed.keep(mapId, cave);
+        removed.keep(mapId, cave, false);
 
         assertThat(removed.lengthsOf(mapId, siteId)).isEqualTo(new SiteLengths(4, 16, 12));
         assertThat(removed.lengthsOf(UUID.randomUUID(), siteId)).isEqualTo(SiteLengths.NONE);

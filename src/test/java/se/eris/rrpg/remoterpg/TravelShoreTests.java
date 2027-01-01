@@ -11,33 +11,47 @@ import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.transaction.support.TransactionTemplate;
 import se.eris.rrpg.remoterpg.domain.GridShape;
 import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TravelGrid;
 import se.eris.rrpg.remoterpg.domain.TravelMap;
 import se.eris.rrpg.remoterpg.domain.TravelPicture;
 import se.eris.rrpg.remoterpg.domain.TravelSiteType;
 import se.eris.rrpg.remoterpg.domain.TravelTerrain;
+import se.eris.rrpg.remoterpg.dto.AddHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
+import se.eris.rrpg.remoterpg.dto.AddObjectCommand;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.ExploreHexesCommand;
+import se.eris.rrpg.remoterpg.dto.HideSiteCommand;
+import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.MapBoardDto;
 import se.eris.rrpg.remoterpg.dto.MoveSiteCommand;
 import se.eris.rrpg.remoterpg.dto.NewTravelMap;
 import se.eris.rrpg.remoterpg.dto.PartyLookCommand;
 import se.eris.rrpg.remoterpg.dto.PictureUse;
 import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
+import se.eris.rrpg.remoterpg.dto.RevealTokenCommand;
 import se.eris.rrpg.remoterpg.dto.TravelDto;
 import se.eris.rrpg.remoterpg.dto.TravelHexes;
 import se.eris.rrpg.remoterpg.dto.TravelSiteDto;
+import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
+import se.eris.rrpg.remoterpg.dto.UpdateTokenCommand;
 import se.eris.rrpg.remoterpg.repository.TravelMapRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
+import se.eris.rrpg.remoterpg.service.HandoutCommands;
 import se.eris.rrpg.remoterpg.service.ImageReferences;
 import se.eris.rrpg.remoterpg.service.ImageService;
 import se.eris.rrpg.remoterpg.service.MapFileService;
 import se.eris.rrpg.remoterpg.service.MapService;
+import se.eris.rrpg.remoterpg.service.ObjectCommands;
+import se.eris.rrpg.remoterpg.service.SamplePictures;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TravelMaps;
 import se.eris.rrpg.remoterpg.service.TravelParties;
 import se.eris.rrpg.remoterpg.ws.PlayerFilter;
@@ -88,6 +102,14 @@ class TravelShoreTests {
     ImageService images;
     @Autowired
     ImageReferences references;
+    @Autowired
+    SamplePictures samples;
+    @Autowired
+    TokenCommands tokens;
+    @Autowired
+    ObjectCommands objects;
+    @Autowired
+    HandoutCommands handouts;
     @Autowired
     JsonMapper json;
     @Autowired
@@ -171,6 +193,91 @@ class TravelShoreTests {
         assertThat(images.contentType(player, sessionId, scan)).isEqualTo("image/png");
     }
 
+    /** What the players do not see does not show it to them; what they do see does. */
+    @Test
+    void onlyWhatThePlayersSeeShowsItToThem() {
+        UUID orc = tokens.addToken(gm, sessionId, boardId,
+                Dtos.addToken(TokenType.NPC, "Orc", "", 10, 10, "#00ff00", null, scan)).token().id();
+        UUID letter = UUID.randomUUID();
+        handouts.add(gm, sessionId, new AddHandoutCommand(letter, "Letter", null, null));
+        handouts.update(gm, sessionId, new UpdateHandoutCommand(letter, "Letter", "", "", scan, false, true, null));
+        UUID chest = objects.addObject(gm, sessionId, boardId,
+                new AddObjectCommand("Chest", scan, 140, 140, 1, 1, false, "#ffffff", null)).object().id();
+        assertHidden(scan);
+
+        tokens.setTokenRevealed(gm, sessionId, boardId, new RevealTokenCommand(orc, true));
+        assertShown(scan);
+        tokens.setTokenRevealed(gm, sessionId, boardId, new RevealTokenCommand(orc, false));
+        assertHidden(scan);
+
+        handouts.update(gm, sessionId, new UpdateHandoutCommand(letter, "Letter", "", "", scan, true, true, null));
+        assertShown(scan);
+        handouts.update(gm, sessionId, new UpdateHandoutCommand(letter, "Letter", "", "", scan, false, true, null));
+        assertHidden(scan);
+
+        objects.updateObject(gm, sessionId, boardId, new UpdateObjectCommand(chest, "Chest", scan, 1, 1, false, true,
+                false, false, null, null, null, null, null, null, null));
+        assertShown(scan);
+        maps.setRevealed(gm, sessionId, boardId, new RevealMapCommand(false));
+        assertHidden(scan);
+    }
+
+    @Test
+    void aPlayerCannotPutItOnTheirToken_butKeepsAPictureTheirsHas() {
+        UUID hero = tokens.addToken(gm, sessionId, boardId, Dtos.addToken(TokenType.PC, "Hero", "", 10, 10, "#0000ff",
+                player.participantId(), null)).token().id();
+
+        refused(() -> tokens.updateToken(player, sessionId, boardId,
+                new UpdateTokenCommand(hero, "Hero", "#0000ff", scan, null)), HttpStatus.BAD_REQUEST, "Unknown image");
+        assertHidden(scan);
+        UUID own = upload(player, "own", ImageType.TOKEN);
+        tokens.updateToken(player, sessionId, boardId, new UpdateTokenCommand(hero, "Hero", "#0000ff", own, null));
+
+        tokens.updateToken(gm, sessionId, boardId, new UpdateTokenCommand(hero, "Hero", "#0000ff", scan, null));
+        tokens.updateToken(player, sessionId, boardId, new UpdateTokenCommand(hero, "Sir", "#0000ff", scan, null));
+        assertShown(scan);
+    }
+
+    /** A picture that a player gets is one they may use. */
+    @Test
+    void aPlayerWhoUploadsTheSameFile_getsAPictureOfTheirOwn() {
+        UUID theirs = upload(player, "scan", ImageType.BACKGROUND);
+        assertThat(theirs).isNotEqualTo(scan);
+        assertShown(theirs);
+        assertThat(images.listByType(gm, sessionId, ImageType.TOKEN)).extracting(ImageDto::id).containsExactly(theirs);
+        assertThat(upload(player, "scan", ImageType.TOKEN)).isEqualTo(theirs);
+
+        travelMaps.setPicture(gm, sessionId, travelId, new TravelPicture(theirs, 1, 0, 0));
+        UUID again = upload(player, "scan", ImageType.TOKEN);
+        assertThat(again).isNotEqualTo(theirs);
+        assertShown(again);
+        assertThat(upload(gm, "scan", ImageType.TOKEN)).isIn(theirs, again);
+    }
+
+    /** As for an upload: the GM's own copy of the same sample is not theirs to get. */
+    @Test
+    void aPlayerWhoPicksTheSameSample_getsACopyOfTheirOwn() {
+        String key = samples.list().stream().filter(sample -> sample.type() == ImageType.TOKEN).findFirst()
+                .orElseThrow().key();
+        UUID traced = samples.copyToCampaign(gm, sessionId, key, ImageType.TOKEN);
+        assertThat(samples.copyToCampaign(player, sessionId, key, ImageType.TOKEN)).isEqualTo(traced);
+
+        travelMaps.setPicture(gm, sessionId, travelId, new TravelPicture(traced, 1, 0, 0));
+
+        UUID theirs = samples.copyToCampaign(player, sessionId, key, ImageType.TOKEN);
+        assertThat(theirs).isNotEqualTo(traced);
+        assertThat(images.contentType(player, sessionId, theirs)).isEqualTo("image/webp");
+        assertThat(samples.copyToCampaign(player, sessionId, key, ImageType.TOKEN)).isEqualTo(theirs);
+    }
+
+    private void assertHidden(UUID picture) {
+        refused(() -> images.contentType(player, sessionId, picture), HttpStatus.NOT_FOUND, "Image not found");
+    }
+
+    private void assertShown(UUID picture) {
+        assertThat(images.contentType(player, sessionId, picture)).isEqualTo("image/png");
+    }
+
     @Test
     void thePictureIsInUse_onceAMap() {
         assertThat(references.all(sessionId).get(scan)).singleElement().satisfies(use -> {
@@ -247,7 +354,9 @@ class TravelShoreTests {
         travelMaps.explore(gm, sessionId, travelId, new ExploreHexesCommand(List.of(MIDDLE), true));
         TravelSiteDto harbor = site(MIDDLE, 4);
 
-        assertThat(filter.forPlayers(save(harbor)).travelChange().sites()).singleElement()
+        save(harbor);
+        assertThat(filter.forPlayers(travelMaps.hideSite(gm, sessionId, travelId,
+                new HideSiteCommand(harbor.id(), false))).travelChange().sites()).singleElement()
                 .extracting(TravelSiteDto::place).isEqualTo(4);
         assertThat(land(player).sites()).singleElement().extracting(TravelSiteDto::place).isEqualTo(4);
         refused(() -> save(site(MIDDLE, 1)), HttpStatus.BAD_REQUEST, "a site in that hex already");
@@ -339,8 +448,12 @@ class TravelShoreTests {
     }
 
     private UUID store(String name) {
-        return images.store(gm, sessionId, new MockMultipartFile("file", name + ".png", "image/png",
-                TestImages.pngBytes(name)), ImageType.BACKGROUND);
+        return upload(gm, name, ImageType.BACKGROUND);
+    }
+
+    private UUID upload(ParticipantPrincipal actor, String name, ImageType type) {
+        return images.store(actor, sessionId, new MockMultipartFile("file", name + ".png", "image/png",
+                TestImages.pngBytes(name)), type);
     }
 
     private BoardEvent add(TravelPicture picture) {
