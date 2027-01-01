@@ -105,6 +105,19 @@ public class ConnectionCheck {
      * found within {@link #KEEP}, or the participant as it is now. A connection without a login holds.
      */
     public Verdict forCommand(Principal user) {
+        return ofCommand(user, true);
+    }
+
+    /**
+     * As {@link #forCommand}, for a command that has waited for its campaign's turn: whether a visitor is still a
+     * superadmin is asked anew, as not every end of that closes their connections, and so has it forgotten.
+     */
+    public Verdict inTurn(Principal user) {
+        return ofCommand(user, false);
+    }
+
+    /** {@code visitKept}: whether what was found of a visitor within {@link #KEEP} will do. */
+    private Verdict ofCommand(Principal user, boolean visitKept) {
         ParticipantPrincipal login = Principals.find(user).orElse(null);
         if (login == null) {
             return Verdict.HOLDS;
@@ -114,7 +127,7 @@ public class ConnectionCheck {
             found = load(login.participantId());
         }
         Verdict verdict = verdict(login, Principals.keptWithOf(user), found);
-        return verdict == Verdict.HOLDS && login.visiting() && !visitHolds(user, true) ? Verdict.ENDED : verdict;
+        return verdict == Verdict.HOLDS && login.visiting() && !visitHolds(user, visitKept) ? Verdict.ENDED : verdict;
     }
 
     /**

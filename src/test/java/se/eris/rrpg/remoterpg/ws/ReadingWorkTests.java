@@ -332,4 +332,17 @@ class ReadingWorkTests {
         assertThat(share.done(ALL_OF_IT)).isZero();
         assertThat(share.done(MILLISECOND)).isPositive();
     }
+
+    /** Who waits for the others keeps what is their own: it was not used while the campaign's part was used up. */
+    @Test
+    void whatTheOthersHaveUsedUpIsNotTakenFromOnesOwn() {
+        List<ReadingWork.Share> busy = connections(99, 1, true);
+        busy.forEach(share -> share.done(ALL_OF_IT)); // all there is for the campaign at once
+        ReadingWork.Share player = work.share(campaign, anna);
+        assertThat(player.done(ALL_OF_IT)).as("nothing is left for the campaign").isPositive();
+
+        now.addAndGet(SECOND); // a quarter of a second of work for the campaign, a fiftieth for one of it
+
+        assertThat(player.done(150 * MILLISECOND)).isZero();
+    }
 }

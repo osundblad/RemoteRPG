@@ -39,6 +39,11 @@ final class ReadingPace {
 
     /** How many pieces are still read once the connection's end has begun: what the client sent before it knew. */
     static final int AFTER_THE_END = 32;
+    /**
+     * And how much work they may be: as much as two pieces count at most, the one being read as the end begins and one
+     * more in which the machine stood still, so that the client's answer is still read.
+     */
+    static final long WORK_AFTER_THE_END = 2 * MOST_OF_A_PIECE;
 
     /** The attribute of the WebSocket session that holds its pace. */
     static final String ATTRIBUTE = ReadingPace.class.getName();
@@ -64,6 +69,8 @@ final class ReadingPace {
     private volatile boolean ended;
     /** How many pieces have been read since. */
     private int afterTheEnd;
+    /** And how much work they were. */
+    private long workAfterTheEnd;
     /** The thread that waits before it reads on, if any. */
     private volatile @Nullable Thread waiting;
 
@@ -95,7 +102,7 @@ final class ReadingPace {
 
     /**
      * The end of the connection has begun, on any thread: what has still come of it is not waited for, and only
-     * {@link #AFTER_THE_END} pieces of it are read, the client's answer to the close among them. Otherwise its thread
+     * {@link #AFTER_THE_END} pieces of it are read, of {@link #WORK_AFTER_THE_END} together, the client's answer to the close among them. Otherwise its thread
      * and buffers stayed until the time for all of it had come.
      */
     void end() {
@@ -131,6 +138,9 @@ final class ReadingPace {
         long work = Math.min(now - since, MOST_OF_A_PIECE) + commands;
         since = now;
         commands = 0;
+        if (ended) {
+            workAfterTheEnd += work;
+        }
         return Math.max(0, Math.max(-left * SECOND / A_SECOND, share.done(work)));
     }
 
@@ -141,7 +151,7 @@ final class ReadingPace {
      */
     void take(int bytes) throws IOException {
         pause(taken(bytes + PIECE_BYTES));
-        if (ended && ++afterTheEnd > AFTER_THE_END) {
+        if (ended && (++afterTheEnd > AFTER_THE_END || workAfterTheEnd > WORK_AFTER_THE_END)) {
             throw new IOException("The client sends on after the connection was closed");
         }
     }

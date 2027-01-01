@@ -216,6 +216,24 @@ class ConnectionCheckTests {
     }
 
     /**
+     * Whether a visitor is a superadmin is asked anew for a command that has waited for its turn, also when nothing
+     * told that it changed; the next commands go by that.
+     */
+    @Test
+    void aVisitThatEndedWhileItsCommandWaitedIsFoundInTheTurn() {
+        ConnectionCheck check = at(NOW);
+        when(participants.findById(participant.getId())).thenReturn(Optional.of(participant));
+        when(users.roleOf(ROOT)).thenReturn(Users.ServerRole.SUPERADMIN);
+        assertThat(check.forCommand(visit("http", 1))).isEqualTo(ConnectionCheck.Verdict.HOLDS);
+        assertThat(check.inTurn(visit("http", 1))).isEqualTo(ConnectionCheck.Verdict.HOLDS);
+
+        when(users.roleOf(ROOT)).thenReturn(Users.ServerRole.ADMIN);
+
+        assertThat(check.inTurn(visit("http", 1))).isEqualTo(ConnectionCheck.Verdict.ENDED);
+        assertThat(check.forCommand(visit("http", 1))).isEqualTo(ConnectionCheck.Verdict.ENDED);
+    }
+
+    /**
      * A connection of a switch whose handshake read the HTTP session just before somebody signed in on the browser
      * ends: kept before the browser's switches ended, it counts no more; one kept since holds.
      */

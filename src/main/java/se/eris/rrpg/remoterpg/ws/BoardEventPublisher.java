@@ -227,16 +227,25 @@ public class BoardEventPublisher {
             return;
         }
         for (SimpSession connection : user.getSessions()) {
-            if (!connections.test(connection.getId())) {
-                continue;
+            if (connections.test(connection.getId())) {
+                toConnection(connection.getId(), queue, payload);
             }
-            SimpMessageHeaderAccessor headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
-            // Its id as the user's name too: the message reaches that connection or, when it has just closed, nobody.
-            // By the participant's id Spring would then send it to their other connections, which may not have passed.
-            headers.setSessionId(connection.getId());
-            headers.setLeaveMutable(true);
-            template.convertAndSendToUser(connection.getId(), queue, payload, headers.getMessageHeaders());
         }
+    }
+
+    private void toConnection(String connection, String queue, Object payload) {
+        SimpMessageHeaderAccessor headers = SimpMessageHeaderAccessor.create(SimpMessageType.MESSAGE);
+        // Its id as the user's name too: the message reaches that connection or, when it has just closed, nobody.
+        // By the participant's id Spring would then send it to their other connections, which may not have passed.
+        headers.setSessionId(connection);
+        headers.setLeaveMutable(true);
+        template.convertAndSendToUser(connection, queue, payload, headers.getMessageHeaders());
+    }
+
+    /** A command was dropped before it was handled: its sender is told, as of one that failed as it was. */
+    @EventListener
+    public void onNotChecked(CampaignOrderInterceptor.NotChecked dropped) {
+        toConnection(dropped.connection(), "/queue/errors", BoardMessageController.answerTo(dropped.cause()));
     }
 
     /** The campaign's Discord channel changed (connected, or stopped taking messages): its GMs ask for it again. */
