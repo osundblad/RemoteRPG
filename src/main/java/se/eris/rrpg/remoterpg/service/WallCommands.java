@@ -97,8 +97,9 @@ public class WallCommands {
             }
         }
         if (cmd.kind() == WallKind.SECRET_DOOR) {
-            // In a curve it is in line with no wall the players could be shown it as: it keeps the look of the one it is in
-            cut.keySet().stream().filter(under -> under.getBends() != null).findFirst().ifPresent(under -> {
+            // In a curve it is in line with no wall the players could be shown it as, so it is kept which one it is in
+            cut.keySet().stream().filter(under -> under.curve() != null).findFirst().ifPresent(under -> {
+                wall.setCurveId(under.curve());
                 wall.setColor(under.getColor());
                 wall.setThickness(under.getThickness());
                 wall.setCap(under.getCap());
@@ -221,8 +222,8 @@ public class WallCommands {
 
     /**
      * Changes how walls already drawn look (their thickness, ends and color, each left as it is when not given), all of
-     * them or none; only the look, so the fog stays as it is. A hidden secret door in a wall that bends goes along with
-     * it, or the players would see it stand out. One event per wall.
+     * them or none; only the look, so the fog stays as it is. One event per wall, and one for each hidden secret door
+     * in a wall that bends which the players now see in another look, as that wall's.
      */
     public List<BoardEvent> styleWalls(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                        StyleWallsCommand cmd) {
@@ -231,8 +232,9 @@ public class WallCommands {
         if (color != null && !color.isEmpty()) {
             requireWallColor(color);
         }
-        List<Wall> styled = new ArrayList<>(listedWalls(mapId, cmd.wallIds()));
-        styled.addAll(secretDoorsIn(styled, mapId));
+        List<Wall> styled = listedWalls(mapId, cmd.wallIds());
+        List<Wall> secretDoors = secretDoorsIn(styled, mapId);
+        Map<UUID, WallDto> shownBefore = shownAsWalls(secretDoors, mapId);
         List<BoardEvent> events = new ArrayList<>();
         for (Wall wall : styled) {
             if (cmd.thickness() != null) {
@@ -246,56 +248,31 @@ public class WallCommands {
             }
             events.add(BoardEvent.wallUpdated(mapId, WallDto.from(walls.save(wall))));
         }
+        Map<UUID, WallDto> shownNow = shownAsWalls(secretDoors, mapId);
+        for (Wall door : secretDoors) {
+            if (!shownNow.get(door.getId()).looksLike(shownBefore.get(door.getId()))) {
+                events.add(BoardEvent.wallUpdated(mapId, WallDto.from(door)));
+            }
+        }
         return events;
     }
 
-    /**
-     * The hidden secret doors in the curves of these walls, besides those among them: each ends where one of them does,
-     * looks like it, and has none that looks the same and goes on straighter from it there, as the curve does beside a
-     * passage behind the door. Where it meets another door or window instead, the curve does not go on.
-     */
-    private List<Wall> secretDoorsIn(List<Wall> curves, UUID mapId) {
-        List<WallDto> bent = curves.stream().filter(wall -> wall.getBends() != null).map(WallDto::from).toList();
-        if (bent.isEmpty()) {
-            return List.of();
-        }
-        Set<UUID> ids = bent.stream().map(WallDto::id).collect(Collectors.toSet());
-        List<Wall> onMap = walls.findByMapIdOrderByCreatedAt(mapId);
-        List<Wall> doors = onMap.stream().filter(wall -> wall.getKind() == WallKind.SECRET_DOOR && !wall.isRevealed()
-                && !curves.contains(wall)).filter(wall -> {
-                    WallDto door = WallDto.from(wall);
-                    return bent.stream().anyMatch(curve -> door.looksLike(curve)
-                            && door.turnTo(curve) < Double.POSITIVE_INFINITY);
-                }).toList();
-        if (doors.isEmpty()) {
-            return List.of();
-        }
-        List<WallDto> all = onMap.stream().map(WallDto::from).toList();
-        return doors.stream().filter(door -> goesOnIn(ids, door.getX1(), door.getY1(), door.getX2(), door.getY2(),
-                WallDto.from(door), all) || goesOnIn(ids, door.getX2(), door.getY2(), door.getX1(), door.getY1(),
-                WallDto.from(door), all)).toList();
+    /** The hidden secret doors in the walls that bend which these walls are, or are pieces of; none that is listed. */
+    private List<Wall> secretDoorsIn(List<Wall> styled, UUID mapId) {
+        Set<UUID> curves = styled.stream().map(Wall::curve).filter(Objects::nonNull).collect(Collectors.toSet());
+        return curves.isEmpty() ? List.of() : walls.findByMapIdOrderByCreatedAt(mapId).stream()
+                .filter(wall -> wall.getKind() == WallKind.SECRET_DOOR && !wall.isRevealed()
+                        && curves.contains(wall.curve()) && !styled.contains(wall)).toList();
     }
 
-    /** Whether the curve the door is in goes on, at its end ({@code x}, {@code y}), in one of the walls with these ids. */
-    private static boolean goesOnIn(Set<UUID> ids, double x, double y, double otherX, double otherY, WallDto door,
-                                    List<WallDto> all) {
-        WallDto straightest = null;
-        double least = Double.POSITIVE_INFINITY;
-        for (WallDto wall : all) {
-            double turn = wall.id().equals(door.id()) ? Double.POSITIVE_INFINITY
-                    : WallDto.turn(x, y, otherX, otherY, wall);
-            if (turn == Double.POSITIVE_INFINITY) {
-                continue;
-            }
-            if (wall.kind() != WallKind.WALL) {
-                return false;
-            }
-            if (turn < least && door.looksLike(wall)) {
-                least = turn;
-                straightest = wall;
-            }
+    /** How the players see each of these hidden secret doors now, as a plain wall, by its id. */
+    private Map<UUID, WallDto> shownAsWalls(List<Wall> doors, UUID mapId) {
+        if (doors.isEmpty()) {
+            return Map.of();
         }
-        return straightest != null && ids.contains(straightest.id());
+        List<WallDto> all = walls.findByMapIdOrderByCreatedAt(mapId).stream().map(WallDto::from).toList();
+        return doors.stream().map(WallDto::from).collect(Collectors.toMap(WallDto::id,
+                door -> door.asPlainWallAmong(all)));
     }
 
     /**
@@ -520,6 +497,7 @@ public class WallCommands {
             rest.setThickness(wall.getThickness());
             rest.setCap(wall.getCap());
             rest.setObjectId(wall.getObjectId());
+            rest.setCurveId(wall.curve());
             Wall saved = walls.save(rest);
             if (undoable != null) {
                 undoable.addedWalls.add(saved.getId());

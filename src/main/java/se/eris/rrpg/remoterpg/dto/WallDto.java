@@ -1,5 +1,6 @@
 package se.eris.rrpg.remoterpg.dto;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -12,6 +13,7 @@ import se.eris.rrpg.remoterpg.fog.Segment;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -23,12 +25,14 @@ import java.util.UUID;
  * drawn (see {@link WallCap}); never null. {@code bends} are the points between its ends, x, y, x, y, ..., null for a
  * straight wall. {@code gaps} says where a wall as the players know it is not known: the numbers of the lines between
  * two points next to each other (0 from the first end to the first bend) that are no wall, but only lead from one
- * stretch they have seen to the next; null for none.
+ * stretch they have seen to the next; null for none. {@code curve} is the wall that bends it is, is a piece of or is in
+ * (see {@link Wall#curve}), null for none; it is never sent, as it would tell a secret door from a wall.
  */
 public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallKind kind, boolean doorOpen,
                       boolean revealed, String color, WallThickness thickness, WallCap cap,
                       @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable List<Double> bends,
-                      @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable List<Integer> gaps) {
+                      @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable List<Integer> gaps,
+                      @JsonIgnore @Nullable UUID curve) {
 
     /** A stretch of one of a wall's lines, the one numbered {@code line}, from {@code from} to {@code to} along it. */
     public record Stretch(int line, double from, double to) {
@@ -45,6 +49,13 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
         cap = cap == null ? WallCap.ROUND : cap;
         bends = bends == null || bends.isEmpty() ? null : List.copyOf(bends);
         gaps = gaps == null || gaps.isEmpty() ? null : List.copyOf(gaps);
+    }
+
+    /** A wall of which it is not known what wall that bends it is in. */
+    public WallDto(UUID id, double x1, double y1, double x2, double y2, WallKind kind, boolean doorOpen,
+                   boolean revealed, String color, WallThickness thickness, WallCap cap, @Nullable List<Double> bends,
+                   @Nullable List<Integer> gaps) {
+        this(id, x1, y1, x2, y2, kind, doorOpen, revealed, color, thickness, cap, bends, gaps, null);
     }
 
     /** A straight wall. */
@@ -68,7 +79,7 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
     public static @NonNull WallDto from(Wall w) {
         return new WallDto(w.getId(), w.getX1(), w.getY1(), w.getX2(), w.getY2(), w.getKind(), w.isDoorOpen(),
                 w.isRevealed(), w.getColor(), w.getThickness(), w.getCap(), Points.boxed(Points.parse(w.getBends())),
-                null);
+                null, w.curve());
     }
 
     /**
@@ -80,63 +91,34 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
     }
 
     /**
-     * This secret door as the players see it until they find it: a plain wall that looks like the plain wall it lies in
-     * (one of {@code walls} in line with it that touches it or runs over it): its color, thickness and ends, so neither
-     * the wall nor the hatching along it tells it from the rest of that wall, whatever it was drawn in. In a wall that
-     * bends it has its own look, which is that wall's (it gets it when it is put there, and follows it, see
-     * {@code WallCommands}): of the walls that end there, some may be a passage's behind it, and must not show. Its own
-     * look too when it lies in no wall.
+     * This secret door as the players see it until they find it: a plain wall that looks like the plain wall it lies in,
+     * one of {@code walls}: its color, thickness and ends, so neither the wall nor the hatching along it tells it from
+     * the rest of that wall, whatever it was drawn in. In a wall that bends, that is a piece of it ({@link #curve}), one
+     * that ends where it does first; otherwise a wall in line with it that touches it or runs over it. Its own look when
+     * it lies in no wall.
      */
     public @NonNull WallDto asPlainWallAmong(Collection<WallDto> walls) {
-        WallDto inLine = null;
-        boolean atStart = false;
-        boolean atEnd = false;
-        boolean inCurve = false;
-        for (WallDto wall : walls) {
-            if (wall.kind() != WallKind.WALL || wall.id().equals(id)) {
-                continue;
-            }
-            for (Segment line : wall.segments()) {
-                if ((wall.bends == null || line.length() >= LINE_OF_CURVE) && inLineWith(line)) {
-                    inLine = inLine == null ? wall : inLine;
-                    atStart |= line.distanceTo(x1, y1) <= 2 * IN_LINE;
-                    atEnd |= line.distanceTo(x2, y2) <= 2 * IN_LINE;
-                }
-            }
-            inCurve |= wall.bends != null && looksLike(wall) && turnTo(wall) < Double.POSITIVE_INFINITY;
-        }
-        // In line with a wall on both sides it is in that one, whatever else ends there
-        WallDto look = inLine == null || inCurve && !(atStart && atEnd) ? this : inLine;
+        WallDto look = curve == null
+                ? walls.stream().filter(w -> isOtherWall(w) && w.segments().stream()
+                        .anyMatch(line -> (w.bends == null || line.length() >= LINE_OF_CURVE) && inLineWith(line)))
+                        .findFirst().orElse(this)
+                : walls.stream().filter(w -> curve.equals(w.curve) && isOtherWall(w))
+                        .min(Comparator.comparing(w -> !endsAt(w.x1, w.y1) && !endsAt(w.x2, w.y2))).orElse(this);
         return new WallDto(id, x1, y1, x2, y2, WallKind.WALL, false, false, look.color, look.thickness, look.cap, bends, gaps);
+    }
+
+    private boolean isOtherWall(WallDto wall) {
+        return wall.kind() == WallKind.WALL && !wall.id().equals(id);
+    }
+
+    /** Whether either end of this wall is at the point (within a pixel). */
+    private boolean endsAt(double x, double y) {
+        return Math.hypot(x1 - x, y1 - y) <= IN_LINE || Math.hypot(x2 - x, y2 - y) <= IN_LINE;
     }
 
     /** Whether the two are drawn alike: the same color, thickness and ends. */
     public boolean looksLike(WallDto other) {
         return Objects.equals(other.color, color) && other.thickness == thickness && other.cap == cap;
-    }
-
-    /**
-     * How sharply the line turns where the wall goes on from one of its ends (within a pixel): -1 for straight on, 1 for
-     * right back; infinite when the wall ends at neither.
-     */
-    public double turnTo(WallDto wall) {
-        return Math.min(turn(x1, y1, x2, y2, wall), turn(x2, y2, x1, y1, wall));
-    }
-
-    /** As {@link #turnTo}, at the end ({@code x}, {@code y}) of a line from there to the other point. */
-    public static double turn(double x, double y, double otherX, double otherY, WallDto wall) {
-        Segment door = new Segment(x, y, otherX, otherY);
-        List<Segment> lines = wall.segments();
-        Segment last = lines.getLast();
-        double least = Double.POSITIVE_INFINITY;
-        for (Segment away : List.of(lines.getFirst(), new Segment(last.x2(), last.y2(), last.x1(), last.y1()))) {
-            double lengths = door.length() * away.length();
-            if (lengths > 0 && Math.hypot(x - away.x1(), y - away.y1()) <= IN_LINE) {
-                least = Math.min(least, ((otherX - x) * (away.x2() - away.x1())
-                        + (otherY - y) * (away.y2() - away.y1())) / lengths);
-            }
-        }
-        return least;
     }
 
     /** Whether the line lies on this straight wall's (within a pixel) and touches or overlaps it along it. */

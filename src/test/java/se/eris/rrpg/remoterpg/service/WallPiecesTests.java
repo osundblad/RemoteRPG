@@ -214,7 +214,7 @@ class WallPiecesTests {
     }
 
     @ParameterizedTest
-    @CsvSource({"50.5, 0", "50.9, 0", "50, 0.5", "50, 1.9", "49.4, 0"})
+    @CsvSource({"50.5, 0", "50.9, 0", "50, 0.5", "50, 1.9", "50.95, 1.95", "49.4, 0"})
     void whatIsLeftOfARingMeetsADoorThatEndsNearWhereItStarts(double x, double y) {
         Polyline ring = Polyline.of(50, 0, new double[]{100, 0, 100, 100, 0, 100, 0, 0}, 50, 0);
         Segment door = new Segment(x, y, 90, 0);

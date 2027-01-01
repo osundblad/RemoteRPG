@@ -190,36 +190,39 @@ class FogBentWallTests {
     }
 
     @Test
-    void aSecretDoorInACurveLooksAsTheCurveItWasPutIn_whateverEndsThere() {
+    void aSecretDoorInACurveLooksAsThatCurve_whateverElseEndsThere() {
+        UUID curve = UUID.randomUUID();
         WallDto cave = new WallDto(UUID.randomUUID(), 0, 0, 100, 100, WallKind.WALL, false, false, "#123456", null,
-                null, List.of(100.0, 0.0), null);
-        WallDto passage = new WallDto(UUID.randomUUID(), 100, 100, 300, 120, WallKind.WALL, false, false, "#aa0000");
-        // In the door's line, beyond it
+                null, List.of(100.0, 0.0), null, curve);
+        WallDto caveElsewhere = new WallDto(UUID.randomUUID(), 800, 0, 900, 0, WallKind.WALL, false, false, "#123456",
+                null, null, null, null, curve);
+        WallDto passage = new WallDto(UUID.randomUUID(), 100, 100, 300, 120, WallKind.WALL, false, false, "#aa0000",
+                null, null, List.of(150.0, 40.0), null, UUID.randomUUID());
         WallDto inLine = new WallDto(UUID.randomUUID(), 60, 150, 20, 200, WallKind.WALL, false, false, "#aa0000");
-        // Its first line is so short that it is within a pixel of the door's line whatever way it goes
-        WallDto shortFirst = new WallDto(UUID.randomUUID(), 60, 150, 300, 300, WallKind.WALL, false, false, "#aa0000",
-                null, null, List.of(60.9, 150.0), null);
-        WallDto door = new WallDto(UUID.randomUUID(), 60, 150, 20, 190, WallKind.DOOR, false, false, "#aa0000");
+        WallDto restyledElsewhere = new WallDto(UUID.randomUUID(), 800, 0, 900, 0, WallKind.WALL, false, false,
+                "#00ff00", null, null, null, null, curve);
+        WallDto door = new WallDto(UUID.randomUUID(), 60, 150, 20, 190, WallKind.DOOR, false, false, "#aa0000", null,
+                null, null, null, curve);
 
         for (List<WallDto> walls : List.of(List.of(passage, inLine, cave), List.of(cave, inLine, passage),
-                List.of(shortFirst, passage, cave), List.of(passage, shortFirst), List.of(door, passage))) {
-            assertThat(secretIn("#123456").asPlainWallAmong(walls).color()).isEqualTo("#123456");
+                List.of(restyledElsewhere, passage, cave), List.of(door, passage, caveElsewhere))) {
+            assertThat(secret("#aa0000", curve).asPlainWallAmong(walls).color()).isEqualTo("#123456");
         }
+        assertThat(secret("#00ff00", curve).asPlainWallAmong(List.of(passage, inLine)).color()).isEqualTo("#00ff00");
     }
 
     @Test
-    void aSecretDoorInAStraightWallLooksLikeIt_thoughAFreehandPassageBehindLooksLikeTheDoor() {
+    void aSecretDoorInAStraightWallLooksLikeIt_whateverFreehandPassageStartsThere() {
         WallDto before = new WallDto(UUID.randomUUID(), 180, 0, 100, 100, WallKind.WALL, false, false, "#123456");
-        WallDto after = new WallDto(UUID.randomUUID(), 60, 150, 20, 200, WallKind.WALL, false, false, "#123456");
         WallDto passage = new WallDto(UUID.randomUUID(), 100, 100, 300, 300, WallKind.WALL, false, false, "#aa0000",
-                null, null, List.of(200.0, 120.0), null);
+                null, null, List.of(100.9, 100.0), null, UUID.randomUUID());
 
-        assertThat(secretIn("#aa0000").asPlainWallAmong(List.of(passage, before, after)).color())
-                .isEqualTo("#123456");
+        assertThat(secret("#aa0000", null).asPlainWallAmong(List.of(passage, before)).color()).isEqualTo("#123456");
     }
 
-    private static WallDto secretIn(String color) {
-        return new WallDto(UUID.randomUUID(), 100, 100, 60, 150, WallKind.SECRET_DOOR, false, false, color);
+    private static WallDto secret(String color, UUID curve) {
+        return new WallDto(UUID.randomUUID(), 100, 100, 60, 150, WallKind.SECRET_DOOR, false, false, color, null, null,
+                null, null, curve);
     }
 
     @Test

@@ -1385,8 +1385,8 @@ every square it runs. The players are shown only the parts of it that their PCs 
 A **door**, **secret door** or **window** in such a wall: click on the wall where it starts, and again where it ends.
 Both ends catch on the wall, and the stretch it takes the place of is marked before you click; Ctrl+Z takes the door away
 and puts the wall back whole. A door from one side of a passage to the other leaves both sides as they are, though they
-are the same wall. A secret door gets the look of the freehand wall it is put in, and follows it when you change that
-until the door is found.
+are the same wall. Until it is found, a secret door looks to the players like the freehand wall it is
+in, also when you change that wall's look later.
 
 **Wall thickness**: under the wall colors in **Walls**, a row of three choices sets how thick new walls (and secret
 doors) are drawn: **thin** (5 pixels, for dungeons with solid rock behind the walls), **medium** and **thick**.

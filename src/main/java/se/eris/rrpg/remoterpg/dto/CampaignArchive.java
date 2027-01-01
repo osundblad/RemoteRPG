@@ -370,12 +370,14 @@ public record CampaignArchive(
      * window); null for a wall of its own, and missing from archives made before walls could belong to objects.
      * {@code thickness} is missing from archives made before walls had one: those walls are thin; {@code cap} from
      * archives made before walls had ends of their own: those walls have round ends. {@code bends} are the points between
-     * its ends, x, y, x, y, ...; missing for a straight wall.
+     * its ends, x, y, x, y, ...; missing for a straight wall. {@code curveId} is the same for the pieces of a wall that
+     * bent and the secret doors in it; missing for all others.
      */
     public record WallEntry(UUID id, double x1, double y1, double x2, double y2, WallKind kind, boolean doorOpen,
                             boolean revealed, String color, Instant createdAt, UUID objectId,
                             WallThickness thickness, WallCap cap,
-                            @JsonInclude(JsonInclude.Include.NON_NULL) List<Double> bends) {
+                            @JsonInclude(JsonInclude.Include.NON_NULL) List<Double> bends,
+                            @JsonInclude(JsonInclude.Include.NON_NULL) UUID curveId) {
     }
 
     /** {@code points} is a flat list: x0, y0, x1, y1, ... in map pixel coordinates. */

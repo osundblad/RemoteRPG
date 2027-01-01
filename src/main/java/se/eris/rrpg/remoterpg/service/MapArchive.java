@@ -182,7 +182,7 @@ class MapArchive {
                         .map(w -> new WallEntry(w.getId(), w.getX1(), w.getY1(), w.getX2(), w.getY2(), w.getKind(),
                                 w.isDoorOpen(), w.isRevealed(), w.getColor(), w.getCreatedAt(), w.getObjectId(),
                                 w.getThickness(), w.getCap(), w.getBends() == null ? null
-                                : Points.boxed(Points.parse(w.getBends()))))
+                                : Points.boxed(Points.parse(w.getBends())), w.getCurveId()))
                         .toList(),
                 strokes.findByMapIdOrderByCreatedAt(mapId).stream()
                         .map(s -> new StrokeEntry(s.getColor(), s.getWidth(), StrokeDto.from(s).pointList(),
@@ -627,6 +627,7 @@ class MapArchive {
                                         Map<UUID, UUID> objectIds) {
         limit(entries, BoardValidation.MAX_WALLS_PER_MAP, "walls");
         long lines = 0;
+        Map<UUID, UUID> curves = new HashMap<>();
         Map<UUID, UUID> ids = new HashMap<>();
         for (WallEntry entry : entries) {
             if (entry.kind() == null) {
@@ -644,6 +645,8 @@ class MapArchive {
             Wall wall = new Wall(sessionId, mapId, BoardValidation.round(entry.x1()), BoardValidation.round(entry.y1()),
                     BoardValidation.round(entry.x2()), BoardValidation.round(entry.y2()), entry.kind());
             wall.bendAt(BoardValidation.rounded(entry.bends()));
+            wall.setCurveId(entry.curveId() == null ? null
+                    : curves.computeIfAbsent(entry.curveId(), id -> UUID.randomUUID()));
             wall.setDoorOpen(entry.doorOpen());
             wall.setRevealed(entry.revealed());
             wall.setColor(color);

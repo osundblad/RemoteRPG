@@ -287,7 +287,8 @@ final class WallPieces {
     private static double @NonNull [] atDoor(Segment door, double x, double y) {
         double one = Math.hypot(door.x1() - x, door.y1() - y);
         double other = Math.hypot(door.x2() - x, door.y2() - y);
-        if (Math.min(one, other) > ALONG_TOLERANCE + SAME_POINT) {
+        // Beside the wall and, where a piece too short to stay went, that much along it too
+        if (Math.min(one, other) > ALONG_TOLERANCE + MIN_LENGTH) {
             return new double[]{x, y};
         }
         return one <= other ? new double[]{door.x1(), door.y1()} : new double[]{door.x2(), door.y2()};

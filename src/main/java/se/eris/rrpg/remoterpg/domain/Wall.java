@@ -43,6 +43,12 @@ public class Wall {
     /** The points between its ends, as a drawing's points are stored ("x0,y0,x1,y1,..."); null for a straight wall. */
     private @Nullable String bends;
 
+    /**
+     * The wall that bent, as it was before it was cut, by its id then: of its pieces, straight ones too, and of a secret
+     * door put in it. Null for all others.
+     */
+    private @Nullable UUID curveId;
+
     private WallKind kind;
 
     private boolean doorOpen;
@@ -112,6 +118,11 @@ public class Wall {
             revealed = false;
             doorOpen = false;
         }
+    }
+
+    /** The wall that bends which this one is, or is a piece of, or is in ({@link #getCurveId}); null for none. */
+    public @Nullable UUID curve() {
+        return curveId == null && bends != null ? id : curveId;
     }
 
     /** The line it runs along, from its first end by its bends to its second. */

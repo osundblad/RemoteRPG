@@ -407,7 +407,7 @@ public final class Kinds {
                     w.getY2(), name(w.getKind()), w.isDoorOpen(), w.isRevealed(), w.getColor(), w.getObjectId(),
                     micros(w.getCreatedAt()),
                     name(w.getThickness() == null ? WallThickness.THIN : w.getThickness()),
-                    name(w.getCap() == null ? WallCap.ROUND : w.getCap()), w.getBends())),
+                    name(w.getCap() == null ? WallCap.ROUND : w.getCap()), w.getBends(), w.getCurveId())),
             stored -> {
                 WallRow row = (WallRow) stored.row();
                 Wall w = new Wall();
@@ -427,6 +427,7 @@ public final class Kinds {
                 w.setThickness(row.thickness() == null ? WallThickness.THIN : WallThickness.valueOf(row.thickness()));
                 w.setCap(row.cap() == null ? WallCap.ROUND : WallCap.valueOf(row.cap()));
                 w.setBends(row.bends());
+                w.setCurveId(row.curveId());
                 return w;
             });
 

@@ -2,6 +2,8 @@ package se.eris.rrpg.remoterpg;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -26,6 +28,8 @@ import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.UndoService;
 import se.eris.rrpg.remoterpg.service.WallCommands;
+
+import tools.jackson.databind.json.JsonMapper;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -54,6 +58,8 @@ class BentWallTests {
     UndoService undoService;
     @Autowired
     JdbcTemplate jdbc;
+    @Autowired
+    JsonMapper json;
 
     ParticipantPrincipal gm;
     UUID sessionId;
@@ -200,30 +206,49 @@ class BentWallTests {
                 command(WallKind.WALL, 0, 0, zigzag, 70, 70, null)), HttpStatus.BAD_REQUEST, "too long");
     }
 
-    @Test
-    void aSecretDoorFollowsTheCurveItIsInWhenThatIsStyled_notAPassageBehindIt() {
+    @ParameterizedTest
+    @ValueSource(doubles = {10, 20, 30, 60})
+    void aSecretDoorFollowsTheCurveItIsInWhenThatIsStyled_notAPassageBehindIt(double passageBend) {
         // A cave and, in the same look, a straight and a freehand wall of a passage from where the door will be
         bent();
         wallCommands.addWall(gm, sessionId, mapId, command(WallKind.WALL, 60, 0, null, 60, -200, null));
         UUID passage = wallCommands.addWall(gm, sessionId, mapId,
-                command(WallKind.WALL, 100, 30, List.of(150.0, 10.0), 160, -200, null)).getFirst().wall().id();
+                command(WallKind.WALL, 100, 30, List.of(150.0, passageBend), 160, -200, null)).getFirst().wall().id();
         UUID door = wallCommands.addWall(gm, sessionId, mapId,
                 command(WallKind.SECRET_DOOR, 60, 0, null, 100, 30, UUID.randomUUID())).getFirst().wall().id();
         UUID cave = walls().stream().filter(w -> w.x1() == 100 && w.x2() == 300).findFirst().orElseThrow().id();
+        UUID straightPiece = walls().stream().filter(w -> w.x2() == 60 && w.y2() == 0).findFirst().orElseThrow().id();
 
         assertThat(style(passage, "#aa0000")).containsExactly(passage);
         assertThat(colorShown(door)).isNull();
 
-        assertThat(style(cave, "#0000ff")).containsExactly(cave, door);
+        assertThat(style(List.of(straightPiece, cave), "#0000ff")).containsExactly(straightPiece, cave, door);
         assertThat(colorShown(door)).isEqualTo("#0000ff");
 
-        // Found, it is a door with a look of its own
+        // Styled while it is found, and hidden again
         wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(door));
-        assertThat(style(cave, "#00ff00")).containsExactly(cave);
+        assertThat(style(List.of(straightPiece, cave), "#00ff00")).containsExactly(straightPiece, cave);
+        wallCommands.hideSecretDoor(gm, sessionId, mapId, new WallIdCommand(door));
+        assertThat(colorShown(door)).isEqualTo("#00ff00");
+    }
+
+    @Test
+    void whichCurveASecretDoorIsInIsSentToNobody() throws Exception {
+        bent();
+        WallDto door = wallCommands.addWall(gm, sessionId, mapId,
+                command(WallKind.SECRET_DOOR, 60, 0, null, 100, 30, UUID.randomUUID())).getFirst().wall();
+
+        assertThat(door.curve()).isNotNull();
+        assertThat(json.writeValueAsString(door)).doesNotContain("curve", door.curve().toString());
+        assertThat(door.asPlainWallAmong(walls()).curve()).isNull();
     }
 
     private List<UUID> style(UUID wall, String color) {
-        return wallCommands.styleWalls(gm, sessionId, mapId, new StyleWallsCommand(List.of(wall), null, null, color))
+        return style(List.of(wall), color);
+    }
+
+    private List<UUID> style(List<UUID> styled, String color) {
+        return wallCommands.styleWalls(gm, sessionId, mapId, new StyleWallsCommand(styled, null, null, color))
                 .stream().map(event -> event.wall().id()).toList();
     }
 
