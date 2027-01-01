@@ -4,7 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../../board/confirm-dialog';
 import { AdminApiService } from '../../core/admin-api.service';
-import { apiError, errorText } from '../../core/api-error';
+import { apiError, errorText, leavesOpen } from '../../core/api-error';
 import { BoardStore } from '../../core/board.store';
 import { THUMBNAIL_SIZE } from '../../core/api-urls';
 import { CampaignPicture, ImageType } from '../../core/models';
@@ -65,16 +65,29 @@ function isImageType(value: string | null): value is ImageType {
   return PICTURE_TYPES.some((t) => t.type === value);
 }
 
-/** Which files could not be added, the first ones by name, and why when it is the same for all of them. */
-function notAdded(failed: readonly { name: string; why: string }[]): string {
+/** A file that was not added, as far as is known, and why. */
+interface FailedFile {
+  readonly name: string;
+  readonly why: string;
+  /** Whether the server may have added it all the same, as it gave no answer or failed on the way. */
+  readonly open: boolean;
+}
+
+/**
+ * Which files could not be added, the first ones by name, and why when it is the same for all of them. A name is shown
+ * without what cannot be seen or turns the text round.
+ */
+function listed(what: string, failed: readonly FailedFile[], next = ''): string {
   if (failed.length === 0) {
     return '';
   }
-  const names = failed.slice(0, NAMED_FILES).map((f) => cutName(f.name));
+  const names = failed
+    .slice(0, NAMED_FILES)
+    .map((f) => cutName(f.name.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, '')));
   const more = failed.length - names.length;
   const why = new Set(failed.map((f) => f.why));
   const reason = why.size === 1 ? ` ${failed[0].why.replace(/\.$/, '')}.` : '';
-  return `Not added: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}.${reason}`;
+  return `${what}: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}.${reason}${next}`;
 }
 
 /**
@@ -168,7 +181,7 @@ function notAdded(failed: readonly { name: string; why: string }[]): string {
                 type="button"
                 class="danger"
                 [disabled]="deletingUnused()"
-                (click)="asking.set(true)"
+                (click)="askDeleteUnused()"
               >
                 {{
                   deletingUnused() ? 'Deleting...' : 'Delete ' + deletable().length + ' unused...'
@@ -312,20 +325,20 @@ function notAdded(failed: readonly { name: string; why: string }[]): string {
       [open]="asking()"
       [heading]="
         'Delete ' +
-        deletable().length +
+        going().length +
         ' unused ' +
-        (deletable().length === 1 ? 'picture' : 'pictures') +
+        (going().length === 1 ? 'picture' : 'pictures') +
         '?'
       "
       [message]="confirmMessage()"
       [confirmLabel]="
-        'Delete ' + deletable().length + (deletable().length === 1 ? ' picture' : ' pictures')
+        'Delete ' + going().length + (going().length === 1 ? ' picture' : ' pictures')
       "
       (confirmed)="deleteUnused()"
       (canceled)="asking.set(false)"
     >
       <ul class="plain-list going">
-        @for (picture of deletable().slice(0, confirmThumbnails); track picture.id) {
+        @for (picture of going().slice(0, confirmThumbnails); track picture.id) {
           <li>
             <img
               [appPicture]="thumbnailSrc(picture.id)"
@@ -335,8 +348,8 @@ function notAdded(failed: readonly { name: string; why: string }[]): string {
           </li>
         }
       </ul>
-      @if (deletable().length > confirmThumbnails) {
-        <p class="more">+{{ deletable().length - confirmThumbnails }} more</p>
+      @if (going().length > confirmThumbnails) {
+        <p class="more">+{{ going().length - confirmThumbnails }} more</p>
       }
     </app-confirm-dialog>
   `,
@@ -531,6 +544,8 @@ export class CampaignPicturesPage {
 
   /** Whether the question before deleting the unused pictures shown is open. */
   protected readonly asking = signal(false);
+  /** The pictures it is about: those shown when it was opened, also when others have been added since. */
+  protected readonly going = signal<readonly CampaignPicture[]>([]);
   protected readonly merging = signal(false);
   protected readonly importing = signal(false);
   protected readonly renaming = signal(false);
@@ -632,7 +647,7 @@ export class CampaignPicturesPage {
 
   /** What the question before deleting the unused pictures says: how many of what, the bytes freed, the way back. */
   protected readonly confirmMessage = computed(() => {
-    const going = this.deletable();
+    const going = this.going();
     const kind = PICTURE_TYPES.find((t) => t.type === this.type());
     const what = going.length === 1 ? kind?.singular : kind?.plural;
     return (
@@ -804,10 +819,15 @@ export class CampaignPicturesPage {
     }
   }
 
-  /** Deletes the unused pictures shown, and says how many went and how many something shows by now. */
+  protected askDeleteUnused(): void {
+    this.going.set(this.deletable());
+    this.asking.set(true);
+  }
+
+  /** Deletes the unused pictures asked about, and says how many went and how many something shows by now. */
   protected async deleteUnused(): Promise<void> {
     this.asking.set(false);
-    const ids = this.deletable().map((p) => p.id);
+    const ids = this.going().map((p) => p.id);
     if (ids.length === 0 || this.deletingUnused()) {
       return;
     }
@@ -972,7 +992,7 @@ export class CampaignPicturesPage {
     const [type, to] = [this.type(), this.label()];
     const had = new Set(this.pictures().map((p) => p.id));
     const added = new Set<string>();
-    const failed: { name: string; why: string }[] = [];
+    const failed: FailedFile[] = [];
     let [there, tried, failedInARow, shrunk, before, after] = [0, 0, 0, 0, 0, 0];
     this.adding.set(true);
     // The files are kept nowhere but here: until the end, also once the page is left, no new version loads by itself
@@ -1005,7 +1025,7 @@ export class CampaignPicturesPage {
           after += bytes;
         }
       } catch (e) {
-        failed.push({ name: file.name, why: uploadFailure('picture', e) });
+        failed.push({ name: file.name, why: uploadFailure('picture', e), open: leavesOpen(e) });
         // The server's word on this file says nothing of the next one
         failedInARow = [400, 413, 415].includes(apiError(e)?.status ?? 0) ? 0 : failedInARow + 1;
       }
@@ -1016,7 +1036,8 @@ export class CampaignPicturesPage {
     this.progress.set(null);
     this.adding.set(false);
     untrack();
-    if (added.size > 0) {
+    const unsure = failed.filter((f) => f.open);
+    if (added.size + unsure.length > 0) {
       // None of them when they could not be loaded: the other tabs then only hear that there are new ones
       const fresh = this.pictures().filter((p) => added.has(p.id));
       tellTokensAdded(
@@ -1035,7 +1056,9 @@ export class CampaignPicturesPage {
     const left = files.length - tried;
     const text = [
       count === 0
-        ? 'No picture was added.'
+        ? unsure.length > 0
+          ? ''
+          : 'No picture was added.'
         : count < files.length
           ? `Added ${count} of ${files.length} pictures to ${to}.`
           : `Added ${count} ${count === 1 ? 'picture' : 'pictures'} to ${to}.`,
@@ -1043,7 +1066,15 @@ export class CampaignPicturesPage {
         ? `${shrunk} ${shrunk === 1 ? 'was' : 'were'} made smaller: ${fileSize(before)} to ${fileSize(after)}.`
         : '',
       there > 0 ? `${there} ${there === 1 ? 'was' : 'were'} there already.` : '',
-      notAdded(failed),
+      listed(
+        'Not added',
+        failed.filter((f) => !f.open),
+      ),
+      listed(
+        'Perhaps not added',
+        unsure,
+        ' Choose them again to be sure: one that is there already is not added twice.',
+      ),
       left > 0 ? `${left} ${left === 1 ? 'was' : 'were'} not tried.` : '',
     ]
       .filter(Boolean)

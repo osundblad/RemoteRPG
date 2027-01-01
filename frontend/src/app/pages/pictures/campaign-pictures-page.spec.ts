@@ -776,6 +776,48 @@ describe('CampaignPicturesPage', () => {
       heard.mockRestore();
     });
 
+    it('does not say that a file was not added when the server gave no answer', async () => {
+      const page = await adding();
+      page.uploadImage.mockRejectedValueOnce(new HttpErrorResponse({ status: 0 }));
+      await page.choose(file('a.png'));
+      expect(told()).toEqual([
+        {
+          kind: 'warning',
+          text: 'Perhaps not added: a.png. Could not upload the picture: the server cannot be reached. Choose them again to be sure: one that is there already is not added twice.',
+        },
+      ]);
+    });
+
+    it('leaves what was added out of a question about deleting the unused that is open', async () => {
+      const page = await adding();
+      await page.chooseTab('Tokens');
+      await page.setUnusedOnly(true);
+      let answer: () => void = () => undefined;
+      const add = page.uploadImage.getMockImplementation()!;
+      page.uploadImage.mockImplementationOnce(async (f, type) => {
+        await new Promise<void>((resolve) => (answer = resolve));
+        return add(f, type);
+      });
+      await page.choose(file('new.png'));
+      page.button('Delete 2 unused')!.click();
+      await page.settle();
+      answer();
+      await page.settle();
+      expect(page.cards()).toContain('new.png');
+
+      page.button('Delete 2 pictures')!.click();
+      await page.settle();
+      expect(page.deleteUnusedImages.mock.calls[0][1]).toHaveLength(2);
+      expect(page.deleteUnusedImages.mock.calls[0][1]).not.toContain('new-new.png');
+    });
+
+    it('leaves what cannot be seen or turns the text round out of the names', async () => {
+      const page = await adding();
+      page.uploadImage.mockRejectedValue(refusal(400));
+      await page.choose(file(`a${String.fromCodePoint(0x202e, 0x200b, 10)}b.png`));
+      expect(told()[0].text).toContain('Not added: ab.png.');
+    });
+
     it('cuts long file names', async () => {
       const page = await adding();
       page.uploadImage.mockRejectedValue(refusal(400));
