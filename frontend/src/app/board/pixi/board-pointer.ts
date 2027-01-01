@@ -687,7 +687,7 @@ export class BoardPointer {
       this.segments.follow(e);
       return;
     }
-    // Before the first point of a line, wall or door, still show which end Ctrl would start it from.
+    // Before the first point of a line, wall or door, still show which end it would start from.
     if (this.mode === 'none' && ((isLineTool(tool) && canDraw) || (isWallTool(tool) && isGm))) {
       this.segments.hover(e);
       return;

@@ -94,6 +94,14 @@ export function isDoorTool(tool: Tool): boolean {
   return tool === 'door' || tool === 'secret' || tool === 'window';
 }
 
+/**
+ * Tools whose points catch on the ends of walls and doors without a key, where such an end is nearer than the grid's
+ * point: straight walls and doors. Not rooms and circles, as a corner or a center off the grid takes all of them off it.
+ */
+export function catchesWallEnds(tool: Tool): boolean {
+  return tool === 'wall' || isDoorTool(tool);
+}
+
 /** The tools only the game master has, that place walls, circle walls, rooms, doors and windows. */
 export function isWallTool(tool: Tool): boolean {
   return tool === 'wall' || tool === 'circle-wall' || tool === 'room-wall' || isDoorTool(tool);

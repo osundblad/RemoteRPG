@@ -68,7 +68,7 @@ import { DEFAULT_FADED_NAME_OPACITY, MoveDistances } from '../core/settings.serv
 export type { BoardCallbacks, RenderState } from './pixi/board-api';
 export { TOKEN_IMAGE_SIZE } from './pixi/board-api';
 export type { Tool } from './pixi/tools';
-export { ctrlSnapTarget, snapsToGridByDefault } from './pixi/tools';
+export { catchesWallEnds, ctrlSnapTarget, snapsToGridByDefault } from './pixi/tools';
 export { normalizeDegrees } from './pixi/turn-angle';
 
 /** The longest side a floor's texture is kept at, in pixels. */

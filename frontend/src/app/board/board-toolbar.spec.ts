@@ -24,7 +24,7 @@ describe('modifierHint', () => {
       '(hold Alt for free placement, Alt and Shift for free horizontal, vertical and 45° lines, Ctrl to snap to the end of a line)',
     );
     expect(modifierHint('door', 'doors')).toBe(
-      '(hold Alt for free placement, Alt and Shift for free horizontal, vertical and 45° doors, Ctrl to snap to the end of a wall)',
+      '(an end catches on the end of a wall nearby; hold Alt for free placement, Alt and Shift for free horizontal, vertical and 45° doors, Ctrl to snap to the end of a wall)',
     );
   });
 

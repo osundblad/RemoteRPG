@@ -30,7 +30,7 @@ export class SegmentTool {
    * chain keeps going without re-clicking the start. Null when no chain is in progress. Escape or Space ends it.
    */
   private wallAnchor: Point | null = null;
-  /** The line end the next straight-line point snaps to while Ctrl is held; ringed in the preview. */
+  /** The end of a line or wall the next point snaps to (see {@link placedPoint}); ringed in the preview. */
   private lineSnap: Point | null = null;
 
   /** @param preview where the segment to come is shown, shared with the pen */
@@ -60,7 +60,7 @@ export class SegmentTool {
     return true;
   }
 
-  /** Forgets the line end Ctrl would snap to, and its ring, as another tool is taken. */
+  /** Forgets the end the next point would snap to, and its ring, as another tool is taken. */
   dropSnap(): void {
     if (this.lineSnap) {
       this.lineSnap = null;
@@ -123,7 +123,7 @@ export class SegmentTool {
     this.drawWallDraft();
   }
 
-  /** Before the first point of a line, wall or door: still shows which end Ctrl would start it from. */
+  /** Before the first point of a line, wall or door: still shows which end it would start from. */
   hover(e: FederatedPointerEvent): void {
     this.linePoint(e);
     this.preview.clear();

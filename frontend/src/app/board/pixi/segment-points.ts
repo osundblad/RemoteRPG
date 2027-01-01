@@ -5,7 +5,7 @@ import { circleSegments, ellipseSegments, Segment } from '../geometry';
 import { pointsOf } from '../floor-geometry';
 import type { Point } from '../../core/point';
 import { BoardContext, GRID_SIZE } from './board-context';
-import { snapsToGridByDefault } from './tools';
+import { catchesWallEnds, snapsToGridByDefault } from './tools';
 
 /** Walls snap to half squares so they line up with the grid and with each other. */
 export const WALL_SNAP = GRID_SIZE / 2;
@@ -33,6 +33,8 @@ export function lockAngle(from: Point, p: Point): Point {
 
 /** How near the end of a line Ctrl snaps to it, in screen pixels. */
 const LINE_END_SNAP_PX = 12;
+/** The farthest from a wall's end it catches a point with no key held, in board pixels: a quarter of a square. */
+const CATCH_REACH = GRID_SIZE / 4;
 /** Rings what a point snaps to. */
 const SNAP_RING_COLOR = 0x4a90d9;
 
@@ -40,9 +42,10 @@ const SNAP_RING_COLOR = 0x4a90d9;
 export type SnapTarget = 'line' | 'wall' | 'floor';
 
 /**
- * Where a line's, wall's or floor's point lands, and what Ctrl (Cmd on a Mac) snapped it to: exactly the end of a nearby
- * line (wall, floor's corner), before any other snapping. Alt flips the tool's snapping to the half-square grid. A point
- * that is not snapped keeps the line from {@code anchor} horizontal, vertical or at 45° while Shift is held; snapping wins
+ * Where a line's, wall's or floor's point lands, and what it snapped to other than the grid. Ctrl (Cmd on a Mac) puts
+ * it exactly on the end of a nearby line (wall, floor's corner), before any other snapping. A straight wall's or a door's
+ * point does so without a key, where the end is nearer than the grid's point ({@link catchesWallEnds}), so that walls
+ * off the grid can be joined. Alt flips the tool's snapping to the half-square grid, and catches nothing. A point that is not snapped keeps the line from {@code anchor} horizontal, vertical or at 45° while Shift is held; snapping wins
  * when both apply.
  */
 export function placedPoint(
@@ -54,20 +57,20 @@ export function placedPoint(
   const { view, viewer } = board;
   const p = view.toBoard(e.global);
   const state = board.state();
-  const snap =
-    e.ctrlKey || e.metaKey
-      ? nearestLineEnd(
-          target,
-          {
-            walls: state?.walls ?? [],
-            strokes: state?.strokes ?? [],
-            floors: state?.floors ?? [],
-          },
-          p,
-          LINE_END_SNAP_PX / view.scale,
-          anchor,
-        )
-      : null;
+  const endWithin = (radius: number) =>
+    nearestLineEnd(
+      target,
+      {
+        walls: state?.walls ?? [],
+        strokes: state?.strokes ?? [],
+        floors: state?.floors ?? [],
+      },
+      p,
+      radius,
+      anchor,
+    );
+  const reach = LINE_END_SNAP_PX / view.scale;
+  const snap = e.ctrlKey || e.metaKey ? endWithin(reach) : null;
   if (snap) {
     return { point: snap, snap };
   }
@@ -78,7 +81,15 @@ export function placedPoint(
     !toGrid && e.shiftKey && anchor && locks
       ? lockAngle(anchor, p)
       : snapToWallGrid(p, !toGrid, viewer.gridShape);
-  return { point: { x: view.clampX(placed.x), y: view.clampY(placed.y) }, snap: null };
+  const point = { x: view.clampX(placed.x), y: view.clampY(placed.y) };
+  if (toGrid && catchesWallEnds(viewer.tool)) {
+    const end = endWithin(Math.min(reach, CATCH_REACH));
+    // An end on the grid's own point is as near as that point: nothing to catch, nor to ring
+    if (end && Math.hypot(p.x - end.x, p.y - end.y) < Math.hypot(p.x - point.x, p.y - point.y)) {
+      return { point: end, snap: end };
+    }
+  }
+  return { point, snap: null };
 }
 
 /** Rings the point the next one will snap to, on top of whatever the preview shows; {@code unit} is a screen pixel. */

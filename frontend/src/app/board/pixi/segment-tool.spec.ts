@@ -123,6 +123,77 @@ describe('SegmentTool', () => {
     expect(commit).toHaveBeenCalledWith({ x: 300, y: 300 }, { x: 500, y: 300 });
   });
 
+  describe('beside a wall that ends off the grid', () => {
+    // Its end is 10 from the grid's point (140, 70)
+    const loose = (over: Partial<ReturnType<typeof wall>> = {}) =>
+      renderState({ walls: [wall({ id: 'w', x1: 300, y1: 300, x2: 148, y2: 76, ...over })] });
+    const end = { x: 148, y: 76 };
+    /** Where a first click with the tool lands, and whether it was ringed as the pointer came there. */
+    const landing = (
+      of: Viewer['tool'],
+      at: [number, number],
+      keys: Parameters<typeof click>[2] = {},
+      state = loose(),
+      scale = 1,
+    ) => {
+      const { segments, preview, board } = tool({ tool: of }, state);
+      board.view.applyView(400 / scale, 300 / scale, scale); // the board's corner in the screen's
+      const e = { ...click(0, 0, keys), global: new Point(at[0] * scale, at[1] * scale) };
+      const press = e as unknown as FederatedPointerEvent;
+      const commit = vi.fn();
+      segments.hover(press);
+      const ringed = preview.bounds.width > 0;
+      segments.place(press, 1, true, commit);
+      segments.place(click(700 * scale, 700 * scale, {}), 1, true, commit);
+      return { at: commit.mock.calls[0][0] as { x: number; y: number }, ringed };
+    };
+
+    it.each(['wall', 'door', 'secret', 'window'] as const)(
+      'catches the point of a %s on the end when that is nearer than the grid, with a ring',
+      (of) => {
+        expect(landing(of, [147, 78])).toEqual({ at: end, ringed: true });
+        expect(landing(of, [141, 69])).toEqual({ at: { x: 140, y: 70 }, ringed: false });
+      },
+    );
+
+    it('catches the last point as the first, and never on the point drawn from', () => {
+      const { segments } = tool({ tool: 'wall' }, loose());
+      const commit = vi.fn();
+      segments.place(click(0, 0), 17, true, commit);
+      segments.place(click(150, 77), 17, true, commit);
+      expect(commit).toHaveBeenLastCalledWith({ x: 0, y: 0 }, end);
+      segments.place(click(150, 77), 0, true, commit);
+      expect(commit).toHaveBeenLastCalledWith(end, { x: 140, y: 70 });
+    });
+
+    it('catches the end of a wall that bends, not its bends', () => {
+      const bent = loose({ bends: [221, 212] });
+      expect(landing('wall', [147, 78], {}, bent).at).toEqual(end);
+      expect(landing('wall', [221, 212], {}, bent)).toEqual({
+        at: { x: 210, y: 210 },
+        ringed: false,
+      });
+    });
+
+    it('catches nothing with Alt held, nor for a room, a circle or a line on the grid', () => {
+      expect(landing('wall', [147, 78], { altKey: true }).at).toEqual({ x: 147, y: 78 });
+      for (const of of ['room-wall', 'circle-wall', 'grid-line'] as const) {
+        expect(landing(of, [147, 78])).toEqual({ at: { x: 140, y: 70 }, ringed: false });
+      }
+    });
+
+    it('catches from 12 pixels of the screen, and no farther than a quarter of a square', () => {
+      // Zoomed in, 12 pixels are 3 on the board
+      expect(landing('wall', [150, 78], {}, loose(), 4).ringed).toBe(true);
+      expect(landing('wall', [152, 78], {}, loose(), 4).ringed).toBe(false);
+      // Zoomed out, they are 24: farther than the 17.5 of a quarter of a square
+      expect(landing('wall', [157, 90], {}, loose(), 0.5).ringed).toBe(true);
+      expect(landing('wall', [158, 92], {}, loose(), 0.5).ringed).toBe(false);
+      // With Ctrl, all of them
+      expect(landing('wall', [158, 92], { ctrlKey: true }, loose(), 0.5).at).toEqual(end);
+    });
+  });
+
   it('shows the walls being drawn ending as chosen, a room as one closed line with corners to match', () => {
     const drawnWith = (wallCap: 'BUTT' | 'ROUND' | 'SQUARE') => {
       const { segments, preview } = tool({ tool: 'room-wall', wallCap });
