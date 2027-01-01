@@ -69,16 +69,21 @@ describe('NoteWindow', () => {
     const { fixture, el } = setup({ title: 'Altar', playerText: 'Dark.', gmText: 'A ghoul.' });
     const changes: object[] = [];
     fixture.componentInstance.changed.subscribe((change) => changes.push(change));
+    const text = el.querySelector('textarea')!;
+    text.value = 'Dark. Cold.';
+    text.dispatchEvent(new Event('input'));
+    fixture.componentRef.setInput('held', { playerText: 'Dark. Cold.' });
     fixture.componentRef.setInput('note', {
       ...fixture.componentInstance.note(),
-      playerText: 'From another GM', // the window still has the text of before
+      title: 'Tomb',
+      playerText: 'From another GM', // the window still has what was typed
     });
     fixture.detectChanges();
     const revealed = el.querySelector('input[type=checkbox]') as HTMLInputElement;
     revealed.click();
     revealed.click();
     expect(changes).toEqual([
-      { revealed: true, title: 'Altar', playerText: 'Dark.', gmText: 'A ghoul.' },
+      { revealed: true, title: 'Tomb', playerText: 'Dark. Cold.', gmText: 'A ghoul.' },
       { revealed: false },
     ]);
   });
@@ -96,7 +101,7 @@ describe('NoteWindow', () => {
 
     fixture.componentRef.setInput('unsaved', { title: 'Tomb' });
     fixture.detectChanges();
-    expect(title()).toBe('Altar'); // typed in the window itself, it has it already
+    expect(title()).toBe('Tomb'); // what Save saves
     expect(button('Save').disabled).toBe(true);
     const revealed = el.querySelector('input[type=checkbox]') as HTMLInputElement;
     expect(revealed.disabled).toBe(true); // the players would get the text that is saved
@@ -115,6 +120,11 @@ describe('NoteWindow', () => {
     fixture.detectChanges();
     expect(title()).toBe('Altar');
     expect(el.querySelector('app-unsaved-text')).toBeNull();
+  });
+
+  it('hints at what it is called without a title', () => {
+    const title = setup({ title: 'Note' }).el.querySelector<HTMLInputElement>('input[type=text]')!;
+    expect([title.value, title.placeholder]).toEqual(['', 'Note']);
   });
 
   it('puts the cursor in the title when asked to, and only then', async () => {

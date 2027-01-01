@@ -21,6 +21,16 @@ import {
   EventSource,
   LEFT_REASON,
 } from './board-socket.service';
+import {
+  changedByOthers,
+  isSaved,
+  MissingText,
+  OwnTexts,
+  ownTexts,
+  SentTexts,
+  Unnamed,
+  withoutEmptied,
+} from './sent-texts';
 import { RejoinKeysService } from './rejoin-keys.service';
 import { mergeRolls } from './rolls';
 import { steadyInterval } from './steady-timer';
@@ -80,6 +90,8 @@ const TEXT_NOT_SAVED =
 const SAVE_FIRST = 'Save or discard what you typed in it first.';
 /** Said when the thing typed in was deleted, by another GM. */
 const TEXT_DELETED = 'What you typed last was not saved: it was deleted meanwhile.';
+/** Said when the connection dropped and the thing typed in is not there after it. */
+const TEXT_GONE = 'What you typed last may not have been saved: what it was in is no longer there.';
 /** Said when a click could not be sent while the board is loaded. */
 const NOT_LOADED =
   'The board is loading: that change was not saved. Make it again once it is here.';
@@ -253,7 +265,33 @@ export class BoardStore {
    * What was typed while the board was away, by the same keys. It is saved only when the GM says so, having seen the
    * board as it is now: another GM may have shown the thing to the players meanwhile. See {@link saveUnsaved}.
    */
-  private readonly unsaved = signal<ReadonlyMap<string, Typed>>(new Map());
+  private readonly unsaved = signal<ReadonlyMap<string, Unsaved>>(new Map());
+  /** The ids of the things with a text that is not saved, for the lists to mark. */
+  readonly unsavedIds = computed<ReadonlySet<string>>(
+    () => new Set(this.seesAsGm() ? [...this.unsaved().values()].map(({ of }) => of.what.id) : []),
+  );
+  /** The texts sent and not yet heard back, which are lost when the connection was dead already. */
+  private readonly sentTexts = new SentTexts<EditOf<object>>();
+  /** The connection is a new one, and {@link sentTexts} not yet compared with the board loaded over it. */
+  private sentUnchecked = false;
+  /** Counts the changes of {@link typed} and {@link sentTexts}. */
+  private readonly heldVersion = signal(0);
+  private readonly held = computed(() => {
+    this.heldVersion();
+    const held: Map<string, object> = this.sentTexts.held();
+    for (const [key, { edit }] of this.typed) {
+      held.set(key, { ...held.get(key), ...edit });
+    }
+    return held;
+  });
+  /** Lost and refused texts the GM discarded, which may have been only late. */
+  private readonly discarded = new Map<string, Unsaved>();
+  private readonly lost = new Subject<readonly LostText[]>();
+  /** The texts a dropped connection lost, as the board is back; each is {@link unsavedOf} its thing. */
+  readonly lostTexts = this.lost.asObservable();
+  private readonly late = new Subject<LostText>();
+  /** A lost text the GM discarded was only late, and is saved after all. */
+  readonly lateTexts = this.late.asObservable();
   /** The board is the one of this connection and this view, rather than one from before. */
   private readonly boardFresh = signal(false);
   private readonly loadedAsGm = signal(false);
@@ -366,6 +404,23 @@ export class BoardStore {
         onCleanup(() => window.removeEventListener('beforeunload', ask));
       }
     });
+    // A text that was only late, or is what another GM wrote too, leaves nothing to save. That is looked at as the texts
+    // on the board change, not as it is typed in: a text may be like the saved one on the way to another, the GM's to save.
+    let compared = new Map<string, object | undefined>();
+    effect(() => {
+      const board = this.board();
+      if (board && this.maySaveTexts()) {
+        const before = compared;
+        const unsaved = untracked(this.unsaved);
+        compared = new Map([...unsaved].map(([key, { of }]) => [key, of.on(board)]));
+        for (const [key, { edit, of }] of unsaved) {
+          const thing = compared.get(key);
+          if (isOn(thing, edit, of) && !isOn(before.get(key), pickFrom(thing!, edit), of)) {
+            untracked(() => this.letGo(key));
+          }
+        }
+      }
+    });
     effect(() => {
       const board = this.board();
       if (board && this.maySaveTexts()) {
@@ -427,6 +482,7 @@ export class BoardStore {
     this.socket.connect(info.sessionId, info.participantId, info.role === 'GM', {
       onConnected: () => {
         this.boardAway();
+        this.sentUnchecked = true;
         this.heartbeat(); // announce presence at once, then keep the heartbeat going
         void this.sync();
       },
@@ -860,6 +916,26 @@ export class BoardStore {
       this.board.set(board);
       this.boardFresh.set(true);
       this.loadedAsGm.set(asGm);
+      if (asGm && !this.sentUnchecked) {
+        const refused = this.sentTexts.takeRefused(
+          (of) => of.on(board),
+          (key) => this.throttles.get(key)?.hasPending ?? false,
+        );
+        if (refused.some(({ gone }) => gone)) {
+          this.notices.error(TEXT_GONE);
+        }
+        this.dropWaiting(refused, board);
+        this.putUnsaved(
+          refused.filter(({ gone }) => !gone),
+          'refused',
+        );
+        this.heldChanged();
+      }
+      if (asGm && this.sentUnchecked) {
+        this.sentUnchecked = false;
+        this.discarded.clear();
+        this.findLost(board);
+      }
       this.safetyChanged({ type: 'loaded', cards: snapshot.safetyCards ?? [] });
       this.savingLoaded(snapshot.unsavedSince ?? null);
       this.showOpening();
@@ -945,6 +1021,9 @@ export class BoardStore {
   }
 
   private onEvent(event: BoardEvent, source: EventSource): void {
+    if (source === 'gm') {
+      this.hearTexts(event); // also while the GM sees the board as the players, or it is loaded
+    }
     if (event.type === 'SHEET_CHANGED') {
       this.sheetChanged(event.sheet);
       return;
@@ -1213,6 +1292,10 @@ export class BoardStore {
   }
 
   private onServerError(error: ServerError): void {
+    // What was sent over the connection before is not what was refused, and is still to be compared with the board
+    if (!this.sentUnchecked) {
+      this.sentTexts.refused();
+    }
     this.showError(error.message);
     if (error.limit) {
       void this.limits.refresh();
@@ -1327,16 +1410,23 @@ export class BoardStore {
       return;
     }
     this.send(path, payload);
+    const pause = options.ms ?? THROTTLE_MS;
+    const resume = () => {
+      if (entry.hasPending && this.syncing && this.sentTexts.isDoubted(key)) {
+        entry.timer = setTimeout(resume, pause); // what waits may hold a refused text, as the load will tell
+        return;
+      }
+      this.throttles.delete(key);
+      if (entry.hasPending) {
+        this.throttle(path, entry.pending, options);
+      }
+    };
     const entry: Throttle = {
       path,
+      sent: payload,
       pending: undefined,
       hasPending: false,
-      timer: setTimeout(() => {
-        this.throttles.delete(key);
-        if (entry.hasPending) {
-          this.throttle(path, entry.pending, options);
-        }
-      }, options.ms ?? THROTTLE_MS),
+      timer: setTimeout(resume, pause),
     };
     this.throttles.set(key, entry);
   }
@@ -1368,49 +1458,89 @@ export class BoardStore {
    */
   holdTyped<T extends object>(key: string, edit: T, of: EditOf<T>): void {
     const before = this.takeTyped(key);
-    const typed = { edit: { ...before?.edit, ...edit }, of: of as unknown as EditOf<object> };
+    const board = this.board();
+    const typed = {
+      edit: { ...before?.edit, ...edit },
+      of: of as unknown as EditOf<object>,
+      ours: ownTexts(edit, board ? of.on(board) : undefined, before?.ours),
+    };
     if (this.unsaved().has(key) || !this.maySaveTexts()) {
       this.keepUnsaved(key, typed);
     } else {
       const timer = setTimeout(() => this.saveTyped(key), TYPING_PAUSE_MS);
       this.typed.set(key, { ...typed, timer });
+      this.heldChanged();
     }
   }
 
   /**
    * Makes a change of a click, with what was typed before it unless that cannot be saved. Not on the players' board,
-   * shown until the GM's is loaded: the whole thing is sent, and there it is without the texts only for the GM.
+   * shown until the GM's is loaded, nor on one from before the connection dropped: the whole thing is sent, and there
+   * it is without the texts only for the GM, or what another GM wrote since.
    */
   saveEdit<T extends object>(key: string, edit: T, of: EditOf<T>): void {
     if (!this.maySaveTexts()) {
       this.saveTyped(key); // set aside: the click goes without it
     }
-    if (this.board() && !this.boardOfGm()) {
+    const stale = this.connection() === 'connected' && !this.boardFresh();
+    if (this.board() && (stale || !this.boardOfGm())) {
       this.showError(NOT_LOADED);
       return;
     }
-    of.save({ ...this.takeTyped(key)?.edit, ...edit });
+    const typed = this.takeToSave(key);
+    if (typed) {
+      this.noteSent(key, { ...typed, edit: pickFrom({ ...typed.edit, ...edit }, typed.edit) });
+    }
+    of.save({ ...typed?.edit, ...edit });
   }
 
   /** Saves what was typed under the key, if it is not saved yet; what it sends keeps to the pause between sends. */
   saveTyped(key: string): void {
-    const typed = this.takeTyped(key);
+    const typed = this.maySaveTexts() ? this.takeToSave(key) : this.takeTyped(key);
     if (typed && this.maySaveTexts()) {
       const board = this.board();
       if (board && !typed.of.on(board)) {
         this.notices.error(TEXT_DELETED);
       }
+      this.noteSent(key, typed);
       typed.of.save(typed.edit);
     } else if (typed) {
       this.keepUnsaved(key, typed);
     }
   }
 
+  /** As {@link takeTyped}, what of it is to be saved now; nothing when none of it is. */
+  private takeToSave(key: string): Typed | undefined {
+    const typed = this.takeTyped(key);
+    const board = this.board();
+    const thing = board && typed?.of.on(board);
+    if (!typed || !thing) {
+      return typed;
+    }
+    const ours = this.sentTexts.withOurs(key, typed.ours);
+    const edit = withoutEmptied(typed.edit, ours, thing, typed.of);
+    return Object.keys(edit).length ? { ...typed, edit } : undefined;
+  }
+
   private takeTyped(key: string): Typed | undefined {
     const typed = this.typed.get(key);
     clearTimeout(typed?.timer);
-    this.typed.delete(key);
+    if (this.typed.delete(key)) {
+      this.heldChanged();
+    }
     return typed;
+  }
+
+  private heldChanged(): void {
+    this.heldVersion.update((version) => version + 1);
+  }
+
+  /**
+   * What was typed in the thing of the key and is not saved yet, or is on its way: its window goes on
+   * showing that, whatever the board has.
+   */
+  heldOf(key: string): object | null {
+    return this.held().get(key) ?? null;
   }
 
   /** What was typed in the thing of the key and could not be saved; nothing when all of it was. */
@@ -1418,26 +1548,145 @@ export class BoardStore {
     return this.unsaved().get(key)?.edit ?? null;
   }
 
+  /** Why it is not saved. */
+  unsavedWhy(key: string): UnsavedWhy {
+    const unsaved = this.unsaved().get(key);
+    const board = this.board();
+    const thing = board && unsaved?.of.on(board);
+    if (unsaved && thing && this.boardFresh()) {
+      const { edit, ours, of } = unsaved;
+      if (changedByOthers(edit, ours, thing, of)) {
+        return 'changed';
+      }
+    }
+    return unsaved?.why ?? 'away';
+  }
+
   /** The GM saves what could not be saved, in the thing as it is on the board now. */
   saveUnsaved(key: string): void {
     const typed = this.unsaved().get(key);
     if (typed && this.maySaveTexts()) {
+      this.noteSent(key, typed);
       typed.of.save(typed.edit);
-      this.discardUnsaved(key);
+      this.letGo(key);
     }
   }
 
+  /** The GM discards what was not saved. */
   discardUnsaved(key: string): void {
+    const unsaved = this.unsaved().get(key);
+    if (unsaved && unsaved.why !== 'away') {
+      this.discarded.set(key, unsaved);
+    }
+    this.letGo(key);
+  }
+
+  private letGo(key: string): void {
     this.unsaved.update((all) => new Map([...all].filter(([other]) => other !== key)));
   }
 
-  private keepUnsaved(key: string, { edit, of }: Typed): void {
+  private keepUnsaved(key: string, { edit, of, ours }: Typed): void {
     if (!this.unsaved().size) {
       this.showError(TEXT_NOT_SAVED);
     }
     this.unsaved.update((all) =>
-      new Map(all).set(key, { edit: { ...all.get(key)?.edit, ...edit }, of }),
+      new Map(all).set(key, {
+        edit: { ...all.get(key)?.edit, ...edit },
+        of,
+        ours: { ...ours, ...all.get(key)?.ours },
+        sent: all.get(key)?.sent ?? {},
+        why: all.get(key)?.why ?? 'away',
+      }),
     );
+  }
+
+  /** A text is about to be sent: kept until the server is heard to have it. */
+  private noteSent(key: string, { edit, of, ours }: Typed): void {
+    this.discarded.delete(key);
+    const board = this.board();
+    if (board && of.on(board)) {
+      this.sentTexts.add(key, edit, ours, of);
+      this.heldChanged();
+    }
+  }
+
+  /** What the server sends of a thing with texts tells which of those sent from here it has. */
+  private hearTexts(event: BoardEvent): void {
+    for (const [key, thing] of textsIn(event)) {
+      this.sentTexts.heard(key, thing);
+      this.heldChanged();
+      const discarded = this.discarded.get(key);
+      if (discarded && hasOneOf(thing, discarded.sent, discarded.of)) {
+        this.discarded.delete(key);
+        this.late.next({ ...discarded.of.what, name: discarded.of.name(thing) });
+      }
+    }
+  }
+
+  /**
+   * Compares what was sent last over the connection before with the board loaded over this one: what is not there was
+   * lost, and is the GM's to save or discard like what was typed while the board was away (which is newer, and stays).
+   */
+  private findLost(board: BoardState): void {
+    const missing = this.sentTexts.takeMissing((of) => of.on(board));
+    this.heldChanged();
+    if (missing.some(({ gone }) => gone)) {
+      this.notices.error(TEXT_GONE);
+    }
+    const lost = missing.filter(({ gone }) => !gone);
+    if (!lost.length) {
+      return;
+    }
+    this.putUnsaved(lost, 'lost');
+    this.lost.next(lost.map(({ of }) => ({ ...of.what, name: of.name(of.on(board)!) })));
+  }
+
+  /**
+   * What waits to be sent of things with a text that is not saved is not sent after all: the GM saves the text. But what
+   * shows the thing to fewer players is done at once to the thing as the board has it, so that the text saved next goes to them
+   * alone.
+   */
+  private dropWaiting(texts: readonly MissingText<EditOf<object>>[], board: BoardState): void {
+    let dropped = false;
+    for (const { key, of, edit } of texts) {
+      const entry = this.throttles.get(key);
+      const thing = of.on(board);
+      if (entry?.hasPending) {
+        const [change, sent] = [entry.pending as Fields, entry.sent as Fields];
+        const hiding = thing && hidingOf(change, sent, thing);
+        entry.hasPending = false;
+        entry.pending = undefined;
+        if (hiding) {
+          clearTimeout(entry.timer);
+          this.throttles.delete(key); // sent at once, before another GM changes the thing
+          of.save(hiding);
+        }
+        const done: Fields = { ...sent, ...edit, ...hiding };
+        dropped ||= !!thing && Object.keys(change).some((f) => !isSame(change[f], done[f]));
+      }
+    }
+    if (dropped) {
+      this.notices.error('What you changed right after that was not saved either.');
+    }
+  }
+
+  /** Texts that are not on the board become the GM's to save or discard; what they typed since is newer, and stays. */
+  private putUnsaved(texts: readonly MissingText<EditOf<object>>[], why: Unsaved['why']): void {
+    const typing = new Map(texts.map(({ key }) => [key, this.takeTyped(key)]));
+    this.unsaved.update((all) => {
+      const more = new Map(all);
+      for (const { key, edit, of, ours } of texts) {
+        const typed = all.get(key);
+        more.set(key, {
+          edit: { ...edit, ...typed?.edit, ...typing.get(key)?.edit },
+          ours: { ...typing.get(key)?.ours, ...typed?.ours, ...ours },
+          of,
+          sent: { ...typed?.sent, ...edit },
+          why,
+        });
+      }
+      return more;
+    });
   }
 
   /** The board here may not be as the server has it until it is loaded: what was typed on it is not saved by itself. */
@@ -1467,25 +1716,36 @@ export class BoardStore {
     return true;
   }
 
-  /** Lets go of what was typed under the key and not saved, as the thing is deleted; not when that cannot be sent. */
+  /**
+   * Lets go of what was typed under the key and not saved, as the thing is deleted; not when that cannot be sent. Should
+   * the connection be dead, the thing comes back, and the texts sent before are then told to be lost.
+   */
   dropTyped(key: string): void {
     if (this.connection() === 'connected') {
-      this.takeTyped(key);
-      this.discardUnsaved(key);
+      const typed = this.takeTyped(key);
+      if (typed) {
+        this.noteSent(key, typed);
+      }
+      this.sentTexts.deleting(key);
+      this.letGo(key);
     }
   }
 
   private forgetDeleted(key: string): void {
-    this.discardUnsaved(key);
+    this.letGo(key);
     this.notices.error(TEXT_DELETED);
   }
 
   /** Lets go of the texts of a campaign this tab is no longer in, and says so when some were not saved. */
   private forgetTyped(): void {
-    if (this.unsaved().size || this.typed.size) {
+    const unchecked = this.sentUnchecked && this.sentTexts.size > 0;
+    if (this.unsaved().size || this.typed.size || unchecked) {
       this.notices.error('What you typed last was not saved.');
     }
     [...this.typed.keys()].forEach((key) => this.takeTyped(key));
+    this.sentTexts.clear();
+    this.heldChanged();
+    this.discarded.clear();
     this.unsaved.set(new Map());
   }
 
@@ -1494,13 +1754,12 @@ export class BoardStore {
 
   /** Whether a change of the handout made here is waiting to be sent (see {@code HandoutCommands.update}). */
   private handoutEditWaiting(handoutId: string): boolean {
-    return this.throttles.get(`handout/update/${handoutId}`)?.hasPending ?? false;
+    return this.throttles.get(handoutKey(handoutId))?.hasPending ?? false;
   }
 
   /** Whether a change of the note made here is waiting to be sent (see {@link updateNote}). */
   private noteEditWaiting(mapId: string, noteId: string): boolean {
-    const key = `map/${mapId}/note/update/${noteId}`;
-    return this.throttles.get(key)?.hasPending ?? false;
+    return this.throttles.get(noteKey(mapId, noteId))?.hasPending ?? false;
   }
 
   /**
@@ -1584,6 +1843,8 @@ export interface UntaggedStairs {
 interface Throttle {
   /** Where the values go. */
   path: string;
+  /** The latest value sent. */
+  readonly sent: unknown;
   /** The last value set since the latest send, when {@link hasPending}. */
   pending: unknown;
   hasPending: boolean;
@@ -1591,18 +1852,125 @@ interface Throttle {
   timer: ReturnType<typeof setTimeout>;
 }
 
+/** The key a note's edits are kept and throttled under: where they are sent, and the note's id. */
+export function noteKey(mapId: string | undefined, noteId: string): string {
+  return `map/${mapId}/note/update/${noteId}`;
+}
+
+/** As {@link noteKey}, a handout's. */
+export function handoutKey(handoutId: string): string {
+  return `handout/update/${handoutId}`;
+}
+
+/** As {@link noteKey}, a site's. */
+export function siteKey(mapId: string, siteId: string): string {
+  return `map/${mapId}/travel/site/${siteId}`;
+}
+
 /** How the edits of a thing are saved; see {@code BoardStore.holdTyped}. */
-export interface EditOf<T extends object> {
+export interface EditOf<T extends object> extends Unnamed {
+  readonly what: TextThing;
+  /** What the thing is called, for a message about it. */
+  readonly name: (thing: object) => string;
   /** The thing as the board has it; nothing when it is gone. */
   readonly on: (board: BoardState) => object | undefined;
   /** Puts the edit into the thing as it is now, shows that and sends it. */
   readonly save: (edit: T) => void;
 }
 
+/** A thing with texts the GM types, and the map it is on (none for a handout). */
+export interface TextThing {
+  readonly kind: 'note' | 'handout' | 'site';
+  readonly id: string;
+  readonly mapId: string | null;
+}
+
+/** A thing whose text a dropped connection lost, and what it is called. */
+export interface LostText extends TextThing {
+  readonly name: string;
+}
+
+/**
+ * Why a text is not saved: the board was away as it was typed, the connection dropped before it arrived, or the server
+ * refused it; or one of those and the thing has another text by now than it had then.
+ */
+export type UnsavedWhy = 'away' | 'lost' | 'refused' | 'changed';
+
 /** What was typed and not yet saved; see {@code BoardStore.holdTyped}. */
 interface Typed {
   readonly edit: object;
   readonly of: EditOf<object>;
+  readonly ours: OwnTexts;
+}
+
+/** What was typed and could not be saved. */
+interface Unsaved extends Typed {
+  /** What of it was sent, and may be only late, without what was typed since. */
+  readonly sent: object;
+  readonly why: Exclude<UnsavedWhy, 'changed'>;
+}
+
+/** The fields of {@code from} that {@code fields} has. */
+function pickFrom(from: object, fields: object): object {
+  return Object.fromEntries(Object.entries(from).filter(([field]) => field in fields));
+}
+
+/** The fields of a message, by name. */
+type Fields = Readonly<Record<string, unknown>>;
+
+/** Who sees a note or a handout. */
+interface Audience {
+  readonly revealed?: boolean;
+  readonly toAll?: boolean;
+  readonly players?: readonly string[] | null;
+}
+
+/**
+ * What of the change shows the thing to fewer players than what was sent before it; otherwise nothing. It is taken from
+ * those who see it on the board by now, which may not have what was sent yet, and may have another GM's change.
+ */
+function hidingOf(change: Audience, sent: Audience, thing: Audience): Audience | undefined {
+  if (sent.revealed && !change.revealed) {
+    return { revealed: false };
+  }
+  const left = change.players ?? [];
+  const isNarrower =
+    !change.toAll && (sent.toAll || sent.players?.some((id) => !left.includes(id)));
+  if (!isNarrower) {
+    return undefined;
+  }
+  const players = thing.toAll ? left : left.filter((id) => thing.players?.includes(id));
+  return { revealed: !!thing.revealed, toAll: false, players };
+}
+
+/** Whether two values of a field of a message are the same. */
+function isSame(one: unknown, other: unknown): boolean {
+  return JSON.stringify(one) === JSON.stringify(other);
+}
+
+/** Whether one of the texts sent is in the thing. */
+function hasOneOf(thing: object, sent: object, of: Unnamed): boolean {
+  return Object.entries(sent).some(([field, text]) => isSaved(field, text, thing, of));
+}
+
+/** Whether the thing says what was typed, as the server saves it. */
+function isOn(thing: object | undefined, edit: object, of: Unnamed): boolean {
+  return !!thing && Object.entries(edit).every(([field, text]) => isSaved(field, text, thing, of));
+}
+
+/** The things with texts that the event brings, by the keys their edits are kept under. */
+function textsIn(event: BoardEvent): [string, object][] {
+  switch (event.type) {
+    case 'NOTE_UPDATED':
+      return [[noteKey(event.mapId, event.note.id), event.note]];
+    case 'HANDOUT_UPDATED':
+    case 'HANDOUT_OPENED':
+      return [[handoutKey(event.handout.id), event.handout]];
+    case 'TRAVEL_CHANGED':
+      return (event.travelChange.sites ?? []).map((site) => [siteKey(event.mapId, site.id), site]);
+    default:
+      return [];
+  }
 }
 
 /** The token, note or object the event moves, if it does. */

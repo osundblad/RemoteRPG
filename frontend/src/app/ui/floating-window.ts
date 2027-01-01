@@ -17,7 +17,8 @@ import { fitInViewport } from './viewport';
 /**
  * A window floating over the page (a note, a sheet, the hand-drawn picture of the map): a title bar with its name,
  * the actions given to it and a close button, then the window's content. It is dragged by its title bar, and kept
- * inside the browser window, also when that changes size.
+ * inside the browser window, also when that changes size, and when the window was resized by its corner (where its
+ * styles let it be).
  *
  * The element itself is the window ({@code .window.floating}, fixed and laid out as a column), so the component using
  * it sizes it with its own styles. Elements marked {@code windowAction} go in the title bar, before the close button;
@@ -38,6 +39,7 @@ import { fitInViewport } from './viewport';
     '[style.top.px]': 'y()',
     '[style.z-index]': 'zIndex()',
     '(window:resize)': 'keepInView()',
+    '(pointerdown)': 'pressed()',
   },
   template: `
     <div class="titlebar" (pointerdown)="startDrag($event)">
@@ -119,7 +121,10 @@ export class FloatingWindow {
       this.y.set(untracked(this.startY));
     });
     afterNextRender(() => this.keepInView());
-    inject(DestroyRef).onDestroy(() => this.endDrag());
+    inject(DestroyRef).onDestroy(() => {
+      this.endDrag();
+      document.removeEventListener('pointerup', this.onPressEnd);
+    });
   }
 
   /**
@@ -142,6 +147,14 @@ export class FloatingWindow {
     document.addEventListener('pointerup', this.onDragEnd);
     document.addEventListener('pointercancel', this.onDragEnd);
   }
+
+  /** A press anywhere on the window may be the start of resizing it, which the browser does by itself. */
+  protected pressed(): void {
+    document.addEventListener('pointerup', this.onPressEnd, { once: true });
+  }
+
+  /** The window may have been made larger than there is room for where it is. */
+  private readonly onPressEnd = (): void => this.keepInView();
 
   /** The pointer dragging the title bar moved: the window follows it. */
   private readonly onDragMove = (event: PointerEvent): void => {

@@ -42,6 +42,8 @@ describe('BoardNotes', () => {
         ...provideBoardStore({
           ...{ updateNote, removeNote, flushNoteUpdate, typeNote, leaveNote, settleUnsaved },
           unsavedOf: (id: string) => (id === 'b' ? { title: 'Brid' } : null),
+          heldOf: () => null,
+          unsavedWhy: () => 'away',
           allSaved: (id: string) => id !== 'b',
           maySaveTexts: () => true,
           boardOfGm,
