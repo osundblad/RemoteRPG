@@ -101,6 +101,8 @@ class RoutesHttpTests {
             "POST /api/admin/sessions/{sessionId}/images/delete-unused",
             "POST /api/admin/sessions/{sessionId}/images/import",
             "POST /api/admin/sessions/{sessionId}/images/merge-duplicates",
+            "POST /api/admin/sessions/{sessionId}/images/{imageId}/original/{originalId}",
+            "POST /api/admin/sessions/{sessionId}/images/{imageId}/smaller",
             "GET /api/admin/sessions/{sessionId}/new-owners",
             "PUT /api/admin/sessions/{sessionId}/name",
             "PUT /api/admin/sessions/{sessionId}/owner",
@@ -411,7 +413,7 @@ class RoutesHttpTests {
     @Test
     void everyRouteIsKnown_noneLost() {
         assertThat(routes()).map(Route::name).containsExactlyInAnyOrderElementsOf(ROUTES);
-        assertThat(ROUTES).hasSize(206).containsAll(OPEN);
+        assertThat(ROUTES).hasSize(208).containsAll(OPEN);
     }
 
     /**
@@ -821,6 +823,10 @@ class RoutesHttpTests {
                     new Refused("an image's data", path -> MockMvcRequestBuilders.get(path + image + "/data"),
                             MANAGE),
                     new Refused("delete an image", path -> MockMvcRequestBuilders.delete(path + image), MANAGE),
+                    new Refused("make an image smaller", path -> MockMvcRequestBuilders.multipart(path + image + "/smaller")
+                            .file(new MockMultipartFile("file", "a.png", "image/png", new byte[]{1})), MANAGE),
+                    new Refused("put an original back", path -> MockMvcRequestBuilders.post(path + image + "/original/"
+                            + UUID.randomUUID()), MANAGE),
                     new Refused("merge duplicates",
                             path -> MockMvcRequestBuilders.post(path + "/images/merge-duplicates"), MANAGE));
             return routes.stream().map(route -> DynamicTest.dynamicTest(route.name(), () -> {

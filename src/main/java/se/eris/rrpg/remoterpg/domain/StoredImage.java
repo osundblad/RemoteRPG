@@ -86,6 +86,11 @@ public class StoredImage extends NewEntity {
         return type(type, floor);
     }
 
+    public void setType(ImageType type) {
+        this.type = storedAs(type);
+        this.floor = type == ImageType.FLOOR;
+    }
+
     /** The type a picture of this type is stored with. */
     public static ImageType storedAs(ImageType type) {
         return type == ImageType.FLOOR ? ImageType.BACKGROUND : type;

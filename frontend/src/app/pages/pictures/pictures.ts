@@ -1,5 +1,7 @@
 import { CampaignPicture, ImageInfo, ImageType, PictureUse } from '../../core/models';
 import { listed } from '../../core/words';
+import { LARGE_BYTES, LARGE_MAP_BYTES } from '../../uploads/picture-uploads.service';
+import { HEAVY_TOKEN_BYTES } from '../../tokens/shrink-picture';
 import { NUMBERED_ORDER } from '../../core/name-order';
 
 /** The kinds of pictures, each a tab of the Pictures page, in the order of the tabs. */
@@ -290,4 +292,46 @@ function names(uses: readonly PictureUse[]): string {
     return listed(all);
   }
   return `${all.slice(0, NAMES_SHOWN).join(', ')} and ${all.length - NAMES_SHOWN} more`;
+}
+
+/** What shows a picture as a token does, no larger than one. */
+const OF_TOKENS: ReadonlySet<PictureUse['kind']> = new Set(['TOKEN', 'CREATURE', 'PARTY']);
+
+/**
+ * How the picture would be made smaller: to a token's size, or with the pixels it has when its file is larger than
+ * {@code large} bytes. What shows it decides, not only its kind: a map's picture keeps its pixels, as what was lined up
+ * with it would no longer be, and so does a token's that is a handout too, which may be read.
+ */
+export function shrinkingOf(picture: CampaignPicture): { large: number } | 'TOKEN' {
+  if (picture.type === 'TOKEN' && picture.uses.every((u) => OF_TOKENS.has(u.kind))) {
+    return 'TOKEN';
+  }
+  const isMap = picture.uses.some((u) => u.kind === 'BACKGROUND' || u.kind === 'PAINTED_OVER');
+  const mayBeMap =
+    picture.type === 'BACKGROUND' && !picture.uses.some((u) => u.kind === 'CAMPAIGN');
+  return { large: isMap || mayBeMap ? LARGE_MAP_BYTES : LARGE_BYTES };
+}
+
+/** Whether the picture is the original of one made smaller: nothing shows it, and its name says so. */
+function isOriginal(picture: CampaignPicture): boolean {
+  return isUnused(picture) && picture.name.endsWith(' (original)');
+}
+
+/**
+ * Whether the picture is larger than it would be uploaded today: its file, or a token's pixels ({@code tokenSize}). A
+ * GIF, which mostly moves, the app's own textures, and the original of one made smaller are left as they are.
+ */
+export function isLarge(picture: CampaignPicture, tokenSize: number): boolean {
+  const { size = 0, width, height } = picture;
+  if (picture.builtin || picture.contentType === 'image/gif' || isOriginal(picture)) {
+    return false;
+  }
+  const how = shrinkingOf(picture);
+  if (how !== 'TOKEN') {
+    return size > how.large;
+  }
+  return (
+    size > HEAVY_TOKEN_BYTES ||
+    (width !== null && height !== null && Math.min(width, height) > tokenSize)
+  );
 }

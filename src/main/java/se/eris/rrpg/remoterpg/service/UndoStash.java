@@ -269,6 +269,12 @@ public class UndoStash {
             return new Picture(ImageReferences.replacing(replaced, imageId), scale, offsetX, offsetY, merged);
         }
 
+        /** Whether it is of the picture, or of a board left with it. */
+        boolean shows(UUID otherImageId) {
+            return otherImageId.equals(imageId)
+                    || board != null && board.left() != null && otherImageId.equals(board.left().imageId());
+        }
+
         /** The same without the fog state kept with the board, which putting it back then starts over. */
         @NonNull Picture withoutFog() {
             return board == null || board.fog() == null ? this : new Picture(imageId, scale, offsetX, offsetY,
@@ -582,6 +588,19 @@ public class UndoStash {
                 deleted.picture = picture.replacing(replaced);
             }
         }
+    }
+
+    /**
+     * Whether something but a token that undo can bring back shows the campaign's picture: a map, an object, a floor or
+     * a handout.
+     */
+    synchronized boolean showsBesidesTokens(UUID sessionId, UUID imageId) {
+        return byUndoId.values().stream().filter(deleted -> deleted.sessionId.equals(sessionId))
+                .anyMatch(deleted -> deleted.picture != null && deleted.picture.shows(imageId)
+                        || deleted.objects.stream().anyMatch(object -> imageId.equals(object.getImageId())
+                        || imageId.equals(object.getOverheadImageId()))
+                        || deleted.floors.stream().anyMatch(floor -> imageId.equals(floor.getImageId()))
+                        || deleted.handouts.stream().anyMatch(handout -> imageId.equals(handout.getImageId())));
     }
 
     /**

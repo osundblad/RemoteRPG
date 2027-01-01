@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ImageInfo } from '../../core/models';
+import { CampaignPicture, ImageInfo, PictureUse } from '../../core/models';
 import { picture, pictureUse as use } from '../../../testing/pictures';
 import {
   byFolder,
@@ -7,6 +7,7 @@ import {
   fileType,
   filterPictures,
   freedBytes,
+  isLarge,
   isUnused,
   sameFileAs,
   sortPictures,
@@ -220,5 +221,39 @@ describe('useGroups', () => {
       { title: 'No map', hidden: false, lines: ['1 token: Unnamed'] },
       { title: 'Handout', hidden: false, lines: ['Letter'] },
     ]);
+  });
+});
+
+describe('isLarge', () => {
+  const MB = 1024 * 1024;
+  const shown = (kind: PictureUse['kind']) => ({ uses: [use(kind, 'It', 'Cave')] });
+
+  it.each([
+    ["a token's pixels", { width: 900, height: 300 }, true],
+    ["a token's pixels within the size", { width: 900, height: 256 }, false],
+    ["a token's file", { size: 400_000 }, true],
+    [
+      'a token under a map, by its pixels',
+      { width: 900, height: 900, ...shown('BACKGROUND') },
+      false,
+    ],
+    ['a token painted over, by its file', { size: 6 * MB, ...shown('PAINTED_OVER') }, true],
+    [
+      'a token that is a handout too, by its pixels',
+      { width: 900, height: 900, ...shown('HANDOUT') },
+      false,
+    ],
+    ['a creature of the campaign', { width: 900, height: 900, ...shown('CREATURE') }, true],
+    ['the original of one made smaller', { name: 'P (original)', width: 900, height: 900 }, false],
+    ['an object', { type: 'OBJECT', size: 2 * MB }, true],
+    ['an object of many pixels', { type: 'OBJECT', width: 4000, height: 4000 }, false],
+    ['a map', { type: 'BACKGROUND', size: 2 * MB }, false],
+    ['a heavy map', { type: 'BACKGROUND', size: 6 * MB }, true],
+    ["the campaign's picture", { type: 'BACKGROUND', size: 2 * MB, ...shown('CAMPAIGN') }, true],
+    ['a GIF', { contentType: 'image/gif', size: 6 * MB }, false],
+    ["one of the app's textures", { type: 'FLOOR', size: 6 * MB, builtin: 'planks@1' }, false],
+    ['one of a size not known', { width: null, height: null, size: undefined }, false],
+  ] as [string, Partial<CampaignPicture>, boolean][])('%s', (_, extra, large) => {
+    expect(isLarge(picture('p', 'P', extra), 256)).toBe(large);
   });
 });

@@ -13,10 +13,10 @@ import java.util.UUID;
 
 /**
  * The campaigns' pictures that were asked about, kept in memory: that a campaign has a picture, and the picture's
- * content type and type, which never change while the picture is there. So putting a token, an object or a handout with a
+ * content type and type, which change only when a smaller picture takes its place ({@link ImageService#makeSmaller}). So putting a token, an object or a handout with a
  * picture on the board, and a browser asking whether the picture it keeps is still good, ask the database nothing
  * after the first time. Only that a picture is there is kept, never that it is not: a new picture is found when asked
- * about. Whoever deletes a picture says so ({@link #deleted}), and what is kept of its campaign is read again. The
+ * about. Whoever deletes a picture, or changes its type, says so ({@link #deleted}), and what is kept of its campaign is read again. The
  * {@value #MAX_KEPT} asked about last are kept, of all campaigns together.
  */
 @Component
@@ -93,7 +93,7 @@ public class KnownPictures {
     }
 
     /**
-     * Pictures of the campaign were deleted, or the campaign was, and that has committed: nothing kept of the
+     * Pictures of the campaign were deleted or got another type, or the campaign was deleted, and that has committed: nothing kept of the
      * campaign's pictures counts any longer.
      */
     public void deleted(UUID sessionId) {

@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { firstValueFrom, Observable } from 'rxjs';
 import {
   AccountDeletionPreview,
   AdminLimit,
@@ -287,6 +287,39 @@ export class AdminApiService {
   mergeDuplicateImages(sessionId: string): Observable<{ merged: number }> {
     return this.http.post<{ merged: number }>(
       `/api/admin/sessions/${sessionId}/images/merge-duplicates`,
+      {},
+    );
+  }
+
+  /** A picture of the campaign as a file, named as the picture. The server permits game masters only. */
+  async imageFile(sessionId: string, image: ImageInfo): Promise<File> {
+    const blob = await firstValueFrom(
+      this.http.get(this.adminImageUrl(sessionId, image.id), { responseType: 'blob' }),
+    );
+    return new File([blob], image.name, { type: image.contentType });
+  }
+
+  /**
+   * Puts a smaller file of a picture in its place: everything that showed the picture shows the new one, whose id this
+   * gives, and the original stays, unused, under a name that says so. The server permits game masters only.
+   */
+  makeImageSmaller(
+    sessionId: string,
+    imageId: string,
+    file: File,
+  ): Observable<{ imageId: string; originalId: string }> {
+    const body = new FormData();
+    body.append('file', file);
+    return this.http.post<{ imageId: string; originalId: string }>(
+      `/api/admin/sessions/${sessionId}/images/${imageId}/smaller`,
+      body,
+    );
+  }
+
+  /** Takes that back: the original in the smaller picture's place, which is deleted. */
+  putOriginalImageBack(sessionId: string, imageId: string, originalId: string): Observable<void> {
+    return this.http.post<void>(
+      `/api/admin/sessions/${sessionId}/images/${imageId}/original/${originalId}`,
       {},
     );
   }

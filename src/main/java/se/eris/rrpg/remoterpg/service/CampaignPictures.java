@@ -48,7 +48,8 @@ public class CampaignPictures {
         List<ImageDto> listed = images.describeNewestFirstBySessionId(sessionId);
         Map<UUID, List<PictureUse>> uses = references.all(sessionId);
         Map<UUID, ImageDimensions.Dimensions> measured = dimensions.of(listed.stream().map(ImageDto::dataId).toList());
-        return new CampaignPicturesDto(session.getName(), listed.stream().map(image -> {
+        return new CampaignPicturesDto(session.getName(), session.getRules().tokenPictureSize(),
+                listed.stream().map(image -> {
             ImageDimensions.Dimensions size = image.dataId() == null ? null : measured.get(image.dataId());
             return CampaignPictureDto.of(image, size == null ? null : size.width(), size == null ? null : size.height(),
                     uses.getOrDefault(image.id(), List.of()));

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { setupHttp } from '../../testing/http';
 import { AdminApiService } from './admin-api.service';
 import { setTabParticipant } from './tab-login';
+import { ImageInfo } from './models';
 
 describe('AdminApiService', () => {
   afterEach(() => {
@@ -123,5 +124,25 @@ describe('AdminApiService', () => {
     api.importImages('s1', file, 'OBJECT').subscribe();
 
     http.expectOne('/api/admin/sessions/s1/images/import?type=OBJECT');
+  });
+  it('reads a picture as a file, puts a smaller one in its place, and takes that back', async () => {
+    const { api, http } = setup();
+    const waiting = api.imageFile('s1', {
+      id: 'i1',
+      name: 'Orc',
+      contentType: 'image/png',
+    } as ImageInfo);
+    http
+      .expectOne((r) => r.url.startsWith('/api/admin/sessions/s1/images/i1/data'))
+      .flush(new Blob(['png']));
+    const file = await waiting;
+    expect([file.name, file.type, file.size]).toEqual(['Orc', 'image/png', 3]);
+
+    api.makeImageSmaller('s1', 'i1', file).subscribe();
+    const sent = http.expectOne('/api/admin/sessions/s1/images/i1/smaller').request;
+    expect((sent.body as FormData).get('file')).toBeInstanceOf(File);
+
+    api.putOriginalImageBack('s1', 'i2', 'i1').subscribe();
+    http.expectOne('/api/admin/sessions/s1/images/i2/original/i1');
   });
 });

@@ -11,7 +11,8 @@ import { LimitsService } from '../../core/limits';
 /**
  * The selected picture in the Pictures page's side pane: large, with its name to change (Enter or leaving the field
  * saves it, Escape puts it back), what it is (folder, kind, pixels, file, when it was added, whether other pictures
- * show the same file), everything that shows it map by map, and Delete when nothing does. The page saves and deletes.
+ * show the same file), everything that shows it map by map, Make smaller when it is large, and Delete when nothing shows
+ * it. The page does what they say.
  */
 @Component({
   selector: 'app-picture-details',
@@ -87,6 +88,16 @@ import { LimitsService } from '../../core/limits';
       </ul>
     }
 
+    @if (large()) {
+      <button
+        type="button"
+        [disabled]="shrinking()"
+        title="A smaller file takes its place everywhere, and the original stays as an unused picture"
+        (click)="shrink.emit()"
+      >
+        {{ shrinking() ? 'Making smaller...' : 'Make smaller' }}
+      </button>
+    }
     @if (unused()) {
       <button
         type="button"
@@ -175,6 +186,10 @@ export class PictureDetails {
   readonly saving = input(false);
   /** Whether it is being deleted. */
   readonly deleting = input(false);
+  /** Whether it is larger than it would be uploaded today, and can be made smaller. */
+  readonly large = input(false);
+  /** Whether it is being made smaller. */
+  readonly shrinking = input(false);
   /** Why the last rename or deletion failed, shown under the name. */
   readonly error = input<string | null>(null);
 
@@ -182,6 +197,8 @@ export class PictureDetails {
   readonly renamed = output<string>();
   /** Delete pressed (the page asks first). */
   readonly delete = output<void>();
+  /** Make smaller pressed (the page does it). */
+  readonly shrink = output<void>();
 
   /** The name as it is being typed. */
   protected readonly draft = signal('');
