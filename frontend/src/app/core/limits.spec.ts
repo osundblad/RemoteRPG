@@ -3,7 +3,15 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ChangeNameDialog } from '../pages/home/change-name-dialog';
-import { BUILT_IN_LIMITS, Limits, limitsFrom, limitsInterceptor, LimitsService } from './limits';
+import {
+  BUILT_IN_LIMITS,
+  BUILT_IN_TRASH_DAYS,
+  daysText,
+  Limits,
+  limitsFrom,
+  limitsInterceptor,
+  LimitsService,
+} from './limits';
 
 describe('limitsFrom', () => {
   it('takes the limits told, and keeps the built-in ones for the rest', () => {
@@ -52,6 +60,19 @@ describe('LimitsService', () => {
       cache: 'no-store',
       credentials: 'omit',
     });
+  });
+
+  it('has the days in the trash, those told once the server has answered', async () => {
+    const { service } = answering(async () =>
+      Response.json({ campaignTrashDays: 90, libraryTrashDays: 0 }),
+    );
+    expect(service.trashDays()).toEqual(BUILT_IN_TRASH_DAYS);
+
+    await service.load();
+
+    expect(service.trashDays()).toEqual({ ...BUILT_IN_TRASH_DAYS, campaignTrashDays: 90 });
+    expect(service.limits()).toEqual(BUILT_IN_LIMITS);
+    expect([daysText(1), daysText(90)]).toEqual(['1 day', '90 days']);
   });
 
   it.each([

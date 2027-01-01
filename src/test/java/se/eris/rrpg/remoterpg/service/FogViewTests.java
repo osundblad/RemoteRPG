@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.service;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
+import se.eris.rrpg.remoterpg.config.FogProperties;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.domain.BoardPoint;
 import se.eris.rrpg.remoterpg.domain.FogState;
@@ -70,7 +71,7 @@ class FogViewTests {
                 new FloorCache(play.state()));
         fog = new FogService(maps, states, events, play.transactions(),
                 new FogThreads(Runnable::run, Runnable::run, Runnable::run, Runnable::run, play.order(),
-                        play.state(), NO_SIGN_IN), caches, play.state(),
+                        play.state(), NO_SIGN_IN, FogProperties.DEFAULTS), caches, play.state(),
                 new LightChanges(events), undo);
     }
 

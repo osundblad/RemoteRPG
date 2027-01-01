@@ -60,6 +60,15 @@ export async function playerRules(page: Page) {
   return page.getByRole('dialog', { name: 'What players may do' });
 }
 
+/**
+ * Closes what players may do, and waits until it is gone: the button still says it is open until the page is drawn
+ * again, and {@link playerRules} would take it for open.
+ */
+export async function closePlayerRules(page: Page) {
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog', { name: 'What players may do' })).toHaveCount(0);
+}
+
 /** The GM picks which PCs players move: No PCs (their moves paused), Own PCs or All PCs. */
 export async function pcMoves(gm: Page, moves: 'No PCs' | 'Own PCs' | 'All PCs') {
   await (await playerRules(gm)).getByRole('radio', { name: moves }).check({ force: true });

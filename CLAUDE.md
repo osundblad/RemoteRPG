@@ -116,8 +116,9 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
   when in doubt the owner decides in the session. One the owner calls urgent in the session waits only for such a fix
   that is pushed, or reviewed and about to be, and for another urgent one already open. As the owner's fix of a
   deployed hole, one that puts `main`'s checks right, or the pull request they called urgent in the session, is
-  pushed, the open one is made a draft and it goes in its place. Anyone else's, Dependabot's too, stand outside this:
-  no pull request waits for them.
+  pushed, the open one is made a draft and it goes in its place. A fix of Low holes only need not go first: it waits
+  for the owner's open pull request, which is not made a draft for it, and stays unpushed meanwhile. Anyone else's,
+  Dependabot's too, stand outside this: no pull request waits for them.
 - Everything reaches `main` through a pull request: the repository's ruleset "main via PRs" blocks pushing to it,
   force pushes and deleting it, for everyone, and requires the CI's checks, the `security-review` status and a branch
   up to date with `main`, and the ruleset "signed commits" refuses an unverified commit on any branch, and "lowercase

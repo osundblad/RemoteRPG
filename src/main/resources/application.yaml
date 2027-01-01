@@ -111,6 +111,29 @@ rrpg:
     flush-delay: 30s
     # How long a campaign nobody uses stays in memory, once everything of it is written.
     campaign-idle: 30m
+    # About how much of all campaigns' dice and fight logs waits to be written, before what comes is no longer kept
+    # in them (at most twice this, when many campaigns have a little each): it fills while the database is away.
+    # From half of it on the logs are written at once. From 4MB to 256MB, and more than the
+    # default only up to a sixteenth of the memory the app may use.
+    logs-in-memory: 32MB
+  fog:
+    # How many threads work out what is in view and lit in the background, and as many more for the maps that take
+    # long. More let more campaigns be worked out at once, and leave fewer processors to the rest. From 2.
+    threads: 2
+    # How many do it for what requests ask for; half the processors (at least 2) unless set.
+    # request-threads: 4
+  websocket:
+    # How much one connection may send at once, and how much a second after that; what is more waits. The app sends
+    # far less. From 256KB to 1GB.
+    read-pace: 2MB
+  campaigns:
+    # How long a deleted campaign can be restored from the trash, in whole days (1d or more). A shorter time counts for
+    # those in it already too: what has been there for longer is deleted for good within the hour. Other than 30 days,
+    # change the terms of use (TERMS.md) too, which say it.
+    trash-time: 30d
+  library:
+    # The same for a picture deleted from the image library.
+    trash-time: 7d
   # The address people reach the server at (https://rpg.example.com), for links in messages from the server: the
   # Telegram message telling the admins that someone new waits for approval. Empty leaves the links out.
   public-url: ${RRPG_PUBLIC_URL:}

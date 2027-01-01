@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.ws;
 
 import org.jspecify.annotations.Nullable;
+import org.springframework.util.unit.DataSize;
 
 import java.io.IOException;
 import java.util.concurrent.locks.LockSupport;
@@ -17,10 +18,15 @@ import java.util.function.LongSupplier;
  */
 final class ReadingPace {
 
-    /** How many bytes a connection may send at once: many times what the app sends as it connects. */
-    static final long AT_ONCE = 2L * 1024 * 1024;
-    /** How many bytes a second it may send after that: many times what the app sends in the busiest play. */
-    static final long A_SECOND = 2L * 1024 * 1024;
+    /**
+     * The setting for how many bytes a connection may send at once, and how many a second after that, with what it is
+     * unless set: many times what the app sends as it connects, and in the busiest play.
+     */
+    static final String SETTING = "${rrpg.websocket.read-pace:2MB}";
+    /** The largest command (128 KB) takes half a second then; with far less, what it owes might never be made up. */
+    private static final DataSize SLOWEST = DataSize.ofKilobytes(256);
+    /** More would overflow what is counted, and is no pace. */
+    private static final DataSize FASTEST = DataSize.ofGigabytes(1);
     /** What each piece read counts besides its bytes, as reading one takes time however short it is, a ping's too. */
     static final long PIECE_BYTES = 1024;
 
@@ -53,8 +59,10 @@ final class ReadingPace {
 
     private final LongSupplier nanos;
     private final ReadingWork.Share share;
+    /** How many bytes may be sent at once, and how many a second after that. */
+    private final long pace;
     /** What may be sent now; below zero for what was sent ahead of its time. */
-    private long left = AT_ONCE;
+    private long left;
     /** The work of the commands read since the last piece was counted. */
     private long commands;
     /** Up to when the time has been counted into what is left. */
@@ -74,18 +82,28 @@ final class ReadingPace {
     /** The thread that waits before it reads on, if any. */
     private volatile @Nullable Thread waiting;
 
-    /** That of a connection whose participant has the share. */
-    ReadingPace(ReadingWork.Share share) {
-        this(share, System::nanoTime);
+    /** That of a connection whose participant has the share, and which may send {@code pace} bytes a second. */
+    ReadingPace(ReadingWork.Share share, long pace) {
+        this(share, pace, System::nanoTime);
     }
 
     /** One that reads the time from {@code nanos}, as {@link System#nanoTime} gives it. */
-    ReadingPace(ReadingWork.Share share, LongSupplier nanos) {
+    ReadingPace(ReadingWork.Share share, long pace, LongSupplier nanos) {
         this.share = share;
+        this.pace = pace;
+        this.left = pace;
         this.nanos = nanos;
         this.at = nanos.getAsLong();
         this.since = at;
         this.lastBreak = at;
+    }
+
+    /** The bytes a second of the setting; the app does not start with one that is none. */
+    static long requirePace(DataSize pace) {
+        if (pace.compareTo(SLOWEST) < 0 || pace.compareTo(FASTEST) > 0) {
+            throw new IllegalArgumentException("rrpg.websocket.read-pace must be from 256KB to 1GB");
+        }
+        return pace.toBytes();
     }
 
     /**
@@ -134,14 +152,14 @@ final class ReadingPace {
         // No more than what fills it: a connection idle for hours would overflow the product
         long passed = Math.min(now - at, 2 * SECOND);
         at = now;
-        left = Math.min(AT_ONCE, left + passed * A_SECOND / SECOND) - bytes;
+        left = Math.min(pace, left + passed * pace / SECOND) - bytes;
         long work = Math.min(now - since, MOST_OF_A_PIECE) + commands;
         since = now;
         commands = 0;
         if (ended) {
             workAfterTheEnd += work;
         }
-        return Math.max(0, Math.max(-left * SECOND / A_SECOND, share.done(work)));
+        return Math.max(0, Math.max(-left * SECOND / pace, share.done(work)));
     }
 
     /**

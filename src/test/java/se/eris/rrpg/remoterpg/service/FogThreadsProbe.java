@@ -1,6 +1,7 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.springframework.test.util.ReflectionTestUtils;
+import se.eris.rrpg.remoterpg.config.FogProperties;
 
 import java.time.Duration;
 import java.util.ArrayDeque;
@@ -36,7 +37,7 @@ public final class FogThreadsProbe {
         try (ExecutorService callers = Executors.newVirtualThreadPerTaskExecutor()) {
             UUID me = UUID.randomUUID();
             Deque<SharedPlaces.Place> mine = new ArrayDeque<>();
-            for (int i = 0; i < FogThreads.REQUESTS_AT_ONCE; i++) {
+            for (int i = 0; i < FogProperties.DEFAULTS.requestThreads(); i++) {
                 SharedPlaces.Place place = free.takeWithin(me, Duration.ofSeconds(10));
                 assertThat(place).isNotNull();
                 mine.add(place);

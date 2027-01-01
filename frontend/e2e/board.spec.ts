@@ -4,6 +4,7 @@ import {
   snapshotOf,
   addBlankMap,
   playerRules,
+  closePlayerRules,
   pcMoves,
   personListed,
   show,
@@ -195,7 +196,7 @@ async function gmAndAlice(browser: Browser, campaign: string) {
   const rules = await playerRules(gm);
   await rules.getByLabel('Players can add PCs').uncheck();
   await rules.getByLabel('Players can draw').uncheck();
-  await gm.keyboard.press('Escape');
+  await closePlayerRules(gm);
   await expect
     .poll(async () => (await boardOf(player)).settings)
     .toMatchObject({ playersMoveAnyPc: false, playersAddTokens: false, playersDraw: false });
@@ -372,7 +373,7 @@ test('the GM lets players move all PCs, pauses their moves, and lets them add PC
   await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(1);
   const free = (await boardOf(player)).tokens.find((t: { label: string }) => t.label === 'Free');
   await pcMoves(gm, 'All PCs');
-  await gm.keyboard.press('Escape');
+  await closePlayerRules(gm);
   await expect.poll(async () => (await boardOf(player)).settings.playersMoveAnyPc).toBe(true);
   const freeX = async () =>
     (await boardOf(gm)).tokens.find((t: { label: string }) => t.label === 'Free').x;
@@ -388,7 +389,7 @@ test('the GM lets players move all PCs, pauses their moves, and lets them add PC
 
   // With the players' moves paused (No PCs), the PC stays put, and the player is told why.
   await pcMoves(gm, 'No PCs');
-  await gm.keyboard.press('Escape');
+  await closePlayerRules(gm);
   await expect.poll(async () => (await boardOf(player)).settings.playersFrozen).toBe(true);
   const pausedAt = await freeX();
   await dragFree();
@@ -400,13 +401,13 @@ test('the GM lets players move all PCs, pauses their moves, and lets them add PC
   ).toBeVisible();
   expect(await freeX()).toBe(pausedAt);
   await pcMoves(gm, 'All PCs');
-  await gm.keyboard.press('Escape');
+  await closePlayerRules(gm);
   await expect.poll(async () => (await boardOf(player)).settings.playersFrozen).toBe(false);
 
   // Players cannot add tokens until the GM allows it; then the token is theirs automatically.
   await expect(player.getByRole('button', { name: 'New PC' })).toHaveCount(0);
   await (await playerRules(gm)).getByLabel('Players can add PCs').check();
-  await gm.keyboard.press('Escape');
+  await closePlayerRules(gm);
   await player.getByRole('button', { name: 'New PC' }).click();
   await expect(player.getByRole('button', { name: 'Add to board' })).toBeVisible();
   await player.getByLabel('Name', { exact: true }).fill('Pip');
@@ -449,7 +450,7 @@ test('GM and player draw on a shared board, and each erases and clears what they
 
   // Players can draw too; their drawings are marked as theirs.
   await (await playerRules(gm)).getByLabel('Players can draw').check();
-  await gm.keyboard.press('Escape');
+  await closePlayerRules(gm);
   await show(player, 'Draw');
   await expect(player.getByRole('button', { name: 'Draw', exact: true })).toBeVisible();
   const clearPlayers = player.getByRole('button', { name: 'Clear player drawings' });
@@ -814,7 +815,7 @@ test('a player edits the name, description and color of the token they control',
 
   // While players may add tokens, she may also delete her own from the list.
   await (await playerRules(gm)).getByLabel('Players can add PCs').check();
-  await gm.keyboard.press('Escape');
+  await closePlayerRules(gm);
   await expect.poll(async () => (await boardOf(player)).settings.playersAddTokens).toBe(true);
   await show(player, 'PCs/NPCs');
   // It goes at once, with Undo offered to bring it back.
@@ -841,7 +842,7 @@ test('a player edits the name, description and color of the token they control',
   await gm.getByRole('button', { name: 'Add to board' }).click();
   await expect.poll(async () => (await boardOf(player)).tokens.length).toBe(1);
   await (await playerRules(gm)).getByLabel('Players can add PCs').uncheck();
-  await gm.keyboard.press('Escape');
+  await closePlayerRules(gm);
   await expect.poll(async () => (await boardOf(player)).settings.playersAddTokens).toBe(false);
   await selectOnBoard(player, 'Alice', 'Alice (PC): double-click to edit');
   await expect(player.getByRole('button', { name: 'Delete Alice' })).toHaveCount(0);

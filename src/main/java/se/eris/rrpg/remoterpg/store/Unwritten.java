@@ -63,6 +63,16 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
             return changes.size() + statements.size();
         }
 
+        /** The play state alone. */
+        OfCampaign withoutLogs() {
+            return new OfCampaign(campaign, saved, maybe, next, changes, List.of());
+        }
+
+        /** About how many characters the statements take in the file. */
+        long logsInFile() {
+            return statements.stream().mapToLong(Unwritten::inFile).sum();
+        }
+
         /** Whether there is a save it may be put back on; not so for what the database refused. */
         boolean goesOnFromASave() {
             return saved != null || !maybe.isEmpty();
@@ -99,6 +109,42 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
     /** How many changes and statements there are. */
     int size() {
         return campaigns.stream().mapToInt(OfCampaign::size).sum();
+    }
+
+    /** The play state alone, without the logs. */
+    Unwritten withoutLogs() {
+        return new Unwritten(schema, campaigns.stream().map(OfCampaign::withoutLogs)
+                .filter(of -> of.size() > 0 || of.goesOnFromASave()).toList());
+    }
+
+    /** With the logs of as many campaigns as have room in so many characters of the file, and the play state of all. */
+    Unwritten withLogsWithin(long most) {
+        List<OfCampaign> within = new ArrayList<>();
+        long room = most;
+        for (OfCampaign of : campaigns) {
+            long logs = of.logsInFile();
+            within.add(logs <= room ? of : of.withoutLogs());
+            room -= logs <= room ? logs : 0;
+        }
+        return new Unwritten(schema, within);
+    }
+
+    boolean hasLogs() {
+        return campaigns.stream().anyMatch(of -> !of.statements().isEmpty());
+    }
+
+    /** The statement with its values; a value that is no text, and the names around them all, are short. */
+    private static long inFile(LaterWrite statement) {
+        long characters = 50 + statement.sql().length();
+        for (Object arg : statement.args()) {
+            characters += arg instanceof String text ? inFile(text) : 60;
+        }
+        return characters;
+    }
+
+    /** A character that is not plain ASCII, or that JSON escapes, takes up to six. */
+    private static long inFile(String text) {
+        return 3 + text.chars().mapToLong(c -> c < ' ' || c > '~' || c == '"' || c == '\\' ? 6 : 1).sum();
     }
 
     @NonNull String toJson() {

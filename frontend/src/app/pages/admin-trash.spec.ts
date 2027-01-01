@@ -3,6 +3,7 @@ import { TestBed } from '@angular/core/testing';
 import { of, throwError } from 'rxjs';
 import { describe, expect, it, vi } from 'vitest';
 import { provideApi } from '../../testing/api';
+import { LimitsService } from '../core/limits';
 import { AdminTrashedCampaign } from '../core/models';
 import { RejoinKeysService } from '../core/rejoin-keys.service';
 import { NoticeService } from '../ui/notices';
@@ -58,6 +59,18 @@ describe('AdminTrash', () => {
     expect(cells[0][4]).toMatch(/ · 28 days left · by an admin$/);
     expect(cells[1][2]).toBe('Nobody');
     expect(cells[1][4]).toMatch(/ · 28 days left$/);
+  });
+
+  it('says how long they wait on this server', async () => {
+    const { fixture, root } = await render({ trashedSessions: () => of([gone]) });
+    expect(root.querySelector('.lead')?.textContent).toContain('wait here for 30 days, then');
+    vi.stubGlobal('fetch', async () => Response.json({ campaignTrashDays: 90 }));
+
+    await TestBed.inject(LimitsService).load();
+    fixture.detectChanges();
+
+    expect(root.querySelector('.lead')?.textContent).toContain('wait here for 90 days, then');
+    vi.unstubAllGlobals();
   });
 
   it('says when it is empty, and when it could not be read', async () => {

@@ -125,6 +125,11 @@ class UnwrittenFiles {
 
     /** Writes what is left of the file in its place, as old as it was: it is deleted when it would have been. */
     void replace(Path file, String text) throws IOException {
+        putInPlaceOf(file, text);
+    }
+
+    /** The file has all of the one text or all of the other, also when this fails or the server is killed meanwhile. */
+    static void putInPlaceOf(Path file, String text) throws IOException {
         FileTime saved = Files.getLastModifiedTime(file);
         Path left = file.resolveSibling(file.getFileName() + LEFT);
         // Either may be there from a start that was killed

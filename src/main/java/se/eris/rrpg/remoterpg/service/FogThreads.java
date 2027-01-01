@@ -5,6 +5,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Component;
+import se.eris.rrpg.remoterpg.config.FogProperties;
 import se.eris.rrpg.remoterpg.config.RrpgAuthProperties;
 import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.store.CampaignOrder;
@@ -39,10 +40,6 @@ import java.util.function.UnaryOperator;
 @Component
 public class FogThreads {
 
-    /** How many of the threads for the background there are, and of those for the heavy maps. */
-    public static final int AT_ONCE = 2;
-    /** How many of the threads for what requests ask for there are. */
-    public static final int REQUESTS_AT_ONCE = Math.max(2, Runtime.getRuntime().availableProcessors() / 2);
     /** How long something is worked out with the threads that are not for heavy maps, before the map is one. */
     static final Duration MOST_ORDINARY = Duration.ofMillis(300);
 
@@ -98,25 +95,25 @@ public class FogThreads {
     @Autowired
     FogThreads(@Qualifier("fogRuns") Executor runs, @Qualifier("fogExecutor") Executor background,
                @Qualifier("fogRequestExecutor") Executor requests, @Qualifier("heavyFogExecutor") Executor heavy,
-               CampaignOrder turns, PlayState state, RrpgAuthProperties auth) {
+               CampaignOrder turns, PlayState state, RrpgAuthProperties auth, FogProperties threads) {
         this(runs, background, requests, heavy, turns, MOST_ORDINARY,
-                campaignId -> payer(state, auth.requireSignIn(), campaignId));
+                campaignId -> payer(state, auth.requireSignIn(), campaignId), LATE, threads);
     }
 
     FogThreads(Executor runs, Executor background, Executor requests, Executor heavy, CampaignOrder turns,
                Duration mostOrdinary, UnaryOperator<UUID> payer) {
-        this(runs, background, requests, heavy, turns, mostOrdinary, payer, LATE);
+        this(runs, background, requests, heavy, turns, mostOrdinary, payer, LATE, FogProperties.DEFAULTS);
     }
 
-    /** {@code late}: {@link #LATE}. */
+    /** {@code late}: {@link #LATE}; {@code threads}: how many threads the executors have. */
     FogThreads(Executor runs, Executor background, Executor requests, Executor heavy, CampaignOrder turns,
-               Duration mostOrdinary, UnaryOperator<UUID> payer, Duration late) {
+               Duration mostOrdinary, UnaryOperator<UUID> payer, Duration late, FogProperties threads) {
         this.late = late;
         this.payer = payer;
         this.runs = runs;
-        this.background = new Places(background, AT_ONCE);
-        this.requests = new Places(requests, REQUESTS_AT_ONCE);
-        this.heavy = new Places(heavy, AT_ONCE);
+        this.background = new Places(background, threads.threads());
+        this.requests = new Places(requests, threads.requestThreads());
+        this.heavy = new Places(heavy, threads.threads());
         this.turns = turns;
         this.mostOrdinary = mostOrdinary;
     }

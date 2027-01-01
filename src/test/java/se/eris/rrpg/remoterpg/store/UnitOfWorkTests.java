@@ -72,7 +72,7 @@ class UnitOfWorkTests {
             Runnable::run);
     /** What waits is never due here: it is written only by a commit that takes it along. */
     private final DelayedWrites delayed = spy(new DelayedWrites(writer, transactions, store, order,
-            new StoreProperties(Duration.ofHours(1), null, null), System::currentTimeMillis));
+            new StoreProperties(Duration.ofHours(1), null, null, null, null), System::currentTimeMillis));
     private final EntityManagerFactory entityManagers = mock(EntityManagerFactory.class);
     private final PlayState state = new PlayState(store, order, writer, delayed, entityManagers,
             transactions, mock(JdbcTemplate.class));

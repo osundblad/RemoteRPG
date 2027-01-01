@@ -52,6 +52,49 @@ class UnwrittenTests {
                 new OfCampaign(UUID.randomUUID(), null, List.of(), UUID.randomUUID(), List.of(gone), List.of())));
     }
 
+    private static OfCampaign withLogs(LaterWrite... statements) {
+        return new OfCampaign(UUID.randomUUID(), UUID.randomUUID(), List.of(), UUID.randomUUID(), List.of(token()),
+                List.of(statements));
+    }
+
+    /** All or none of a campaign's logs, as the saves that may have been made count their statements. */
+    @Test
+    void theLogsThatHaveRoomAreKept_andThePlayStateAlways() {
+        OfCampaign small = withLogs(LaterWrite.of("x", "a"));
+        OfCampaign large = withLogs(LaterWrite.of("x", "b"), LaterWrite.of("x", "c".repeat(10_000)));
+        Unwritten all = new Unwritten("134", List.of(large, small));
+
+        assertThat(all.withLogsWithin(5_000).campaigns()).containsExactly(large.withoutLogs(), small);
+        assertThat(all.withLogsWithin(large.logsInFile()).campaigns()).containsExactly(large, small.withoutLogs());
+        assertThat(all.withLogsWithin(1_000_000)).isEqualTo(all);
+        assertThat(all.withLogsWithin(0)).isEqualTo(all.withoutLogs());
+        assertThat(all.withoutLogs().hasLogs()).isFalse();
+        assertThat(large.withoutLogs().changes()).isEqualTo(large.changes());
+    }
+
+    /** One without the id of a save is there for what it holds only. */
+    @Test
+    void withoutItsLogsACampaignWithNothingElseIsLeftOut_unlessItSaysWhichSaveItGoesOnFrom() {
+        List<LaterWrite> logs = List.of(LaterWrite.of("x", "a"));
+        OfCampaign goesOn = new OfCampaign(CAMPAIGN, UUID.randomUUID(), List.of(), UUID.randomUUID(), List.of(), logs);
+        OfCampaign refused = new OfCampaign(CAMPAIGN, null, List.of(), UUID.randomUUID(), List.of(), logs);
+
+        assertThat(new Unwritten("134", List.of(goesOn, refused)).withoutLogs().campaigns())
+                .containsExactly(goesOn.withoutLogs());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "plain", "\u00e5", "\u4e00", "\ud83d\ude00", "\"", "\\", "\u0001", "\u007f"})
+    void theLogsTakeNoMoreInTheFileThanTheyCountAs(String text) {
+        OfCampaign of = withLogs(LaterWrite.of(LogStatement.ROLL.sql(), UUID.randomUUID(), CAMPAIGN,
+                OffsetDateTime.parse("2026-12-25T20:15:30.123456+01:00"), null, true, text.repeat(1_000)));
+
+        int taken = new Unwritten("134", List.of(of)).toJson().length()
+                - new Unwritten("134", List.of(of.withoutLogs())).toJson().length();
+
+        assertThat((long) taken).isLessThanOrEqualTo(of.logsInFile());
+    }
+
     @Test
     void whatIsReadIsWhatWasSaved() {
         Unwritten saved = unwritten();

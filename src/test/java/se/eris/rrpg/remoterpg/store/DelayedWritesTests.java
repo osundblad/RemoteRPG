@@ -18,6 +18,7 @@ import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.util.unit.DataSize;
 import se.eris.rrpg.remoterpg.TestTags;
 import se.eris.rrpg.remoterpg.Waits;
 import se.eris.rrpg.remoterpg.domain.GameMap;
@@ -89,7 +90,7 @@ class DelayedWritesTests {
 
     private DelayedWrites delayed(Duration delay) {
         return new DelayedWrites(writer, transactions, store, order,
-                new StoreProperties(delay, Duration.ofMinutes(30), unwrittenDir), now::get);
+                new StoreProperties(delay, Duration.ofMinutes(30), unwrittenDir, null, null), now::get);
     }
 
     private Change moved(double x, boolean children) {
@@ -374,7 +375,7 @@ class DelayedWritesTests {
             return List.of();
         }).when(writer).write(any(), any(), anyBoolean());
         DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order,
-                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir), now::get, watch);
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir, null, null), now::get, watch);
         delayed.changed(campaign, List.of(moved(1, false)));
 
         delayed.stop();
@@ -395,7 +396,7 @@ class DelayedWritesTests {
         doThrow(new DataAccessResourceFailureException("no connection")).when(writer)
                 .write(any(), any(), anyBoolean());
         DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order,
-                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir),
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir, null, null),
                 () -> now.addAndGet(100), watch);
         delayed.changed(campaign, List.of(moved(1, false)));
         long began = now.get();
@@ -410,12 +411,40 @@ class DelayedWritesTests {
         doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
     }
 
+    /** Of the two the logs may be far more, and running out of memory for them ends the server. */
+    @Test
+    void thePlayStateIsSavedFirst_andStaysWhenTheLogsCannotBe() throws IOException {
+        doThrow(new IllegalStateException("database down")).when(writer).write(any(), any(), anyBoolean());
+        DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order,
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir, null, null),
+                () -> now.addAndGet(20_000));
+        delayed.changed(campaign, List.of(moved(1, false)));
+        Object fails = new Object() {
+            @SuppressWarnings("unused")
+            public String getText() {
+                throw new IllegalStateException("cannot be saved");
+            }
+        };
+        delayed.later(campaign, LaterWrite.of("insert into dice_roll (roll) values (?)", fails));
+
+        delayed.stop();
+
+        try (var files = Files.list(unwrittenDir)) {
+            List<Path> saved = files.toList();
+            assertThat(saved).hasSize(1);
+            assertThat(saved.getFirst().getFileName().toString()).endsWith(".json");
+            assertThat(Files.readString(saved.getFirst())).contains(token.getId().toString())
+                    .doesNotContain("dice_roll");
+        }
+        doReturn(List.of()).when(writer).write(any(), any(), anyBoolean());
+    }
+
     @Test
     void whatCannotBeWrittenWhenStoppingIsSavedAsJson() throws IOException {
         doThrow(new IllegalStateException("database down")).when(writer).write(any(), any(), anyBoolean());
         // Each look at the clock is twenty seconds on: the stop gives up after its first try.
         DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order,
-                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir),
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir, null, null),
                 () -> now.addAndGet(20_000));
         delayed.changed(campaign, List.of(moved(1, false)));
         delayed.later(campaign, LaterWrite.of("insert into dice_roll (id, roll) values (?, ?)", "a-roll", null));
@@ -804,7 +833,7 @@ class DelayedWritesTests {
     @Test
     void whatIsStillBeingWrittenWhenTheServerStopsIsSavedToo() throws Exception {
         DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order,
-                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir),
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), unwrittenDir, null, null),
                 () -> now.addAndGet(5_000));
         CountDownLatch writing = new CountDownLatch(1);
         CountDownLatch answered = new CountDownLatch(1);
@@ -1435,7 +1464,7 @@ class DelayedWritesTests {
         ScheduledExecutorService thread = mock(ScheduledExecutorService.class);
         delayed.start(thread);
         LaterWrite big = LaterWrite.of("insert into dice_roll (roll) values (?)", "d".repeat(100_000));
-        int enough = (int) (DelayedWrites.LOGS_PILE_UP / big.bytes()) + 1;
+        int enough = (int) (DelayedWrites.LOGS_OF_ALL / 2 / big.bytes()) + 1;
         delayed.changed(campaign, List.of(moved(1, false)));
 
         IntStream.range(1, enough).forEach(_ -> delayed.later(UUID.randomUUID(), big));
@@ -1450,6 +1479,25 @@ class DelayedWritesTests {
                 .isEqualTo(enough);
         verify(writer).send(List.of(big));
         written(0);
+    }
+
+    @Test
+    void howMuchTheLogsOfAllMayTakeIsAsTheServerIsTold() {
+        long room = 8L * 1024 * 1024;
+        DelayedWrites delayed = new DelayedWrites(writer, transactions, store, order, new StoreProperties(
+                Duration.ofSeconds(30), null, unwrittenDir, null, DataSize.ofBytes(room)), now::get);
+        ScheduledExecutorService thread = mock(ScheduledExecutorService.class);
+        delayed.start(thread);
+        LaterWrite big = LaterWrite.of("insert into dice_roll (roll) values (?)", "d".repeat(100_000));
+        int ofAll = (int) (room / big.bytes());
+
+        IntStream.range(0, ofAll / 2).forEach(_ -> delayed.later(UUID.randomUUID(), big));
+        verify(thread, never()).execute(any());
+        delayed.later(UUID.randomUUID(), big);
+        verify(thread).execute(any());
+
+        IntStream.range(0, 3 * ofAll).forEach(_ -> delayed.later(UUID.randomUUID(), big));
+        assertThat(delayed.unwritten()).as("twice that, however many campaigns").isEqualTo((int) (2 * room / big.bytes()));
     }
 
     /** They wait for the database, which takes them, not for the campaign's changes, which it refuses. */
@@ -1493,7 +1541,7 @@ class DelayedWritesTests {
     void howeverManyCampaignsThereAre_theLogsHaveALimit() {
         DelayedWrites delayed = delayed(Duration.ofHours(1));
         LaterWrite big = LaterWrite.of("insert into dice_roll (roll) values (?)", "d".repeat(100_000));
-        int atMost = (int) (DelayedWrites.LOGS_AT_MOST / big.bytes());
+        int atMost = (int) (2 * DelayedWrites.LOGS_OF_ALL / big.bytes());
 
         for (int i = 0; i < atMost; i++) {
             UUID other = UUID.randomUUID();

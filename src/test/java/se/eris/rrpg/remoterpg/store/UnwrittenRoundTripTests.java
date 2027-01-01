@@ -65,6 +65,8 @@ class UnwrittenRoundTripTests {
     private PlatformTransactionManager transactions;
     @Autowired
     private JdbcTemplate jdbc;
+    /** Waits for a locked row for a shorter time than the app's, as many of these tests have one locked. */
+    private RowWriter writer;
 
     private final GameSession campaign = new GameSession("Kept", "KE" + UUID.randomUUID().toString().substring(0, 8));
     private final UUID id = campaign.getId();
@@ -105,6 +107,7 @@ class UnwrittenRoundTripTests {
 
     @BeforeEach
     void setUp() {
+        writer = new RowWriter(jdbc, Duration.ofMillis(200));
         inTransaction(() -> {
             state.save(Kinds.GAME_SESSION, campaign);
             state.save(Kinds.GAME_MAP, map);
@@ -124,8 +127,8 @@ class UnwrittenRoundTripTests {
 
     /** A server's writer; each look at the clock is so many milliseconds on. */
     private DelayedWrites server(PlatformTransactionManager with, long step) {
-        return new DelayedWrites(state.writer(), with, store, order,
-                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), dir), () -> now.addAndGet(step));
+        return new DelayedWrites(writer, with, store, order,
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), dir, null, null), () -> now.addAndGet(step));
     }
 
     private static Change now(Token token) {
@@ -148,7 +151,7 @@ class UnwrittenRoundTripTests {
     }
 
     private void startAgain() {
-        new UnwrittenRestore(new UnwrittenFiles(dir, Clock.systemUTC()), state.writer(), server(transactions, 0))
+        new UnwrittenRestore(new UnwrittenFiles(dir, Clock.systemUTC()), writer, server(transactions, 0))
                 .start();
     }
 
@@ -492,10 +495,10 @@ class UnwrittenRoundTripTests {
     void aFileOfAVersionBeforeIsPutBackToo() throws IOException {
         hero.setX(9);
         orc.setX(7);
-        UUID has = state.writer().saveOf(id);
+        UUID has = writer.saveOf(id);
         Unwritten.Attempt underWay = new Unwritten.Attempt(has, 0,
                 Set.of(new DelayedWrites.Key(Kinds.TOKEN, hero.getId())));
-        UnwrittenFiles.save(UnwrittenFiles.in(dir, Instant.now()), new Unwritten(state.writer().schemaVersion(),
+        UnwrittenFiles.save(UnwrittenFiles.in(dir, Instant.now()), new Unwritten(writer.schemaVersion(),
                 List.of(new Unwritten.OfCampaign(id, UUID.randomUUID(), List.of(underWay), UUID.randomUUID(),
                         List.of(now(hero), now(orc)), List.of()))).toJson());
 

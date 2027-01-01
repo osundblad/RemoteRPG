@@ -63,6 +63,23 @@ export const BUILT_IN_LIMITS = {
   campaignTableBytes: 20_971_520,
 };
 
+/**
+ * How many days what was deleted waits in the trash, unless the server is configured otherwise: told with the limits,
+ * but nobody changes them while the server runs. Those of {@code TrashTimes} on the server, compared as the limits are.
+ */
+export const BUILT_IN_TRASH_DAYS = {
+  campaignTrashDays: 30,
+  libraryTrashDays: 7,
+};
+
+/** The days in the trash by what was deleted. */
+export type TrashDays = Readonly<typeof BUILT_IN_TRASH_DAYS>;
+
+/** "1 day", "30 days". */
+export function daysText(days: number): string {
+  return `${days} day${days === 1 ? '' : 's'}`;
+}
+
 /** Every limit by its key; what each one limits is said at {@code Limit} on the server. */
 export type Limits = Readonly<Record<keyof typeof BUILT_IN_LIMITS, number>>;
 
@@ -151,18 +168,30 @@ export function pictureTooLarge(most: number): string {
  * or older than the page, or an answer that is something else, leaves every limit a number to go by.
  */
 export function limitsFrom(answer: unknown): Limits {
+  return toldOver(BUILT_IN_LIMITS, answer);
+}
+
+/** The days in the trash, as {@link limitsFrom} reads the limits. */
+export function trashDaysFrom(answer: unknown): TrashDays {
+  return toldOver(BUILT_IN_TRASH_DAYS, answer);
+}
+
+function toldOver<K extends string>(
+  builtIn: Readonly<Record<K, number>>,
+  answer: unknown,
+): Record<K, number> {
   const told = (typeof answer === 'object' && answer !== null ? answer : {}) as Record<
     string,
     unknown
   >;
-  const limits: Record<keyof Limits, number> = { ...BUILT_IN_LIMITS };
-  for (const key of Object.keys(BUILT_IN_LIMITS) as (keyof Limits)[]) {
+  const values: Record<K, number> = { ...builtIn };
+  for (const key of Object.keys(builtIn) as K[]) {
     const value = Object.hasOwn(told, key) ? told[key] : null;
     if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 1) {
-      limits[key] = value;
+      values[key] = value;
     }
   }
-  return limits;
+  return values;
 }
 
 /** How long the limits asked for are taken for the server's own, however many changes it refuses meanwhile. */
@@ -181,6 +210,9 @@ const FRESH_MS = 5_000;
 export class LimitsService {
   private readonly told = signal<Limits>(BUILT_IN_LIMITS);
   readonly limits = this.told.asReadonly();
+  private readonly toldTrashDays = signal<TrashDays>(BUILT_IN_TRASH_DAYS);
+  /** How many days what was deleted can be restored from the trash. */
+  readonly trashDays = this.toldTrashDays.asReadonly();
   private asked = 0;
 
   /**
@@ -228,7 +260,9 @@ export class LimitsService {
     try {
       const response = await fetch('/api/limits', { cache: 'no-store', credentials: 'omit' });
       if (response.ok) {
-        this.told.set(limitsFrom(await response.json()));
+        const answer: unknown = await response.json();
+        this.told.set(limitsFrom(answer));
+        this.toldTrashDays.set(trashDaysFrom(answer));
       }
     } catch {
       // The server is away, or answered something else: the limits known so far hold.
