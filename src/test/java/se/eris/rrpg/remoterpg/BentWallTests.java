@@ -17,7 +17,9 @@ import se.eris.rrpg.remoterpg.dto.MoveWallsCommand;
 import se.eris.rrpg.remoterpg.dto.PlaceWallsCommand;
 import se.eris.rrpg.remoterpg.dto.PlaceWallsCommand.Place;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
+import se.eris.rrpg.remoterpg.dto.StyleWallsCommand;
 import se.eris.rrpg.remoterpg.dto.WallDto;
+import se.eris.rrpg.remoterpg.dto.WallIdCommand;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.BoardSnapshots;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
@@ -196,6 +198,39 @@ class BentWallTests {
         }
         refused(() -> wallCommands.addWall(gm, sessionId, mapId,
                 command(WallKind.WALL, 0, 0, zigzag, 70, 70, null)), HttpStatus.BAD_REQUEST, "too long");
+    }
+
+    @Test
+    void aSecretDoorFollowsTheCurveItIsInWhenThatIsStyled_notAPassageBehindIt() {
+        // A cave and, in the same look, a straight and a freehand wall of a passage from where the door will be
+        bent();
+        wallCommands.addWall(gm, sessionId, mapId, command(WallKind.WALL, 60, 0, null, 60, -200, null));
+        UUID passage = wallCommands.addWall(gm, sessionId, mapId,
+                command(WallKind.WALL, 100, 30, List.of(150.0, 10.0), 160, -200, null)).getFirst().wall().id();
+        UUID door = wallCommands.addWall(gm, sessionId, mapId,
+                command(WallKind.SECRET_DOOR, 60, 0, null, 100, 30, UUID.randomUUID())).getFirst().wall().id();
+        UUID cave = walls().stream().filter(w -> w.x1() == 100 && w.x2() == 300).findFirst().orElseThrow().id();
+
+        assertThat(style(passage, "#aa0000")).containsExactly(passage);
+        assertThat(colorShown(door)).isNull();
+
+        assertThat(style(cave, "#0000ff")).containsExactly(cave, door);
+        assertThat(colorShown(door)).isEqualTo("#0000ff");
+
+        // Found, it is a door with a look of its own
+        wallCommands.revealSecretDoor(gm, sessionId, mapId, new WallIdCommand(door));
+        assertThat(style(cave, "#00ff00")).containsExactly(cave);
+    }
+
+    private List<UUID> style(UUID wall, String color) {
+        return wallCommands.styleWalls(gm, sessionId, mapId, new StyleWallsCommand(List.of(wall), null, null, color))
+                .stream().map(event -> event.wall().id()).toList();
+    }
+
+    /** The color the players are shown the secret door in. */
+    private String colorShown(UUID door) {
+        return walls().stream().filter(w -> w.id().equals(door)).findFirst().orElseThrow()
+                .asPlainWallAmong(walls()).color();
     }
 
     @Test

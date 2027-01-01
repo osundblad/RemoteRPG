@@ -190,19 +190,32 @@ class FogBentWallTests {
     }
 
     @Test
-    void aSecretDoorInACurveLooksLikeTheCurve_notLikeAPassageBehindIt() {
+    void aSecretDoorInACurveLooksAsTheCurveItWasPutIn_whateverEndsThere() {
         WallDto cave = new WallDto(UUID.randomUUID(), 0, 0, 100, 100, WallKind.WALL, false, false, "#123456", null,
                 null, List.of(100.0, 0.0), null);
         WallDto passage = new WallDto(UUID.randomUUID(), 100, 100, 300, 120, WallKind.WALL, false, false, "#aa0000");
-        WallDto other = new WallDto(UUID.randomUUID(), 60, 150, 260, 170, WallKind.WALL, false, false, "#aa0000");
+        // In the door's line, beyond it
+        WallDto inLine = new WallDto(UUID.randomUUID(), 60, 150, 20, 200, WallKind.WALL, false, false, "#aa0000");
+        // Its first line is so short that it is within a pixel of the door's line whatever way it goes
+        WallDto shortFirst = new WallDto(UUID.randomUUID(), 60, 150, 300, 300, WallKind.WALL, false, false, "#aa0000",
+                null, null, List.of(60.9, 150.0), null);
+        WallDto door = new WallDto(UUID.randomUUID(), 60, 150, 20, 190, WallKind.DOOR, false, false, "#aa0000");
 
-        for (List<WallDto> walls : List.of(List.of(passage, other, cave), List.of(cave, other, passage))) {
+        for (List<WallDto> walls : List.of(List.of(passage, inLine, cave), List.of(cave, inLine, passage),
+                List.of(shortFirst, passage, cave), List.of(passage, shortFirst), List.of(door, passage))) {
             assertThat(secretIn("#123456").asPlainWallAmong(walls).color()).isEqualTo("#123456");
-            // The cave was given another color since
-            assertThat(secretIn("#00ff00").asPlainWallAmong(walls).color()).isEqualTo("#123456");
         }
-        assertThat(secretIn("#00ff00").asPlainWallAmong(List.of(wall(400, 100, 460, 150))).color())
-                .isEqualTo("#00ff00");
+    }
+
+    @Test
+    void aSecretDoorInAStraightWallLooksLikeIt_thoughAFreehandPassageBehindLooksLikeTheDoor() {
+        WallDto before = new WallDto(UUID.randomUUID(), 180, 0, 100, 100, WallKind.WALL, false, false, "#123456");
+        WallDto after = new WallDto(UUID.randomUUID(), 60, 150, 20, 200, WallKind.WALL, false, false, "#123456");
+        WallDto passage = new WallDto(UUID.randomUUID(), 100, 100, 300, 300, WallKind.WALL, false, false, "#aa0000",
+                null, null, List.of(200.0, 120.0), null);
+
+        assertThat(secretIn("#aa0000").asPlainWallAmong(List.of(passage, before, after)).color())
+                .isEqualTo("#123456");
     }
 
     private static WallDto secretIn(String color) {

@@ -261,16 +261,18 @@ final class WallPieces {
         }
         Segment first = wall.lines().getFirst();
         Segment last = wall.lines().getLast();
+        // Where a ring starts is a spot in it as any other; where an open wall starts it may meet another
+        boolean ring = isRing(wall);
         List<Polyline> beside = new ArrayList<>();
         for (Polyline piece : left) {
             Segment start = piece.lines().getFirst();
             Segment end = piece.lines().getLast();
             double[] from = new double[]{start.x1(), start.y1()};
             double[] to = new double[]{end.x2(), end.y2()};
-            if (Math.hypot(from[0] - first.x1(), from[1] - first.y1()) > SAME_POINT) {
+            if (ring || Math.hypot(from[0] - first.x1(), from[1] - first.y1()) > SAME_POINT) {
                 from = atDoor(door, from[0], from[1]);
             }
-            if (Math.hypot(to[0] - last.x2(), to[1] - last.y2()) > SAME_POINT) {
+            if (ring || Math.hypot(to[0] - last.x2(), to[1] - last.y2()) > SAME_POINT) {
                 to = atDoor(door, to[0], to[1]);
             }
             Polyline moved = Polyline.of(from[0], from[1], piece.bends(), to[0], to[1]);

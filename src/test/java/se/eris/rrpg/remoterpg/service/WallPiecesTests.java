@@ -1,6 +1,8 @@
 package se.eris.rrpg.remoterpg.service;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import se.eris.rrpg.remoterpg.fog.Polyline;
 import se.eris.rrpg.remoterpg.fog.Segment;
 
@@ -209,6 +211,19 @@ class WallPiecesTests {
         Segment atStart = new Segment(1.5, 0, 40, 0);
         assertThat(WallPieces.leftBeside(atStart, BENT, WallPieces.stretchesUnder(BENT, atStart)))
                 .extracting(piece -> piece.lines().getFirst().x1()).containsExactly(0.0, 40.0);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"50.5, 0", "50.9, 0", "50, 0.5", "50, 1.9", "49.4, 0"})
+    void whatIsLeftOfARingMeetsADoorThatEndsNearWhereItStarts(double x, double y) {
+        Polyline ring = Polyline.of(50, 0, new double[]{100, 0, 100, 100, 0, 100, 0, 0}, 50, 0);
+        Segment door = new Segment(x, y, 90, 0);
+        assertThat(WallPieces.leftBeside(door, ring, WallPieces.stretchesUnder(ring, door))).singleElement()
+                .satisfies(left -> {
+                    assertThat(left.lines().getFirst().x1()).isEqualTo(90);
+                    assertThat(left.lines().getLast().x2()).isEqualTo(x);
+                    assertThat(left.lines().getLast().y2()).isEqualTo(y);
+                });
     }
 
     @Test

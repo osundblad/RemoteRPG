@@ -37,6 +37,9 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
     /** How far off a wall may lie and still count as in line with another, in board pixels. */
     private static final double IN_LINE = 1;
 
+    /** The shortest line of a wall that bends another can be in line with: a shorter one points anywhere. */
+    private static final double LINE_OF_CURVE = 10;
+
     public WallDto {
         thickness = thickness == null ? WallThickness.THIN : thickness;
         cap = cap == null ? WallCap.ROUND : cap;
@@ -79,59 +82,58 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
     /**
      * This secret door as the players see it until they find it: a plain wall that looks like the plain wall it lies in
      * (one of {@code walls} in line with it that touches it or runs over it): its color, thickness and ends, so neither
-     * the wall nor the hatching along it tells it from the rest of that wall, whatever it was drawn in. In line with
-     * none, as in a wall that curves, it looks like the wall it took the place of ({@link #lookInCurve}); its own look
-     * when it lies in no wall.
+     * the wall nor the hatching along it tells it from the rest of that wall, whatever it was drawn in. In a wall that
+     * bends it has its own look, which is that wall's (it gets it when it is put there, and follows it, see
+     * {@code WallCommands}): of the walls that end there, some may be a passage's behind it, and must not show. Its own
+     * look too when it lies in no wall.
      */
     public @NonNull WallDto asPlainWallAmong(Collection<WallDto> walls) {
-        WallDto look = walls.stream()
-                .filter(w -> w.kind() == WallKind.WALL && !w.id().equals(id)
-                        && w.segments().stream().anyMatch(this::inLineWith))
-                .findFirst().orElseGet(() -> lookInCurve(walls));
+        WallDto inLine = null;
+        boolean atStart = false;
+        boolean atEnd = false;
+        boolean inCurve = false;
+        for (WallDto wall : walls) {
+            if (wall.kind() != WallKind.WALL || wall.id().equals(id)) {
+                continue;
+            }
+            for (Segment line : wall.segments()) {
+                if ((wall.bends == null || line.length() >= LINE_OF_CURVE) && inLineWith(line)) {
+                    inLine = inLine == null ? wall : inLine;
+                    atStart |= line.distanceTo(x1, y1) <= 2 * IN_LINE;
+                    atEnd |= line.distanceTo(x2, y2) <= 2 * IN_LINE;
+                }
+            }
+            inCurve |= wall.bends != null && looksLike(wall) && turnTo(wall) < Double.POSITIVE_INFINITY;
+        }
+        // In line with a wall on both sides it is in that one, whatever else ends there
+        WallDto look = inLine == null || inCurve && !(atStart && atEnd) ? this : inLine;
         return new WallDto(id, x1, y1, x2, y2, WallKind.WALL, false, false, look.color, look.thickness, look.cap, bends, gaps);
     }
 
-    /**
-     * The wall whose look this one has when it is in line with none: itself when a wall that ends where it does looks
-     * the same (a secret door gets the look of the curve it is put in, see {@code WallCommands}), or when none ends
-     * there. Else the curve was given another look since, and it is the wall that goes on the straightest from it: the
-     * walls of a passage behind it end there too, and must not show.
-     */
-    private WallDto lookInCurve(Collection<WallDto> walls) {
-        WallDto straightest = this;
-        double least = Double.POSITIVE_INFINITY;
-        for (WallDto wall : walls) {
-            double turn = wall.kind() == WallKind.WALL && !wall.id().equals(id) ? turnTo(wall) : Double.POSITIVE_INFINITY;
-            if (turn == Double.POSITIVE_INFINITY) {
-                continue;
-            }
-            if (Objects.equals(wall.color, color) && wall.thickness == thickness && wall.cap == cap) {
-                return this;
-            }
-            if (turn < least) {
-                least = turn;
-                straightest = wall;
-            }
-        }
-        return straightest;
+    /** Whether the two are drawn alike: the same color, thickness and ends. */
+    public boolean looksLike(WallDto other) {
+        return Objects.equals(other.color, color) && other.thickness == thickness && other.cap == cap;
     }
 
     /**
      * How sharply the line turns where the wall goes on from one of its ends (within a pixel): -1 for straight on, 1 for
      * right back; infinite when the wall ends at neither.
      */
-    private double turnTo(WallDto wall) {
+    public double turnTo(WallDto wall) {
+        return Math.min(turn(x1, y1, x2, y2, wall), turn(x2, y2, x1, y1, wall));
+    }
+
+    /** As {@link #turnTo}, at the end ({@code x}, {@code y}) of a line from there to the other point. */
+    public static double turn(double x, double y, double otherX, double otherY, WallDto wall) {
+        Segment door = new Segment(x, y, otherX, otherY);
         List<Segment> lines = wall.segments();
-        Segment first = lines.getFirst();
         Segment last = lines.getLast();
         double least = Double.POSITIVE_INFINITY;
-        for (Segment door : List.of(new Segment(x1, y1, x2, y2), new Segment(x2, y2, x1, y1))) {
-            for (Segment away : List.of(first, new Segment(last.x2(), last.y2(), last.x1(), last.y1()))) {
-                double lengths = door.length() * away.length();
-                if (lengths > 0 && Math.hypot(door.x1() - away.x1(), door.y1() - away.y1()) <= IN_LINE) {
-                    least = Math.min(least, ((door.x2() - door.x1()) * (away.x2() - away.x1())
-                            + (door.y2() - door.y1()) * (away.y2() - away.y1())) / lengths);
-                }
+        for (Segment away : List.of(lines.getFirst(), new Segment(last.x2(), last.y2(), last.x1(), last.y1()))) {
+            double lengths = door.length() * away.length();
+            if (lengths > 0 && Math.hypot(x - away.x1(), y - away.y1()) <= IN_LINE) {
+                least = Math.min(least, ((otherX - x) * (away.x2() - away.x1())
+                        + (otherY - y) * (away.y2() - away.y1())) / lengths);
             }
         }
         return least;

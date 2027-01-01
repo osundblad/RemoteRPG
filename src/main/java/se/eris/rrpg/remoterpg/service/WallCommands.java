@@ -31,7 +31,9 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 import static se.eris.rrpg.remoterpg.service.BoardValidation.*;
@@ -219,7 +221,8 @@ public class WallCommands {
 
     /**
      * Changes how walls already drawn look (their thickness, ends and color, each left as it is when not given), all of
-     * them or none; only the look, so the fog stays as it is. One event per wall.
+     * them or none; only the look, so the fog stays as it is. A hidden secret door in a wall that bends goes along with
+     * it, or the players would see it stand out. One event per wall.
      */
     public List<BoardEvent> styleWalls(ParticipantPrincipal actor, UUID sessionId, UUID mapId,
                                        StyleWallsCommand cmd) {
@@ -228,7 +231,8 @@ public class WallCommands {
         if (color != null && !color.isEmpty()) {
             requireWallColor(color);
         }
-        List<Wall> styled = listedWalls(mapId, cmd.wallIds());
+        List<Wall> styled = new ArrayList<>(listedWalls(mapId, cmd.wallIds()));
+        styled.addAll(secretDoorsIn(styled, mapId));
         List<BoardEvent> events = new ArrayList<>();
         for (Wall wall : styled) {
             if (cmd.thickness() != null) {
@@ -243,6 +247,55 @@ public class WallCommands {
             events.add(BoardEvent.wallUpdated(mapId, WallDto.from(walls.save(wall))));
         }
         return events;
+    }
+
+    /**
+     * The hidden secret doors in the curves of these walls, besides those among them: each ends where one of them does,
+     * looks like it, and has none that looks the same and goes on straighter from it there, as the curve does beside a
+     * passage behind the door. Where it meets another door or window instead, the curve does not go on.
+     */
+    private List<Wall> secretDoorsIn(List<Wall> curves, UUID mapId) {
+        List<WallDto> bent = curves.stream().filter(wall -> wall.getBends() != null).map(WallDto::from).toList();
+        if (bent.isEmpty()) {
+            return List.of();
+        }
+        Set<UUID> ids = bent.stream().map(WallDto::id).collect(Collectors.toSet());
+        List<Wall> onMap = walls.findByMapIdOrderByCreatedAt(mapId);
+        List<Wall> doors = onMap.stream().filter(wall -> wall.getKind() == WallKind.SECRET_DOOR && !wall.isRevealed()
+                && !curves.contains(wall)).filter(wall -> {
+                    WallDto door = WallDto.from(wall);
+                    return bent.stream().anyMatch(curve -> door.looksLike(curve)
+                            && door.turnTo(curve) < Double.POSITIVE_INFINITY);
+                }).toList();
+        if (doors.isEmpty()) {
+            return List.of();
+        }
+        List<WallDto> all = onMap.stream().map(WallDto::from).toList();
+        return doors.stream().filter(door -> goesOnIn(ids, door.getX1(), door.getY1(), door.getX2(), door.getY2(),
+                WallDto.from(door), all) || goesOnIn(ids, door.getX2(), door.getY2(), door.getX1(), door.getY1(),
+                WallDto.from(door), all)).toList();
+    }
+
+    /** Whether the curve the door is in goes on, at its end ({@code x}, {@code y}), in one of the walls with these ids. */
+    private static boolean goesOnIn(Set<UUID> ids, double x, double y, double otherX, double otherY, WallDto door,
+                                    List<WallDto> all) {
+        WallDto straightest = null;
+        double least = Double.POSITIVE_INFINITY;
+        for (WallDto wall : all) {
+            double turn = wall.id().equals(door.id()) ? Double.POSITIVE_INFINITY
+                    : WallDto.turn(x, y, otherX, otherY, wall);
+            if (turn == Double.POSITIVE_INFINITY) {
+                continue;
+            }
+            if (wall.kind() != WallKind.WALL) {
+                return false;
+            }
+            if (turn < least && door.looksLike(wall)) {
+                least = turn;
+                straightest = wall;
+            }
+        }
+        return straightest != null && ids.contains(straightest.id());
     }
 
     /**
