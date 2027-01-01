@@ -550,8 +550,8 @@ describe('NoteCommands', () => {
       expect(told).toHaveBeenCalledWith(expect.stringContaining('was not saved'));
     });
 
-    it('holds what is typed until the server has it, and what it refused', async () => {
-      const { notes, event, refuse } = await away();
+    it('holds what is typed until the server has it', async () => {
+      const { notes, event } = await away();
       const gmText = 'A ghoul.';
       notes.typeNote('n1', { gmText });
       expect(notes.heldOf('n1')).toEqual({ gmText });
@@ -559,11 +559,35 @@ describe('NoteCommands', () => {
       expect(notes.heldOf('n1')).toEqual({ gmText });
       event({ type: 'NOTE_UPDATED', mapId: 'm1', note: withNote({ gmText }).maps[0].notes[0] });
       expect(notes.heldOf('n1')).toBeNull();
-      notes.typeNote('n1', { gmText: 'Too long' });
+    });
+
+    it('tells when another GM changes what was being typed as another text was refused', async () => {
+      const { notes, event, refuse } = await away(withNote({ gmText: 'A' }));
+      notes.typeNote('n1', { playerText: 'Too long' });
       notes.leaveNote('n1');
+      notes.typeNote('n1', { gmText: 'AB' });
       refuse('Note text is too long');
       await vi.advanceTimersByTimeAsync(0);
-      expect(notes.heldOf('n1')).toEqual({ gmText: 'Too long' });
+      expect(notes.unsavedOf('n1')).toEqual({ playerText: 'Too long', gmText: 'AB' });
+      expect(notes.unsavedWhy('n1')).toBe('refused');
+      const [theirs] = withNote({ gmText: 'Theirs' }).maps[0].notes;
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: theirs });
+      expect(notes.unsavedWhy('n1')).toBe('changed');
+    });
+
+    it('takes back that a text was refused when something else was, and the text only late', async () => {
+      const { notes, event, refuse } = await away(withNote({ playerText: 'A body.' }));
+      const playerText = 'The butler did it.';
+      notes.typeNote('n1', { playerText });
+      notes.leaveNote('n1');
+      refuse('A token cannot go there');
+      await vi.advanceTimersByTimeAsync(0);
+      TestBed.tick();
+      expect(notes.unsavedWhy('n1')).toBe('refused');
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: withNote({ playerText }).maps[0].notes[0] });
+      TestBed.tick();
+      expect(notes.unsavedOf('n1')).toBeNull();
+      expect(notes.heldOf('n1')).toBeNull();
     });
 
     it('finds a lost text though something was refused just before the connection dropped', async () => {
@@ -589,7 +613,7 @@ describe('NoteCommands', () => {
       expect(notes.unsavedWhy('n1')).toBe('lost');
     });
 
-    it('does not tell of a text the server refused as lost when the connection drops later', async () => {
+    it('has the GM save or discard a text the server refused, and does not tell it is lost when the connection drops later', async () => {
       const { notes, refuse, lose, reconnect } = await away();
       notes.typeNote('n1', { playerText: 'Too long' });
       notes.leaveNote('n1');
@@ -597,7 +621,8 @@ describe('NoteCommands', () => {
       await vi.advanceTimersByTimeAsync(0);
       lose();
       await reconnect();
-      expect(notes.unsavedOf('n1')).toBeNull();
+      expect(notes.unsavedOf('n1')).toEqual({ playerText: 'Too long' });
+      expect(notes.unsavedWhy('n1')).toBe('refused');
     });
 
     it('finds a lost text once the GM is back from the Player view', async () => {

@@ -23,10 +23,11 @@ describe('UnsavedText', () => {
   it.each([
     ['away', /^Not saved\. Check who/],
     ['lost', /^The connection dropped before/],
+    ['refused', /^This was not saved, as the server refused/],
     ['changed', /the text has changed since/],
   ] as const)('says why it is not saved: %s', (why, text) => {
     expect(show(why).says).toMatch(text);
-    expect(show(why).says).toContain('Check who sees it now');
+    expect(show(why).says).toContain('who sees it now');
     const { host, says } = show(why, false);
     expect(says).toContain('once the board is back');
     expect(host.querySelector('button')!.disabled).toBe(true);
@@ -98,16 +99,6 @@ describe('seedTexts', () => {
     held.set(null);
     board({ gmText: 'A' });
     expect(gmText()).toBe('A');
-  });
-
-  it('shows the board in a window opened again after a text was refused', () => {
-    const { thing, held, gmText, board } = setup();
-    held.set({ gmText: 'Too long' });
-    thing.set({ id: 'n2', title: 'Inn', gmText: 'B' });
-    TestBed.tick();
-    expect(gmText()).toBe('B');
-    board({ gmText: 'Theirs' });
-    expect(gmText()).toBe('Theirs');
   });
 
   it.each([

@@ -185,7 +185,7 @@ export class NoteWindow {
 
   /** What was typed in it and could not be saved, and whether it can be now. */
   readonly unsaved = input<NoteTexts | null>(null);
-  /** What was typed in it that is not saved yet, or was refused. */
+  /** What was typed in it that is not saved yet. */
   readonly held = input<NoteTexts | null>(null);
   readonly maySave = input(false);
   /** Why it is not saved. */

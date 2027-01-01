@@ -16,8 +16,8 @@ interface SentText<T> {
   readonly ours: OwnTexts;
   /** What was sent of each field and not heard back, the oldest first. */
   readonly unheard: OwnTexts;
-  /** The count of the last of them. */
-  readonly sentAs: number;
+  /** The count of when each field was sent last. */
+  readonly sentAs: Readonly<Record<string, number>>;
   /** The GM deleted the thing after that. */
   readonly deleted: boolean;
 }
@@ -95,8 +95,6 @@ export function changedByOthers(edit: object, ours: OwnTexts, thing: object, of:
  */
 export class SentTexts<T extends Unnamed> {
   private readonly texts = new Map<string, SentText<T>>();
-  /** What the server refused, which the windows still show, to be shortened say. */
-  private readonly notTaken = new Map<string, Fields>();
   /** How many times texts were sent, and how many of those a refusal may have been about. */
   private count = 0;
   private refusedOf = 0;
@@ -104,8 +102,6 @@ export class SentTexts<T extends Unnamed> {
   /** The fields of {@code edit} are being sent; {@code ours} is what they said before. */
   add(key: string, edit: object, ours: OwnTexts, of: T): void {
     const before = this.texts.get(key);
-    const notTaken = Object.entries(this.notTaken.get(key) ?? {});
-    this.keepNotTaken(key, Object.fromEntries(notTaken.filter(([field]) => !(field in edit))));
     ours = { ...ours, ...before?.ours };
     let unheard = before?.unheard ?? {};
     for (const [field, text] of Object.entries(edit)) {
@@ -116,8 +112,11 @@ export class SentTexts<T extends Unnamed> {
         unheard = { ...unheard, [field]: [...waiting, text].slice(-MOST_KEPT) };
       }
     }
+    this.count++;
+    const now = Object.fromEntries(Object.keys(edit).map((field) => [field, this.count]));
+    const sentAs = { ...before?.sentAs, ...now };
     const all = { ...before?.edit, ...edit };
-    this.texts.set(key, { of, edit: all, ours, unheard, sentAs: ++this.count, deleted: false });
+    this.texts.set(key, { of, edit: all, ours, unheard, sentAs, deleted: false });
   }
 
   /**
@@ -130,18 +129,22 @@ export class SentTexts<T extends Unnamed> {
       return;
     }
     const unheard = Object.fromEntries(
-      Object.entries(text.unheard)
-        .map(([field, sent]): [string, readonly unknown[]] => {
-          const at = sent.findIndex((one) => isSaved(field, one, thing, text.of));
-          return [field, sent.slice(at + 1)];
-        })
-        .filter(([, sent]) => sent.length),
+      Object.entries(text.unheard).map(([field, sent]) => {
+        const at = sent.findIndex((one) => isSaved(field, one, thing, text.of));
+        return [field, sent.slice(at + 1)];
+      }),
     );
+    this.keep(key, { ...text, unheard }, (field) => unheard[field].length > 0);
+  }
+
+  /** Keeps those fields of the text, and lets go of it when there are none. */
+  private keep(key: string, text: SentText<T>, which: (field: string) => boolean): void {
     const only = <V>(all: Readonly<Record<string, V>>) =>
-      Object.fromEntries(Object.entries(all).filter(([field]) => field in unheard));
-    if (Object.keys(unheard).length) {
-      const edit = only(text.edit as Fields);
-      this.texts.set(key, { ...text, edit, ours: only(text.ours), unheard });
+      Object.fromEntries(Object.entries(all).filter(([field]) => which(field)));
+    const edit = only(text.edit);
+    if (Object.keys(edit).length) {
+      const [ours, unheard, sentAs] = [only(text.ours), only(text.unheard), only(text.sentAs)];
+      this.texts.set(key, { ...text, edit, ours, unheard, sentAs });
     } else {
       this.texts.delete(key);
     }
@@ -149,16 +152,23 @@ export class SentTexts<T extends Unnamed> {
 
   /** Lets go of every text, and gives those that are not as they were sent; {@code on} finds the thing of each. */
   takeMissing(on: (of: T) => object | undefined): MissingText<T>[] {
+    return this.take(on, this.count);
+  }
+
+  /** Lets go of the fields sent last up to that count. */
+  private take(on: (of: T) => object | undefined, upTo: number): MissingText<T>[] {
     const missing: MissingText<T>[] = [];
-    for (const [key, text] of this.texts) {
+    for (const [key, text] of [...this.texts]) {
       const thing = on(text.of);
-      const left = thing ? this.notOn(thing, text) : Object.entries(text.edit);
+      const left = (thing ? this.notOn(thing, text) : Object.entries(text.edit)).filter(
+        ([field]) => text.sentAs[field] <= upTo,
+      );
       if (left.length && (thing || !text.deleted)) {
         const edit = Object.fromEntries(left);
         missing.push({ key, of: text.of, edit, ours: text.ours, gone: !thing });
       }
+      this.keep(key, text, (field) => text.sentAs[field] > upTo);
     }
-    this.texts.clear();
     return missing;
   }
 
@@ -175,25 +185,17 @@ export class SentTexts<T extends Unnamed> {
     this.refusedOf = this.count;
   }
 
-  /** The board is loaded after a refusal: what was sent before it is there, or was told to be refused. */
-  dropRefused(on: (of: T) => object | undefined): void {
-    for (const [key, text] of this.texts) {
-      if (text.sentAs <= this.refusedOf) {
-        const thing = on(text.of);
-        const left = thing ? Object.fromEntries(this.notOn(thing, text)) : {};
-        this.keepNotTaken(key, { ...this.notTaken.get(key), ...left });
-        this.texts.delete(key);
-      }
-    }
+  /**
+   * The board is loaded after a refusal: lets go of the texts sent before it, and gives those that are not there, which
+   * were refused, or are on their way still when the refusal was about something else.
+   */
+  takeRefused(on: (of: T) => object | undefined): MissingText<T>[] {
+    return this.take(on, this.refusedOf);
   }
 
   /** The texts sent that the board may not have, or not for long, by the keys of their things. */
   held(): Map<string, Fields> {
-    const held = new Map(this.notTaken);
-    for (const [key, { edit }] of this.texts) {
-      held.set(key, { ...held.get(key), ...edit });
-    }
-    return held;
+    return new Map([...this.texts].map(([key, { edit }]) => [key, edit]));
   }
 
   get size(): number {
@@ -202,15 +204,6 @@ export class SentTexts<T extends Unnamed> {
 
   clear(): void {
     this.texts.clear();
-    this.notTaken.clear();
-  }
-
-  private keepNotTaken(key: string, texts: Fields): void {
-    if (Object.keys(texts).length) {
-      this.notTaken.set(key, texts);
-    } else {
-      this.notTaken.delete(key);
-    }
   }
 
   private notOn(thing: object, { edit, of }: SentText<T>): [string, unknown][] {

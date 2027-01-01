@@ -57,14 +57,18 @@ describe('SentTexts', () => {
     texts.add('l', { gmText: 'B' }, {}, NOTE);
     texts.refused();
     texts.add('l', { gmText: 'C' }, {}, NOTE);
-    texts.dropRefused(() => ({ gmText: '' }));
-    expect(texts.held()).toEqual(
-      new Map([
-        ['k', { gmText: 'A' }],
-        ['l', { gmText: 'C' }],
-      ]),
-    );
+    const refused = texts.takeRefused(() => ({ gmText: '' }));
+    expect(refused).toMatchObject([{ key: 'k', edit: { gmText: 'A' } }]);
+    expect(texts.held()).toEqual(new Map([['l', { gmText: 'C' }]]));
     expect(missing(texts, {}).map((m) => m.key)).toEqual(['l']);
+  });
+
+  it('tells a refused field from one of the same thing sent after that', () => {
+    const texts = sent({}, { title: 'A' });
+    texts.refused();
+    texts.add('k', { gmText: 'B' }, {}, NOTE);
+    expect(texts.takeRefused(() => ({}))).toMatchObject([{ edit: { title: 'A' } }]);
+    expect(texts.held()).toEqual(new Map([['k', { gmText: 'B' }]]));
   });
 
   it('gives the text of a thing that was deleted and is there again', () => {

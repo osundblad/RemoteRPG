@@ -240,7 +240,7 @@ export class SiteWindow {
 
   /** What was typed in it and could not be saved, and whether it can be now. */
   readonly unsaved = input<SiteTexts | null>(null);
-  /** What was typed in it that is not saved yet, or was refused. */
+  /** What was typed in it that is not saved yet. */
   readonly held = input<SiteTexts | null>(null);
   readonly maySave = input(false);
   /** Why it is not saved. */

@@ -1825,6 +1825,7 @@ An open window follows what another GM changes in a text you have not typed in y
 The same goes for a text that was on its way as the connection dropped. If it did not arrive, its window says so, or a
 notice with **Open** when the window is closed, and the thing has an amber **!** in its list until you save or discard
 the text. If somebody else changed the same text meanwhile, **See the saved text** shows what saving would replace.
+A text the server refused, being too long say, is yours to change and save, or to discard, in the same way.
 
 Once a handout is revealed the players see your changes as they are saved. In the list, the eye reveals a handout or
 hides it again, quietly: it is in (or gone from) the players' Handouts, marked new, but nothing pops up. **Open for

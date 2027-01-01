@@ -18,7 +18,7 @@ describe('The texts of a note window', () => {
   function saved(playerText: string): BoardSnapshot {
     const board = campaignSnapshot();
     const [first, ...others] = board.maps;
-    const notes = [{ ...first.notes[0], playerText }];
+    const notes = [{ ...first.notes[0], playerText, revealed: false }];
     return { ...board, maps: [{ ...first, notes }, ...others] };
   }
 
@@ -113,13 +113,30 @@ describe('The texts of a note window', () => {
     expect(revealed.map((update) => update.playerText)).toEqual([shown]);
   });
 
-  it('stay as they were typed when the server refuses them', async () => {
-    const { shows, type, leave, refuse, draw } = await open('Old');
+  it('are not put back to a refused one as the GM types on', async () => {
+    const { shows, type, leave, refuse, draw, updates } = await open('Old');
+    type('Too long');
+    leave();
+    refuse('Note text is too long');
+    type('Shorter');
+    await vi.advanceTimersByTimeAsync(0);
+    draw();
+    vi.advanceTimersByTime(20_000);
+    draw();
+    expect(shows()).toBe('Shorter');
+    expect(updates().map((update) => update.playerText)).toEqual(['Too long']);
+  });
+
+  it('stay as they were typed when the server refuses them, and are not revealed until saved', async () => {
+    const { el, shows, type, leave, refuse, draw, hear } = await open('Old');
     type('Too long');
     leave();
     refuse('Note text is too long');
     await vi.advanceTimersByTimeAsync(0);
     draw();
+    hear('Theirs');
     expect(shows()).toBe('Too long');
+    expect(el.querySelector('app-unsaved-text')!.textContent).toContain('changed since');
+    expect(el.querySelector<HTMLInputElement>('input[type=checkbox]')!.disabled).toBe(true);
   });
 });

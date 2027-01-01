@@ -21,7 +21,7 @@ import {
   EventSource,
   LEFT_REASON,
 } from './board-socket.service';
-import { changedByOthers, OwnTexts, ownTexts, SentTexts, Unnamed } from './sent-texts';
+import { changedByOthers, MissingText, OwnTexts, ownTexts, SentTexts, Unnamed } from './sent-texts';
 import { RejoinKeysService } from './rejoin-keys.service';
 import { mergeRolls } from './rolls';
 import { steadyInterval } from './steady-timer';
@@ -275,7 +275,7 @@ export class BoardStore {
     }
     return held;
   });
-  /** Lost texts the GM discarded, which may have been only late. */
+  /** Lost and refused texts the GM discarded, which may have been only late. */
   private readonly discarded = new Map<string, Unsaved>();
   private readonly lost = new Subject<readonly LostText[]>();
   /** The texts a dropped connection lost, as the board is back; each is {@link unsavedOf} its thing. */
@@ -908,7 +908,11 @@ export class BoardStore {
       this.boardFresh.set(true);
       this.loadedAsGm.set(asGm);
       if (asGm && !this.sentUnchecked) {
-        this.sentTexts.dropRefused((of) => of.on(board));
+        const refused = this.sentTexts.takeRefused((of) => of.on(board));
+        this.putUnsaved(
+          refused.filter(({ gone }) => !gone),
+          'refused',
+        );
         this.heldChanged();
       }
       if (asGm && this.sentUnchecked) {
@@ -1496,7 +1500,7 @@ export class BoardStore {
   }
 
   /**
-   * What was typed in the thing of the key and is not saved yet, or is on its way, or was refused: its window goes on
+   * What was typed in the thing of the key and is not saved yet, or is on its way: its window goes on
    * showing that, whatever the board has.
    */
   heldOf(key: string): object | null {
@@ -1535,7 +1539,7 @@ export class BoardStore {
   /** The GM discards what was not saved. */
   discardUnsaved(key: string): void {
     const unsaved = this.unsaved().get(key);
-    if (unsaved?.why === 'lost') {
+    if (unsaved && unsaved.why !== 'away') {
       this.discarded.set(key, unsaved);
     }
     this.letGo(key);
@@ -1596,20 +1600,26 @@ export class BoardStore {
     if (!lost.length) {
       return;
     }
+    this.putUnsaved(lost, 'lost');
+    this.lost.next(lost.map(({ of }) => ({ ...of.what, name: of.name(of.on(board)!) })));
+  }
+
+  /** Texts that are not on the board become the GM's to save or discard; what they typed since is newer, and stays. */
+  private putUnsaved(texts: readonly MissingText<EditOf<object>>[], why: Unsaved['why']): void {
+    const typing = new Map(texts.map(({ key }) => [key, this.takeTyped(key)]));
     this.unsaved.update((all) => {
       const more = new Map(all);
-      for (const { key, edit, of, ours } of lost) {
+      for (const { key, edit, of, ours } of texts) {
         const typed = all.get(key);
         more.set(key, {
-          edit: { ...edit, ...typed?.edit },
-          ours: { ...typed?.ours, ...ours },
+          edit: { ...edit, ...typed?.edit, ...typing.get(key)?.edit },
+          ours: { ...typing.get(key)?.ours, ...typed?.ours, ...ours },
           of,
-          why: 'lost',
+          why,
         });
       }
       return more;
     });
-    this.lost.next(lost.map(({ of }) => ({ ...of.what, name: of.name(of.on(board)!) })));
   }
 
   /** The board here may not be as the server has it until it is loaded: what was typed on it is not saved by itself. */
@@ -1641,7 +1651,7 @@ export class BoardStore {
 
   /**
    * Lets go of what was typed under the key and not saved, as the thing is deleted; not when that cannot be sent. Should
-   * the connection be dead, the thing comes back, and its texts are then told to be lost.
+   * the connection be dead, the thing comes back, and the texts sent before are then told to be lost.
    */
   dropTyped(key: string): void {
     if (this.connection() === 'connected') {
@@ -1812,10 +1822,10 @@ export interface LostText extends TextThing {
 }
 
 /**
- * Why a text is not saved: the board was away as it was typed, the connection dropped before it arrived, or that and
- * the thing has another text by now than it had then.
+ * Why a text is not saved: the board was away as it was typed, the connection dropped before it arrived, or the server
+ * refused it; or one of those and the thing has another text by now than it had then.
  */
-export type UnsavedWhy = 'away' | 'lost' | 'changed';
+export type UnsavedWhy = 'away' | 'lost' | 'refused' | 'changed';
 
 /** What was typed and not yet saved; see {@code BoardStore.holdTyped}. */
 interface Typed {

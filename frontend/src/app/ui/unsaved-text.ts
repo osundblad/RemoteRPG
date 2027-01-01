@@ -101,6 +101,8 @@ export class UnsavedText {
         return 'Not saved. Check who sees it now, then save.';
       case 'lost':
         return 'The connection dropped before this was saved. Check who sees it now, then save.';
+      case 'refused':
+        return 'This was not saved, as the server refused a change. Check it and who sees it now, then save.';
       case 'changed':
         return 'This may not have been saved, and the text has changed since. Check who sees it now, then save yours over it.';
     }
