@@ -407,6 +407,11 @@ describe('TravelCommands', () => {
     commands.setPicture('m1', picture);
     expect(travel().picture).toEqual(picture);
     expect(store.sendToMap).toHaveBeenLastCalledWith('travel/picture', picture, 'm1');
+    const sent = store.sendToMap.mock.calls.length;
+    commands.swapPicture('another', 'original');
+    expect(store.sendToMap).toHaveBeenCalledTimes(sent);
+    commands.swapPicture(picture.imageId!, 'original'); // lies as it did
+    expect(travel().picture).toEqual({ ...picture, imageId: 'original' });
     commands.setPicture('m1', { ...picture, imageId: null });
     expect(travel().picture).toBeNull();
   });

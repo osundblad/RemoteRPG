@@ -7,6 +7,8 @@ import { Floor, ImageInfo, LibraryImage, MapState } from '../../core/models';
 import { floor } from '../../../testing/pixi-board';
 import { boardErrors, provideBoardStore } from '../../../testing/board-store';
 import { BoardFloors } from './board-floors';
+import { PictureUploads } from '../../uploads/picture-uploads.service';
+import { NoticeService } from '../../ui/notices';
 import { BoardSelection } from './board-selection';
 import { BoardUndo } from './board-undo';
 
@@ -37,7 +39,10 @@ describe('BoardFloors', () => {
   function setup(textures: ImageInfo[] = [], floors: Floor[] = []) {
     const map = signal({ id: 'm1', floors } as unknown as MapState);
     const store = {
+      me: signal({ sessionId: 's1' }),
+      requireSessionId: () => 's1',
       activeMap: map,
+      board: computed(() => ({ maps: [map()] })),
       activeMapId: computed(() => map()?.id),
       seesAsGm: signal(true),
       ...boardErrors(),
@@ -200,6 +205,39 @@ describe('BoardFloors', () => {
       await floors.upload(file);
       expect(store.latestError()?.text).toBeTruthy();
       expect(floors.texture()).toEqual({ imageId: 'lib-1', name: 'Marble' });
+    });
+
+    it('made smaller at the upload is the original again when asked, on the floors that have it', async () => {
+      const { floors, store, undo, map } = setup([image('old')]);
+      await floors.ensureTextures();
+      const small = new File(['x'], 'Red tiles.jpg');
+      vi.spyOn(TestBed.inject(PictureUploads), 'lighter').mockResolvedValue(small);
+      store.uploadImage.mockResolvedValueOnce('small').mockResolvedValueOnce('original');
+      await floors.upload(new File(['xxx'], 'Red tiles.png'));
+      expect(store.uploadImage).toHaveBeenCalledWith(small, 'FLOOR');
+      map.update((m) => ({
+        ...m,
+        floors: [
+          { id: 'f1', imageId: 'small' },
+          { id: 'f2', imageId: 'old' },
+        ] as unknown as Floor[],
+      }));
+
+      const notices = TestBed.inject(NoticeService);
+      notices.act(notices.notices()[0].id);
+      await vi.waitFor(() =>
+        expect(floors.texture()).toEqual({ imageId: 'original', name: 'Red tiles' }),
+      );
+      expect(map().floors!.map((f) => f.imageId)).toEqual(['original', 'old']);
+      expect(store.updateFloor).toHaveBeenCalledExactlyOnceWith(
+        { id: 'f1', imageId: 'original' },
+        'm1',
+      );
+      expect(undo.floorEdited).toHaveBeenCalledExactlyOnceWith(
+        { id: 'f1', imageId: 'small' },
+        'm1',
+      );
+      expect(floors.textures()![0]).toMatchObject({ id: 'original', name: 'Red tiles' });
     });
 
     it('of the campaign’s own is deleted, and the next floor gets the default if it was to have it', async () => {

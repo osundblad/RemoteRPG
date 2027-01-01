@@ -42,6 +42,8 @@ describe('FloorCommands', () => {
     expect(shownMap().floors![0]).toMatchObject({ id: 'f1', name: 'Deck', stackOrder: 1 });
     const { stackOrder: _stackOrder, ...values } = { ...planks, name: 'Deck' };
     expect(last()).toEqual({ destination: 'map/m1/floor/update', body: values });
+    floors.updateFloor({ ...planks, name: 'Deck' }, 'm2');
+    expect(last()).toEqual({ destination: 'map/m2/floor/update', body: values });
   });
 
   it('restacks and removes at once', async () => {

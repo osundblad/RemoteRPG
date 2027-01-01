@@ -1186,3 +1186,71 @@ test("a picture uploaded for an NPC is made the campaign's size, and the origina
   await add('Troll');
   await expect.poll(() => pictureOf('Troll')).toBe('image/webp 128x192');
 });
+
+test('a large picture is uploaded as a smaller file of the same size in pixels, and the original can be had back', async ({
+  page: gm,
+}) => {
+  await gm.goto('/');
+  await createGame(gm, 'Large pictures');
+  await expectConnected(gm);
+  await dismissGettingStarted(gm);
+
+  /** What kind of file the server has of the picture, and how large it is in pixels. */
+  const kindOf = async (imageId: string | null | undefined) => {
+    if (!imageId) {
+      return null;
+    }
+    const me = await (await gm.request.get('/api/me')).json();
+    return gm.evaluate(async (url) => {
+      const blob = await (await fetch(url)).blob();
+      const { width, height } = await createImageBitmap(blob);
+      return `${blob.type} ${width}x${height}`;
+    }, `/api/sessions/${me.sessionId}/images/${imageId}`);
+  };
+  const mapOf = async () => (await snapshotOf(gm)).maps[0];
+  const mapPicture = async () => kindOf((await mapOf()).mapImageId);
+  const smaller = gm.locator('app-notice-card').filter({ hasText: 'Picture made smaller' });
+  const original = smaller.getByRole('button', { name: 'Use the original' });
+  const uploadMap = (width: number, height: number) =>
+    gm.getByLabel('Choose background image').setInputFiles({
+      name: 'map.png',
+      mimeType: 'image/png',
+      buffer: pngOf(width, height, { packed: false }),
+    });
+
+  await show(gm, 'Map');
+  // 3.6 MB is fine for a map, 6 MB is not.
+  await uploadMap(1200, 1000);
+  await expect.poll(mapPicture).toBe('image/png 1200x1000');
+  await expect(smaller).toHaveCount(0);
+  await uploadMap(2000, 1000);
+  await expect.poll(mapPicture).toBe('image/jpeg 2000x1000');
+  await original.click();
+  await expect.poll(mapPicture).toBe('image/png 2000x1000');
+  expect(await mapOf()).toMatchObject({ imageScale: 1, worldWidth: 2000, worldHeight: 1000 });
+
+  // Lined up since, the map keeps the smaller one, and its scale.
+  await uploadMap(2100, 1000);
+  await expect.poll(mapPicture).toBe('image/jpeg 2100x1000');
+  await gm.getByRole('slider', { name: /^Image scale/ }).fill('150');
+  await expect.poll(async () => (await mapOf()).imageScale, { timeout: 10_000 }).toBe(1.5);
+  await original.click();
+  await expect(
+    gm.locator('app-notice-card').filter({ hasText: 'The map has been changed since' }),
+  ).toBeVisible();
+  expect(await mapPicture()).toBe('image/jpeg 2100x1000');
+  expect((await mapOf()).imageScale).toBe(1.5);
+
+  // For a handout 1 MB is large.
+  await show(gm, 'Handouts');
+  await gm.getByRole('button', { name: 'Add handout' }).click();
+  await gm.getByLabel('Choose handout picture').setInputFiles({
+    name: 'letter.png',
+    mimeType: 'image/png',
+    buffer: pngOf(800, 600, { packed: false }),
+  });
+  const letter = async () => kindOf((await snapshotOf(gm)).handouts[0]?.imageId);
+  await expect.poll(letter).toBe('image/jpeg 800x600');
+  await original.click();
+  await expect.poll(letter).toBe('image/png 800x600');
+});

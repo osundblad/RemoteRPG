@@ -13,11 +13,11 @@ export class FloorCommands {
     this.store.sendToMap('floor/add', floor, mapId);
   }
 
-  /** Changes everything about a floor but its place in the stack. */
-  updateFloor(floor: Floor): void {
-    this.change((floors) => floors.map((f) => (f.id === floor.id ? floor : f)));
+  /** Changes everything about a floor but its place in the stack; of the shown map unless told otherwise. */
+  updateFloor(floor: Floor, mapId = this.store.activeMap()?.id): void {
+    this.change((floors) => floors.map((f) => (f.id === floor.id ? floor : f)), mapId);
     const { stackOrder: _stackOrder, ...values } = floor;
-    this.store.sendToMap('floor/update', values);
+    this.store.sendToMap('floor/update', values, mapId);
   }
 
   /** Restacks the shown map's floors; {@code topFirst} lists every one, the top one first. */
@@ -34,8 +34,7 @@ export class FloorCommands {
     this.store.sendToMap('floor/remove', { floorId, undoId });
   }
 
-  private change(change: (floors: Floor[]) => Floor[]): void {
-    const mapId = this.store.activeMap()?.id;
+  private change(change: (floors: Floor[]) => Floor[], mapId = this.store.activeMap()?.id): void {
     if (mapId) {
       this.store.updateBoard((board) => withFloors(board, mapId, change));
     }

@@ -1,4 +1,5 @@
 import { TokenUploads } from '../app/tokens/token-uploads.service';
+import { PICTURE_LIGHTENER } from '../app/uploads/picture-uploads.service';
 import { computed, signal } from '@angular/core';
 import type { BoardTool } from '../app/core/board-tools';
 import { TestBed } from '@angular/core/testing';
@@ -58,6 +59,8 @@ export function setupBoardCommands() {
   let uploaded!: (imageId: string) => void;
   const store = {
     board: computed(() => ({ maps: maps(), settings: { tools: tools() } })),
+    me: signal({ sessionId: 's1' }),
+    requireSessionId: () => 's1',
     setTools: vi.fn(),
     activeMap: computed(() => maps().find((m) => m.id === shownMap()) ?? null),
     activeMapId: computed(() => shownMap()),
@@ -143,6 +146,8 @@ export function setupBoardCommands() {
       store.uploadImage(),
     ),
   };
+  /** Makes no picture smaller unless a test has it do so. */
+  const lighten = vi.fn(async (_file: File, _large: number): Promise<File | null> => null);
   TestBed.configureTestingModule({
     providers: [
       BoardCommands,
@@ -157,9 +162,11 @@ export function setupBoardCommands() {
       { provide: BoardUndo, useValue: undo },
       { provide: BoardView, useValue: view },
       { provide: TokenUploads, useValue: tokenUploads },
+      { provide: PICTURE_LIGHTENER, useValue: lighten },
     ],
   });
   const upload = async (imageId: string) => {
+    await new Promise((resolve) => setTimeout(resolve)); // the picture is looked at first
     uploaded(imageId);
     await new Promise((resolve) => setTimeout(resolve));
   };
@@ -180,6 +187,7 @@ export function setupBoardCommands() {
     shownMap,
     tools,
     upload,
+    lighten,
     tokenUploads,
   };
 }

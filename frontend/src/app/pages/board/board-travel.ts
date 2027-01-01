@@ -8,7 +8,6 @@ import {
   untracked,
 } from '@angular/core';
 import { BoardStore, UnsavedWhy } from '../../core/board.store';
-import { CampaignImages } from '../../core/commands/campaign-images';
 import { durationText } from '../../core/game-time';
 import { imageSize, imageSizeFromUrl } from '../../core/commands/map-commands';
 import { moveHides, SiteTexts, TravelCommands } from '../../core/commands/travel-commands';
@@ -32,6 +31,7 @@ import { LandGrid } from '../../travel/land-grid';
 import { PictureSize, pictureOver } from '../../travel/paint-over';
 import { firstParty, partyById, partyOf } from '../../travel/parties';
 import { TokenUploads } from '../../tokens/token-uploads.service';
+import { LARGE_MAP_BYTES, PictureUploads } from '../../uploads/picture-uploads.service';
 import { siteName } from '../../travel/site-kinds';
 import { NoticeService } from '../../ui/notices';
 import type { Settled } from '../../ui/unsaved-text';
@@ -49,7 +49,7 @@ export type SiteEdit = Partial<Omit<TravelSite, 'id' | 'hex' | 'place' | 'hidden
 export class BoardTravel {
   private readonly store = inject(BoardStore);
   private readonly commands = inject(TravelCommands);
-  private readonly images = inject(CampaignImages);
+  private readonly pictures = inject(PictureUploads);
   private readonly tokenUploads = inject(TokenUploads);
   private readonly tools = inject(ToolSwitch);
   private readonly undo = inject(BoardUndo);
@@ -344,7 +344,12 @@ export class BoardTravel {
     const mapId = this.store.activeMap()?.id;
     try {
       const size = await imageSize(file);
-      const imageId = await this.images.uploadImage(file, 'BACKGROUND');
+      const imageId = await this.pictures.upload(
+        file,
+        'BACKGROUND',
+        (original, small) => this.commands.swapPicture(small, original),
+        LARGE_MAP_BYTES,
+      );
       await this.paintOver(mapId, imageId, size);
     } catch (e) {
       this.store.showError(uploadFailure('picture', e));

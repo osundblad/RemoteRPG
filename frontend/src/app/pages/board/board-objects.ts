@@ -12,11 +12,11 @@ import { normalizeDegrees } from '../../board/pixi-board';
 import { BoardStore } from '../../core/board.store';
 import { isHexes } from '../../core/hexes';
 import { gridSnap } from '../../board/grid-snap';
-import { CampaignImages } from '../../core/commands/campaign-images';
 import { ObjectCommands } from '../../core/commands/object-commands';
 import { MapObject } from '../../core/models';
 import { expandRange } from '../../core/range-names';
 import { uploadFailure } from '../../core/upload-failure';
+import { PictureUploads } from '../../uploads/picture-uploads.service';
 import { mapOfMove } from './board-commands';
 import { BoardPlacing } from './board-placing';
 import { BoardSelection } from './board-selection';
@@ -32,7 +32,7 @@ import { lazyBoardView } from './board-view';
 export class BoardObjects {
   private readonly store = inject(BoardStore);
   private readonly toolSwitch = inject(ToolSwitch);
-  private readonly campaignImages = inject(CampaignImages);
+  private readonly pictures = inject(PictureUploads);
   private readonly objectCommands = inject(ObjectCommands);
   private readonly placing = inject(BoardPlacing);
   private readonly selection = inject(BoardSelection);
@@ -72,7 +72,9 @@ export class BoardObjects {
     let imageId = object.imageId;
     if (object.image) {
       try {
-        imageId = await this.campaignImages.uploadImage(object.image, 'OBJECT');
+        imageId = await this.pictures.upload(object.image, 'OBJECT', (original, small) =>
+          this.swapPicture(small, original),
+        );
       } catch (e) {
         this.store.showError(uploadFailure('object image', e));
         return;
@@ -130,7 +132,9 @@ export class BoardObjects {
 
   async setObjectPicture({ objectId, file, overhead }: ObjectPictureFile): Promise<void> {
     try {
-      const imageId = await this.campaignImages.uploadImage(file, 'OBJECT');
+      const imageId = await this.pictures.upload(file, 'OBJECT', (original, small) =>
+        this.swapPicture(small, original),
+      );
       const object = this.store.activeMap()?.objects.find((o) => o.id === objectId);
       if (object) {
         this.objectCommands.updateObject(
@@ -139,6 +143,22 @@ export class BoardObjects {
       }
     } catch (e) {
       this.store.showError(uploadFailure('object image', e));
+    }
+  }
+
+  /** Gives the objects that have one picture, on any map, beneath the tokens or over them, another. */
+  private swapPicture(from: string, to: string): void {
+    for (const { id: mapId, objects } of this.store.board()?.maps ?? []) {
+      for (const object of objects) {
+        const { imageId, overheadImageId } = object;
+        if (imageId === from || overheadImageId === from) {
+          const change = {
+            imageId: imageId === from ? to : imageId,
+            overheadImageId: overheadImageId === from ? to : overheadImageId,
+          };
+          this.objectCommands.updateObject(objectCommand(object, change), mapId);
+        }
+      }
     }
   }
 

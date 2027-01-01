@@ -3,14 +3,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stubPictureSizes } from '../../testing/picture-sizes';
 import { ImageSelector } from '../board/image-selector';
 import { CampaignImages } from '../core/commands/campaign-images';
+import { TravelCommands } from '../core/commands/travel-commands';
+import { LARGE_MAP_BYTES, PictureUploads, UseOriginal } from '../uploads/picture-uploads.service';
 import { By } from '@angular/platform-browser';
 import { NewTravelMapDialog } from './new-travel-map-dialog';
 
 describe('NewTravelMapDialog', () => {
   function create() {
-    const uploadImage = vi.fn(async () => 'up-1');
+    const uploadImage = vi.fn(
+      async (_file: File, _type: string, _useOriginal: UseOriginal, _large?: number) => 'up-1',
+    );
+    const swapPicture = vi.fn();
     TestBed.configureTestingModule({
-      providers: [{ provide: CampaignImages, useValue: { uploadImage } }],
+      providers: [
+        { provide: CampaignImages, useValue: {} },
+        { provide: PictureUploads, useValue: { upload: uploadImage } },
+        { provide: TravelCommands, useValue: { swapPicture } },
+      ],
     });
     const fixture = TestBed.createComponent(NewTravelMapDialog);
     const confirmed = vi.fn();
@@ -28,7 +37,7 @@ describe('NewTravelMapDialog', () => {
       await fixture.whenStable();
       fixture.detectChanges();
     };
-    return { fixture, root, confirmed, type, make, uploadImage, settle };
+    return { fixture, root, confirmed, type, make, uploadImage, swapPicture, settle };
   }
 
   it('asks for a map of 30 by 20 flat hexes of plain unless told otherwise', () => {
@@ -109,7 +118,7 @@ describe('NewTravelMapDialog', () => {
     });
 
     it('uploads it once the map is made, and gives where it lies', async () => {
-      const { make, confirmed, uploadImage, settle } = await withPicture();
+      const { make, confirmed, uploadImage, swapPicture, settle } = await withPicture();
       expect(uploadImage).not.toHaveBeenCalled();
       make().click();
       make().click();
@@ -117,6 +126,11 @@ describe('NewTravelMapDialog', () => {
       expect(uploadImage).toHaveBeenCalledOnce();
       expect(confirmed).toHaveBeenCalledOnce();
       expect(confirmed.mock.lastCall![0].travel.picture).toMatchObject({ imageId: 'up-1' });
+      // A map's picture may be larger than others; its original goes where it lies.
+      const [, type, useOriginal, large] = uploadImage.mock.calls[0];
+      expect([type, large]).toEqual(['BACKGROUND', LARGE_MAP_BYTES]);
+      await useOriginal('original', 'up-1');
+      expect(swapPicture).toHaveBeenCalledExactlyOnceWith('up-1', 'original');
     });
 
     it('stays open when it cannot be uploaded, or read', async () => {

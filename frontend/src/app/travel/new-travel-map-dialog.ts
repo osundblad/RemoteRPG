@@ -3,11 +3,13 @@ import { ImageSelector } from '../board/image-selector';
 import { BoardStore } from '../core/board.store';
 import { CampaignImages } from '../core/commands/campaign-images';
 import { imageSize, imageSizeFromUrl } from '../core/commands/map-commands';
+import { TravelCommands } from '../core/commands/travel-commands';
 import { hexCorners, HexShape } from '../core/hexes';
 import { LimitsService } from '../core/limits';
 import { NewTravelMap } from '../core/models';
 import { failure, uploadFailure } from '../core/upload-failure';
 import { valueOf } from '../ui/dom-events';
+import { LARGE_MAP_BYTES, PictureUploads } from '../uploads/picture-uploads.service';
 import { Modal, ModalActions } from '../ui/modal';
 import { SegmentedControl, SegmentOption } from '../ui/segmented-control';
 import { LandGrid } from './land-grid';
@@ -216,6 +218,8 @@ export class NewTravelMapDialog {
 
   private readonly store = inject(BoardStore);
   private readonly images = inject(CampaignImages);
+  private readonly pictures = inject(PictureUploads);
+  private readonly travel = inject(TravelCommands);
 
   protected readonly min = MIN_SIDE;
   protected readonly limits = inject(LimitsService).limits;
@@ -401,7 +405,13 @@ export class NewTravelMapDialog {
     this.problem.set(null);
     try {
       const imageId =
-        picture.imageId ?? (await this.images.uploadImage(picture.file!, 'BACKGROUND'));
+        picture.imageId ??
+        (await this.pictures.upload(
+          picture.file!,
+          'BACKGROUND',
+          (original, small) => this.travel.swapPicture(small, original),
+          LARGE_MAP_BYTES,
+        ));
       if (asked === this.asked) {
         const grid = new LandGrid(wanted.travel.shape, wanted.travel.columns, wanted.travel.rows);
         this.confirmed.emit({

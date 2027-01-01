@@ -103,8 +103,7 @@ export class ObjectCommands {
   }
 
   /** GM only: name, picture, size, whether players may move it and whether they see it. */
-  updateObject(command: UpdateObjectCommand): void {
-    const mapId = this.store.activeMap()?.id;
+  updateObject(command: UpdateObjectCommand, mapId = this.store.activeMap()?.id): void {
     if (!mapId) {
       return;
     }
@@ -112,7 +111,7 @@ export class ObjectCommands {
     this.updateObjects(mapId, (objects) =>
       objects.map((o) => (o.id === objectId ? { ...o, ...fields } : o)),
     );
-    this.store.sendToMap('object/update', command);
+    this.store.sendToMap('object/update', command, mapId);
   }
 
   /**

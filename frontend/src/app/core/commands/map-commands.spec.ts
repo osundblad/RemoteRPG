@@ -163,6 +163,14 @@ describe('MapCommands', () => {
     expect(api.setMapImage).toHaveBeenLastCalledWith('s1', 'm1', 'img-1', 1400, 1050, 'u1');
   });
 
+  it('puts a stored picture in place of one of the same size', async () => {
+    const api = { setMapImage: vi.fn(() => of(undefined)) };
+    await boardSession({ api });
+    const size = { width: 1400, height: 1050 };
+    await TestBed.inject(MapCommands).swapMapImage('m2', 'img-2', size, 'u1');
+    expect(api.setMapImage).toHaveBeenCalledExactlyOnceWith('s1', 'm2', 'img-2', 1400, 1050, 'u1');
+  });
+
   it('makes a picture the background of another map than the shown one, when named', async () => {
     const api = {
       uploadImage: vi.fn(() => of({ imageId: 'img-1' })),

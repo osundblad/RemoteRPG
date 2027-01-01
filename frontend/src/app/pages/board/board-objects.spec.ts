@@ -57,6 +57,39 @@ describe('BoardObjects', () => {
     ]);
   });
 
+  it('puts the original of a picture made smaller where that still is, when asked', async () => {
+    const { objects, store, maps, shownMap, upload, lighten } = setup();
+    const all = [
+      { id: 'inn', name: 'Inn', imageId: 'small', overheadImageId: 'roof' },
+      { id: 'barn', name: 'Barn', imageId: null, overheadImageId: 'small' },
+      { id: 'well', name: 'Well', imageId: 'stone', overheadImageId: null },
+    ];
+    maps.update(([m1, m2]) => [{ ...m1, objects: all } as unknown as MapState, m2]);
+    const small = new File(['x'], 'inn.jpg');
+    lighten.mockResolvedValueOnce(small);
+    const done = objects.setObjectPicture({ objectId: 'inn', file: new File(['xxx'], 'inn.png') });
+    await upload('small');
+    await done;
+    expect(store.uploadImage).toHaveBeenCalledWith(small, 'OBJECT');
+    store.updateObject.mockClear();
+
+    shownMap.set('m2'); // another map may be shown by then
+    const notices = TestBed.inject(NoticeService);
+    notices.act(notices.notices()[0].id);
+    await upload('original');
+    expect(
+      store.updateObject.mock.calls.map(([c, map]) => [
+        map,
+        c.objectId,
+        c.imageId,
+        c.overheadImageId,
+      ]),
+    ).toEqual([
+      ['m1', 'inn', 'original', 'roof'],
+      ['m1', 'barn', null, 'original'],
+    ]);
+  });
+
   it("imports a zip's objects in rows from the corner of the objects area", async () => {
     const { objects, store, undo } = setup();
     const file = new File(['x'], 'Forest.objects.zip');
