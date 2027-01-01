@@ -481,6 +481,73 @@ describe('NoteCommands', () => {
       expect(notes.unsavedOf('n1')).toEqual({ playerText: 'Secret' });
     });
 
+    it('still has the GM save it when the note is moved as the text is like the saved one', async () => {
+      const { store, notes, serve, reconnect } = await typedInSilence();
+      serve(of(withNote({ playerText: '' })));
+      await reconnect();
+      TestBed.tick();
+      notes.typeNote('n1', { playerText: '' });
+      store.updateBoard((board) => withNotePosition(board, 'm1', 'n1', 1, 1));
+      TestBed.tick();
+      expect(notes.unsavedOf('n1')).toEqual({ playerText: '' });
+    });
+
+    it('says when a text the GM discarded was saved after all', async () => {
+      const { notes, told, event, reconnect } = await typedInSilence();
+      await reconnect();
+      notes.settleUnsaved('n1', 'discard');
+      const late = withNote({ playerText: 'The butler did it.' }).maps[0].notes[0];
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: late });
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: late });
+      const said = told.mock.calls.filter(([text]) => text.includes('saved after all'));
+      expect(said).toEqual([[expect.stringContaining('What you discarded in Crypt')]]);
+    });
+
+    it('tells of the text of a note whose deletion was lost too, and of none that is deleted', async () => {
+      const { notes, reconnect, lose, serve, told } = await away(withNote({ playerText: 'A' }));
+      notes.typeNote('n1', { playerText: 'The butler did it.' });
+      notes.removeNote('n1'); // neither arrives
+      lose();
+      await reconnect();
+      expect(notes.unsavedOf('n1')).toEqual({ playerText: 'The butler did it.' });
+      notes.removeNote('n1');
+      told.mockClear();
+      const without = withNote({});
+      serve(of({ ...without, maps: [{ ...without.maps[0], notes: [] }, without.maps[1]] }));
+      lose();
+      await reconnect();
+      TestBed.tick();
+      expect(notes.unsavedOf('n1')).toBeNull();
+      expect(told).not.toHaveBeenCalled();
+    });
+
+    it('takes no click on a board from before the connection dropped', async () => {
+      const { notes, sent, lose, reconnect, serve } = await away(withNote({ playerText: 'Old' }));
+      lose();
+      const loading = new Subject<BoardSnapshot>();
+      serve(loading);
+      await reconnect();
+      sent.length = 0;
+      notes.updateNote({ noteId: 'n1', revealed: true });
+      expect(updates(sent)).toEqual([]);
+      loading.next(withNote({ playerText: 'Theirs' }));
+      loading.complete();
+      await vi.advanceTimersByTimeAsync(0);
+      notes.updateNote({ noteId: 'n1', revealed: true });
+      expect(updates(sent)).toEqual([
+        expect.objectContaining({ playerText: 'Theirs', revealed: true }),
+      ]);
+    });
+
+    it('says that a text may be lost as the GM leaves before the board of the GM was here', async () => {
+      const { store, told, reconnect } = await typedInSilence();
+      store.setViewAsPlayers(true);
+      await reconnect();
+      told.mockClear();
+      store.goHome();
+      expect(told).toHaveBeenCalledWith(expect.stringContaining('was not saved'));
+    });
+
     it('finds a lost text though a command was refused before the board of the GM was here', async () => {
       const { store, notes, refuse, reconnect } = await typedInSilence();
       store.setViewAsPlayers(true);

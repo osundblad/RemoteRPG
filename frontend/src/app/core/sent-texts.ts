@@ -14,6 +14,12 @@ interface SentText<T> {
   readonly of: T;
   readonly edit: Fields;
   readonly ours: OwnTexts;
+  /** What was sent of each field and not heard back, the oldest first. */
+  readonly unheard: OwnTexts;
+  /** The count of the last of them. */
+  readonly sentAs: number;
+  /** The GM deleted the thing after that. */
+  readonly deleted: boolean;
 }
 
 /** A text that is not as it was sent on the board loaded after the connection was lost. */
@@ -27,22 +33,45 @@ export interface MissingText<T> {
   readonly gone: boolean;
 }
 
-/** The names of things, which the server tidies: trimmed, without what does not show, and never empty. */
-const NAME_FIELDS: ReadonlySet<string> = new Set(['title', 'name']);
+/** At most this many of the last texts of a field are kept, besides the first. */
+const MOST_KEPT = 20;
 
-/** A name as far as it is compared: without its spaces and what does not show, all of which the server may change. */
-function bare(name: unknown): string {
-  const text = typeof name === 'string' ? name : '';
-  return text.replace(/[\p{C}\p{Z}\p{Default_Ignorable_Code_Point}\s\u2800]/gu, '');
+/** The names of things, as the server tidies them, which makes none empty. */
+const TIDIED: Readonly<Record<string, (name: string) => string>> = {
+  /** A note's or a handout's is trimmed. */
+  title: (title) => title.replace(/^[\p{Cc} ]+|[\p{Cc} ]+$/gu, ''),
+  /** A site's has one space for each run of blanks, and nothing that does not show. */
+  name: (name) =>
+    name
+      .normalize('NFC')
+      .replace(/[\p{Z}\s\u2800]+/gu, ' ')
+      .replace(/[\p{C}\p{Default_Ignorable_Code_Point}]/gu, '')
+      .replace(/ +/g, ' ')
+      .trim(),
+};
+
+function tidied(field: string, text: unknown): string {
+  const plain = typeof text === 'string' ? text : '';
+  return TIDIED[field]?.(plain) ?? plain;
+}
+
+/** Whether the server makes the same of both texts of a field. */
+export function sameText(field: string, one: unknown, other: unknown): boolean {
+  return tidied(field, one) === tidied(field, other);
+}
+
+/** Whether the field is a name that is empty, for which the server puts one. */
+export function isEmptyName(field: string, text: unknown): boolean {
+  return field in TIDIED && !tidied(field, text);
 }
 
 /** Whether the thing has the field as it was sent. */
 function isSaved(field: string, sent: unknown, thing: object, of: Unnamed): boolean {
-  const saved = (thing as Fields)[field] ?? '';
-  if (!NAME_FIELDS.has(field)) {
-    return sent === saved;
-  }
-  return bare(sent) === bare(saved) || (!bare(sent) && bare(saved) === bare(of.unnamed(thing)));
+  const saved = (thing as Fields)[field];
+  return (
+    sameText(field, sent, saved) ||
+    (isEmptyName(field, sent) && sameText(field, saved, of.unnamed(thing)))
+  );
 }
 
 /** What the fields of {@code edit} say in the thing, as the first of their {@link OwnTexts}; those known stay. */
@@ -66,30 +95,49 @@ export function changedByOthers(edit: object, ours: OwnTexts, thing: object, of:
  */
 export class SentTexts<T extends Unnamed> {
   private readonly texts = new Map<string, SentText<T>>();
+  /** How many times texts were sent, and how many of those a refusal may have been about. */
+  private count = 0;
+  private refusedOf = 0;
 
   /** The fields of {@code edit} are being sent; {@code ours} is what they said before. */
   add(key: string, edit: object, ours: OwnTexts, of: T): void {
     const before = this.texts.get(key);
     ours = { ...ours, ...before?.ours };
+    let unheard = before?.unheard ?? {};
     for (const [field, text] of Object.entries(edit)) {
-      ours = { ...ours, [field]: [...(ours[field] ?? []), text] };
+      const [first, ...later] = [...(ours[field] ?? []), text];
+      ours = { ...ours, [field]: [first, ...later.slice(-MOST_KEPT)] };
+      const waiting = unheard[field] ?? [];
+      if (!waiting.length || waiting.at(-1) !== text) {
+        unheard = { ...unheard, [field]: [...waiting, text].slice(-MOST_KEPT) };
+      }
     }
-    this.texts.set(key, { of, edit: { ...before?.edit, ...edit }, ours });
+    const all = { ...before?.edit, ...edit };
+    this.texts.set(key, { of, edit: all, ours, unheard, sentAs: ++this.count, deleted: false });
   }
 
-  /** The server sent the thing: what it has as it was sent is saved. */
+  /**
+   * The server sent the thing: a field that has what was sent last is saved. The texts come back in the order they were
+   * sent, so the same text sent twice, with another between, is first heard for the first of them.
+   */
   heard(key: string, thing: object): void {
     const text = this.texts.get(key);
     if (!text) {
       return;
     }
-    const left = this.notOn(thing, text);
-    if (left.length) {
-      this.texts.set(key, {
-        of: text.of,
-        edit: Object.fromEntries(left),
-        ours: Object.fromEntries(left.map(([field]) => [field, text.ours[field]])),
-      });
+    const unheard = Object.fromEntries(
+      Object.entries(text.unheard)
+        .map(([field, sent]): [string, readonly unknown[]] => {
+          const at = sent.findIndex((one) => isSaved(field, one, thing, text.of));
+          return [field, sent.slice(at + 1)];
+        })
+        .filter(([, sent]) => sent.length),
+    );
+    const only = <V>(all: Readonly<Record<string, V>>) =>
+      Object.fromEntries(Object.entries(all).filter(([field]) => field in unheard));
+    if (Object.keys(unheard).length) {
+      const edit = only(text.edit as Fields);
+      this.texts.set(key, { ...text, edit, ours: only(text.ours), unheard });
     } else {
       this.texts.delete(key);
     }
@@ -101,7 +149,7 @@ export class SentTexts<T extends Unnamed> {
     for (const [key, text] of this.texts) {
       const thing = on(text.of);
       const left = thing ? this.notOn(thing, text) : Object.entries(text.edit);
-      if (left.length) {
+      if (left.length && (thing || !text.deleted)) {
         const edit = Object.fromEntries(left);
         missing.push({ key, of: text.of, edit, ours: text.ours, gone: !thing });
       }
@@ -110,8 +158,30 @@ export class SentTexts<T extends Unnamed> {
     return missing;
   }
 
-  delete(key: string): void {
-    this.texts.delete(key);
+  /** The thing is being deleted here: that it is gone is no news, unless it is there again. */
+  deleting(key: string): void {
+    const text = this.texts.get(key);
+    if (text) {
+      this.texts.set(key, { ...text, deleted: true });
+    }
+  }
+
+  /** The server refused something, maybe one of the texts sent so far, and said so. */
+  refused(): void {
+    this.refusedOf = this.count;
+  }
+
+  /** The board is loaded after a refusal: what was sent before it is there, or was told to be refused. */
+  dropRefused(): void {
+    for (const [key, { sentAs }] of this.texts) {
+      if (sentAs <= this.refusedOf) {
+        this.texts.delete(key);
+      }
+    }
+  }
+
+  get size(): number {
+    return this.texts.size;
   }
 
   clear(): void {

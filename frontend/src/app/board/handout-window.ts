@@ -460,10 +460,10 @@ export class HandoutWindow {
         setTimeout(() => input.select());
       }
     });
-    seedTexts(this.handout, this.unsaved, (handout) => {
-      this.title.set(handout.title);
-      this.playerText.set(handout.playerText);
-      this.gmText.set(handout.gmText ?? '');
+    seedTexts(this.handout, this.unsaved, {
+      title: this.title,
+      playerText: this.playerText,
+      gmText: this.gmText,
     });
     let flashTimer: ReturnType<typeof setTimeout> | undefined;
     effect((onCleanup) => {

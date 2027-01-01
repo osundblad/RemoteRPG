@@ -272,7 +272,7 @@ export class SiteWindow {
     this.unsaved() ? 'Save or discard what you typed first' : '',
   );
 
-  // What is typed, read anew only when another site is shown, so an echo of the server does not undo the typing.
+  // What is typed: an echo of the server does not undo it (see seedTexts).
   protected readonly name = signal('');
   protected readonly playerText = signal('');
   protected readonly gmText = signal('');
@@ -294,10 +294,10 @@ export class SiteWindow {
   }
 
   constructor() {
-    seedTexts(this.site, this.unsaved, (site) => {
-      this.name.set(site.name);
-      this.playerText.set(site.playerText);
-      this.gmText.set(site.gmText ?? '');
+    seedTexts(this.site, this.unsaved, {
+      name: this.name,
+      playerText: this.playerText,
+      gmText: this.gmText,
     });
     effect(() => {
       const input = this.nameInput()?.nativeElement;

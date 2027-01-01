@@ -205,7 +205,7 @@ export class NoteWindow {
     this.unsaved() ? 'Save or discard what you typed first' : '',
   );
 
-  // Editable copies, reseeded only when a different note is shown so the GM's typing is not clobbered by echoes.
+  // Editable copies: what the GM typed is not clobbered by echoes (see seedTexts).
   protected readonly title = signal('');
   protected readonly playerText = signal('');
   protected readonly gmText = signal('');
@@ -222,10 +222,10 @@ export class NoteWindow {
       }
     });
 
-    seedTexts(this.note, this.unsaved, (note) => {
-      this.title.set(note.title);
-      this.playerText.set(note.playerText);
-      this.gmText.set(note.gmText ?? '');
+    seedTexts(this.note, this.unsaved, {
+      title: this.title,
+      playerText: this.playerText,
+      gmText: this.gmText,
     });
     // Revealed or hidden from elsewhere (the note list): follow it, so an edit here does not undo it.
     effect(() => {

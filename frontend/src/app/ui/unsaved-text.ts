@@ -1,5 +1,15 @@
-import { Component, computed, effect, input, output, Signal, untracked } from '@angular/core';
+import {
+  Component,
+  computed,
+  effect,
+  input,
+  output,
+  Signal,
+  untracked,
+  WritableSignal,
+} from '@angular/core';
 import type { UnsavedWhy } from '../core/board.store';
+import { isEmptyName, sameText } from '../core/sent-texts';
 
 /** What the GM does with a text that could not be saved. */
 export type Settled = 'save' | 'discard';
@@ -129,23 +139,50 @@ export class UnsavedText {
 })
 export class UnsavedMark {}
 
+/** At most this many of the texts a field had are kept to know them again. */
+const MOST_KNOWN = 20;
+
 /**
  * Fills the editable copies of a window's texts when it shows another thing, with what was not saved of them, and
- * again when that was saved or discarded; not otherwise, so that an echo of the server does not undo the typing.
+ * again when that was saved or discarded. A text the GM has not touched follows the board when another GM changes it,
+ * so that no old one is typed on; what the GM typed stays, also as the server's echoes of it come back one by one.
  */
 export function seedTexts<T extends { readonly id: string }>(
   thing: Signal<T>,
   unsaved: Signal<Partial<NoInfer<T>> | null>,
-  seed: (thing: T) => void,
+  copies: Readonly<Record<string, WritableSignal<string>>>,
 ): void {
   let seeded: string | null = null;
   let hadUnsaved = false;
+  /** What the board had of each field while the window said the same, the newest last. */
+  const known = new Map<string, readonly string[]>();
+  const follow = (field: string, copy: WritableSignal<string>, saved: string, own: boolean) => {
+    const text = copy();
+    const before = known.get(field)!;
+    if (sameText(field, text, saved)) {
+      known.set(field, [...before.filter((one) => one !== saved), saved].slice(-MOST_KNOWN));
+    } else if (before.includes(saved)) {
+      known.set(field, [saved]); // an echo of an earlier text, or the last one was refused
+    } else if (!own && sameText(field, text, before.at(-1)) && !isEmptyName(field, text)) {
+      copy.set(saved);
+      known.set(field, [saved]);
+    }
+  };
   effect(() => {
     const now = thing();
-    const texts = unsaved();
-    if (now.id !== seeded || (hadUnsaved && !texts)) {
-      untracked(() => seed({ ...now, ...texts }));
-    }
+    const texts = unsaved() as Readonly<Record<string, string>> | null;
+    const anew = now.id !== seeded || (hadUnsaved && !texts);
+    untracked(() => {
+      for (const [field, copy] of Object.entries(copies)) {
+        const saved = (now as Readonly<Record<string, unknown>>)[field] ?? '';
+        if (anew) {
+          copy.set(texts?.[field] ?? String(saved));
+          known.set(field, [String(saved)]);
+        } else {
+          follow(field, copy, String(saved), !!texts && field in texts);
+        }
+      }
+    });
     seeded = now.id;
     hadUnsaved = !!texts;
   });

@@ -1820,6 +1820,8 @@ goes for notes and the sites of travel maps. What you type while the connection 
 window says so, and once the board is back you press **Save**, having seen who sees the thing by then, or **Discard**.
 Keep the page open until then.
 
+An open window follows what another GM changes in a text you have not typed in yourself.
+
 The same goes for a text that was on its way as the connection dropped. If it did not arrive, its window says so, or a
 notice with **Open** when the window is closed, and the thing has an amber **!** in its list until you save or discard
 the text. If somebody else changed the same text meanwhile, **See the saved text** shows what saving would replace.

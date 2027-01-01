@@ -69,16 +69,20 @@ describe('NoteWindow', () => {
     const { fixture, el } = setup({ title: 'Altar', playerText: 'Dark.', gmText: 'A ghoul.' });
     const changes: object[] = [];
     fixture.componentInstance.changed.subscribe((change) => changes.push(change));
+    const text = el.querySelector('textarea')!;
+    text.value = 'Dark. Cold.';
+    text.dispatchEvent(new Event('input'));
     fixture.componentRef.setInput('note', {
       ...fixture.componentInstance.note(),
-      playerText: 'From another GM', // the window still has the text of before
+      title: 'Tomb',
+      playerText: 'From another GM', // the window still has what was typed
     });
     fixture.detectChanges();
     const revealed = el.querySelector('input[type=checkbox]') as HTMLInputElement;
     revealed.click();
     revealed.click();
     expect(changes).toEqual([
-      { revealed: true, title: 'Altar', playerText: 'Dark.', gmText: 'A ghoul.' },
+      { revealed: true, title: 'Tomb', playerText: 'Dark. Cold.', gmText: 'A ghoul.' },
       { revealed: false },
     ]);
   });

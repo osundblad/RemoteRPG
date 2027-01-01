@@ -265,6 +265,8 @@ export class BoardStore {
   private readonly sentTexts = new SentTexts<EditOf<object>>();
   /** The connection is a new one, and {@link sentTexts} not yet compared with the board loaded over it. */
   private sentUnchecked = false;
+  /** Lost texts the GM discarded, which may have been only late. */
+  private readonly discarded = new Map<string, Unsaved>();
   private readonly lost = new Subject<readonly LostText[]>();
   /** The texts a dropped connection lost, as the board is back; each is {@link unsavedOf} its thing. */
   readonly lostTexts = this.lost.asObservable();
@@ -380,8 +382,8 @@ export class BoardStore {
         onCleanup(() => window.removeEventListener('beforeunload', ask));
       }
     });
-    // A text that was only late, or is what another GM wrote too, leaves nothing to save. That is looked at as the thing
-    // comes anew, not as it is typed in: a text may be like the saved one on the way to another, the GM's to save.
+    // A text that was only late, or is what another GM wrote too, leaves nothing to save. That is looked at as the texts
+    // on the board change, not as it is typed in: a text may be like the saved one on the way to another, the GM's to save.
     let compared = new Map<string, object | undefined>();
     effect(() => {
       const board = this.board();
@@ -391,8 +393,8 @@ export class BoardStore {
         compared = new Map([...unsaved].map(([key, { of }]) => [key, of.on(board)]));
         for (const [key, { edit }] of unsaved) {
           const thing = compared.get(key);
-          if (thing !== before.get(key) && isOn(thing, edit)) {
-            untracked(() => this.discardUnsaved(key));
+          if (isOn(thing, edit) && !isOn(before.get(key), pickFrom(thing!, edit))) {
+            untracked(() => this.letGo(key));
           }
         }
       }
@@ -892,8 +894,12 @@ export class BoardStore {
       this.board.set(board);
       this.boardFresh.set(true);
       this.loadedAsGm.set(asGm);
+      if (asGm) {
+        this.sentTexts.dropRefused();
+      }
       if (asGm && this.sentUnchecked) {
         this.sentUnchecked = false;
+        this.discarded.clear();
         this.findLost(board);
       }
       this.safetyChanged({ type: 'loaded', cards: snapshot.safetyCards ?? [] });
@@ -1252,10 +1258,9 @@ export class BoardStore {
   }
 
   private onServerError(error: ServerError): void {
-    // The connection works, and what was refused is told now: a later drop of it loses none of what was sent. What was
-    // sent over the one before is still to be compared with the board.
+    // What was sent over the connection before is not what was refused, and is still to be compared with the board
     if (!this.sentUnchecked) {
-      this.sentTexts.clear();
+      this.sentTexts.refused();
     }
     this.showError(error.message);
     if (error.limit) {
@@ -1428,13 +1433,15 @@ export class BoardStore {
 
   /**
    * Makes a change of a click, with what was typed before it unless that cannot be saved. Not on the players' board,
-   * shown until the GM's is loaded: the whole thing is sent, and there it is without the texts only for the GM.
+   * shown until the GM's is loaded, nor on one from before the connection dropped: the whole thing is sent, and there
+   * it is without the texts only for the GM, or what another GM wrote since.
    */
   saveEdit<T extends object>(key: string, edit: T, of: EditOf<T>): void {
     if (!this.maySaveTexts()) {
       this.saveTyped(key); // set aside: the click goes without it
     }
-    if (this.board() && !this.boardOfGm()) {
+    const stale = this.connection() === 'connected' && !this.boardFresh();
+    if (this.board() && (stale || !this.boardOfGm())) {
       this.showError(NOT_LOADED);
       return;
     }
@@ -1492,11 +1499,20 @@ export class BoardStore {
     if (typed && this.maySaveTexts()) {
       this.noteSent(key, typed);
       typed.of.save(typed.edit);
-      this.discardUnsaved(key);
+      this.letGo(key);
     }
   }
 
+  /** The GM discards what was not saved. */
   discardUnsaved(key: string): void {
+    const unsaved = this.unsaved().get(key);
+    if (unsaved?.why === 'lost') {
+      this.discarded.set(key, unsaved);
+    }
+    this.letGo(key);
+  }
+
+  private letGo(key: string): void {
     this.unsaved.update((all) => new Map([...all].filter(([other]) => other !== key)));
   }
 
@@ -1516,6 +1532,7 @@ export class BoardStore {
 
   /** A text is about to be sent: kept until the server is heard to have it. */
   private noteSent(key: string, { edit, of, ours }: Typed): void {
+    this.discarded.delete(key);
     const board = this.board();
     if (board && of.on(board)) {
       this.sentTexts.add(key, edit, ours, of);
@@ -1526,6 +1543,12 @@ export class BoardStore {
   private hearTexts(event: BoardEvent): void {
     for (const [key, thing] of textsIn(event)) {
       this.sentTexts.heard(key, thing);
+      const discarded = this.discarded.get(key);
+      if (discarded && isOn(thing, discarded.edit)) {
+        this.discarded.delete(key);
+        const name = discarded.of.name(thing);
+        this.notices.error(`What you discarded in ${name} was saved after all: it was only late.`);
+      }
     }
   }
 
@@ -1585,27 +1608,33 @@ export class BoardStore {
     return true;
   }
 
-  /** Lets go of what was typed under the key and not saved, as the thing is deleted; not when that cannot be sent. */
+  /**
+   * Lets go of what was typed under the key and not saved, as the thing is deleted; not when that cannot be sent. Should
+   * the connection be dead, the thing comes back, and its texts are then told to be lost.
+   */
   dropTyped(key: string): void {
     if (this.connection() === 'connected') {
-      this.takeTyped(key);
-      this.sentTexts.delete(key);
-      this.discardUnsaved(key);
+      const texts = [this.takeTyped(key), this.unsaved().get(key)];
+      texts.forEach((text) => text && this.noteSent(key, text));
+      this.sentTexts.deleting(key);
+      this.letGo(key);
     }
   }
 
   private forgetDeleted(key: string): void {
-    this.discardUnsaved(key);
+    this.letGo(key);
     this.notices.error(TEXT_DELETED);
   }
 
   /** Lets go of the texts of a campaign this tab is no longer in, and says so when some were not saved. */
   private forgetTyped(): void {
-    if (this.unsaved().size || this.typed.size) {
+    const unchecked = this.sentUnchecked && this.sentTexts.size > 0;
+    if (this.unsaved().size || this.typed.size || unchecked) {
       this.notices.error('What you typed last was not saved.');
     }
     [...this.typed.keys()].forEach((key) => this.takeTyped(key));
     this.sentTexts.clear();
+    this.discarded.clear();
     this.unsaved.set(new Map());
   }
 
