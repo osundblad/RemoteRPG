@@ -156,7 +156,8 @@ class FogBentWallTests {
         assertThat(view.segments()).containsExactly(new Segment(100, 0, 100, 70), new Segment(100, 140, 100, 210));
         assertThat(view.bends()).containsExactly(100.0, 70.0, 100.0, 140.0);
         assertThat(view.gaps()).containsExactly(1);
-        assertThat(view.toString()).doesNotContain("900");
+        assertThat(view.toString().replace(view.id().toString(), "")).as("but for its random id")
+                .doesNotContain("900");
     }
 
     @Test

@@ -17,8 +17,12 @@ import se.eris.rrpg.remoterpg.domain.TravelMap;
 import se.eris.rrpg.remoterpg.domain.TravelParty;
 import se.eris.rrpg.remoterpg.domain.TravelPicture;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.FloorDto;
 import se.eris.rrpg.remoterpg.dto.MapDto;
+import se.eris.rrpg.remoterpg.dto.MapObjectDto;
 import se.eris.rrpg.remoterpg.dto.PictureUse;
+import se.eris.rrpg.remoterpg.dto.TravelChange;
+import se.eris.rrpg.remoterpg.dto.TravelPartyDto;
 import se.eris.rrpg.remoterpg.repository.BackgroundDesignRepository;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
@@ -32,7 +36,6 @@ import se.eris.rrpg.remoterpg.repository.TravelMapRepository;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -68,12 +71,18 @@ public class ImageReferences {
     /** The travel maps, which may be painted over a picture, and on which the parties may have one. */
     private final TravelMapRepository lands;
     private final KnownPictures known;
+    private final TokenCache tokenCache;
+    /** Whose the PCs of the travel maps' parties are, for what the players are told of those. */
+    private final PartyPlayers partyPlayers;
 
     public ImageReferences(GameMapRepository maps, TokenRepository tokens, MapObjectRepository objects,
                            MapFloorRepository floors, BackgroundDesignRepository designs,
                            GameSessionRepository sessions, HandoutRepository handouts,
                            HandoutCommands handoutCommands, CampaignCreatureRepository creatures,
-                           TravelMapRepository lands, KnownPictures known) {
+                           TravelMapRepository lands, KnownPictures known, TokenCache tokenCache,
+                           PartyPlayers partyPlayers) {
+        this.tokenCache = tokenCache;
+        this.partyPlayers = partyPlayers;
         this.known = known;
         this.lands = lands;
         this.creatures = creatures;
@@ -303,43 +312,33 @@ public class ImageReferences {
 
     /**
      * Points everything of the campaign that shows one of the pictures {@code replaced} maps at the one it maps it to.
-     * Returns what to tell the campaign's viewers: every map whose board changed loads again (the new ids show the same
-     * pictures, but a viewer that loads one by its old id later would find nothing), each handout with a new picture,
-     * and the settings when the campaign's picture changed.
+     * Returns what to tell the campaign's viewers, as an open board keeps showing the old picture, which may be gone,
+     * until it is told: each map, token, object, floor and handout with a new picture as it is now, what changed on the
+     * travel maps, and the settings when the campaign's picture changed. No picture decides who sees a thing, so the
+     * players hear nothing of what they do not see.
      */
     public List<BoardEvent> replace(UUID sessionId, Map<UUID, UUID> replaced) {
-        Set<UUID> changedMaps = new LinkedHashSet<>();
         List<BoardEvent> events = new ArrayList<>();
         for (GameMap map : maps.findBySessionIdOrderBySortOrder(sessionId)) {
             UUID to = to(replaced, map.getMapImageId());
             if (to != null) {
                 map.setMapImageId(to);
-                changedMaps.add(map.getId());
+                events.add(BoardEvent.mapUpdated(MapDto.from(map)));
             }
-            land(map).ifPresent(land -> {
-                for (TravelParty party : land.getParties()) {
-                    UUID partyTo = to(replaced, party.imageId());
-                    if (partyTo != null) {
-                        land.put(party.withImageId(partyTo));
-                        lands.save(land);
-                        changedMaps.add(map.getId());
-                    }
-                }
-                TravelPicture picture = land.getPicture();
-                UUID pictureTo = picture == null ? null : to(replaced, picture.imageId());
-                if (pictureTo != null) {
-                    land.setPicture(picture.showing(pictureTo));
-                    lands.save(land);
-                    changedMaps.add(map.getId());
-                }
-            });
+            land(map).map(land -> replaceOn(land, replaced)).ifPresent(events::add);
         }
+        Map<UUID, UUID> mapOfToken = new HashMap<>();
         for (Token token : tokens.findAllBySessionId(sessionId)) {
             UUID to = to(replaced, token.getImageId());
             if (to != null) {
                 token.setImageId(to);
-                changedMaps.add(token.getMapId());
+                mapOfToken.put(tokens.save(token).getId(), token.getMapId());
             }
+        }
+        if (!mapOfToken.isEmpty()) {
+            // Read all at once when every one is changed: after a change, reading one costs as much as reading all.
+            tokenCache.all(sessionId).stream().filter(token -> mapOfToken.containsKey(token.id()))
+                    .forEach(token -> events.add(BoardEvent.tokenUpdated(mapOfToken.get(token.id()), token)));
         }
         for (MapObject object : objects.findAllBySessionId(sessionId)) {
             UUID to = to(replaced, object.getImageId());
@@ -351,14 +350,14 @@ public class ImageReferences {
                 object.setOverheadImageId(overheadTo);
             }
             if (to != null || overheadTo != null) {
-                changedMaps.add(object.getMapId());
+                events.add(BoardEvent.objectUpdated(object.getMapId(), MapObjectDto.from(objects.save(object)), false));
             }
         }
         for (MapFloor floor : floors.findAllBySessionId(sessionId)) {
             UUID to = to(replaced, floor.getImageId());
             if (to != null) {
                 floor.setImageId(to);
-                changedMaps.add(floor.getMapId());
+                events.add(BoardEvent.floorUpdated(floor.getMapId(), FloorDto.from(floors.save(floor)), false));
             }
         }
         for (BackgroundDesign design : designsOf(sessionId)) {
@@ -388,10 +387,38 @@ public class ImageReferences {
             sessions.save(session);
             events.add(BoardEvent.settingsChanged(BoardSettings.settingsOf(session)));
         }
-        for (UUID mapId : changedMaps) {
-            maps.findById(mapId).ifPresent(map -> events.add(BoardEvent.mapImported(MapDto.from(map))));
-        }
         return events;
+    }
+
+    /**
+     * Points a travel map's parties, and what it is painted over, at the new pictures. Returns what to tell of it: the
+     * GMs all of that, the players the parties they know of; null when nothing of it showed one of them.
+     */
+    private @Nullable BoardEvent replaceOn(TravelMap land, Map<UUID, UUID> replaced) {
+        Map<UUID, UUID> owners = partyPlayers.of(land);
+        TravelKnowledge before = TravelKnowledge.ofParties(land, owners);
+        List<TravelPartyDto> parties = new ArrayList<>();
+        for (TravelParty party : land.getParties()) {
+            UUID to = to(replaced, party.imageId());
+            if (to != null) {
+                TravelParty changed = party.withImageId(to);
+                land.put(changed);
+                parties.add(TravelPartyDto.from(changed));
+            }
+        }
+        TravelPicture picture = land.getPicture();
+        UUID pictureTo = picture == null ? null : to(replaced, picture.imageId());
+        TravelPicture shown = pictureTo == null ? null : picture.showing(pictureTo);
+        if (shown != null) {
+            land.setPicture(shown);
+        }
+        if (parties.isEmpty() && shown == null) {
+            return null;
+        }
+        lands.save(land);
+        return TravelMaps.changed(land.getMapId(),
+                TravelChange.builder().parties(parties.isEmpty() ? null : parties).picture(shown).build(),
+                TravelKnowledge.ofParties(land, owners).since(before).build());
     }
 
     /** The picture {@code replaced} maps {@code imageId} to; {@code imageId} itself (or none) when it maps it nowhere. */

@@ -26,6 +26,7 @@ import se.eris.rrpg.remoterpg.dto.LibraryImageDto;
 import se.eris.rrpg.remoterpg.dto.RemoveHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.RemoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.RestoreCommand;
+import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateHandoutCommand;
 import se.eris.rrpg.remoterpg.dto.UpdateObjectCommand;
 import se.eris.rrpg.remoterpg.repository.BackgroundDesignRepository;
@@ -51,6 +52,7 @@ import se.eris.rrpg.remoterpg.service.ObjectCommands;
 import se.eris.rrpg.remoterpg.service.SessionService;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.UndoService;
+import se.eris.rrpg.remoterpg.ws.PlayerFilter;
 import tools.jackson.databind.json.JsonMapper;
 
 import javax.imageio.ImageIO;
@@ -60,6 +62,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -124,6 +127,8 @@ class ImageSharingTests {
     UndoService undo;
     @Autowired
     HandoutCommands handouts;
+    @Autowired
+    PlayerFilter filter;
     @Autowired
     HandoutRepository handoutRepository;
 
@@ -484,12 +489,49 @@ class ImageSharingTests {
             assertThat(designRepository.findById(mapId)).get().extracting(d -> d.getImageId()).isEqualTo(cave);
             assertThat(sessionRepository.findById(sessionId)).get()
                     .extracting(s -> s.getRules().campaignImageId()).isEqualTo(goblin);
-            // Whoever has the map open loads it again; everybody gets the settings with the campaign's picture
-            assertThat(merged.events()).extracting(BoardEvent::type)
-                    .containsExactlyInAnyOrder(EventType.SETTINGS_CHANGED, EventType.MAP_IMPORTED);
-            assertThat(merged.events()).filteredOn(e -> e.type() == EventType.MAP_IMPORTED).singleElement()
-                    .extracting(BoardEvent::mapId).isEqualTo(mapId);
+            // An open board gets each thing as it is now, and the settings with the campaign's picture
+            assertThat(merged.events()).extracting(BoardEvent::type).containsExactlyInAnyOrder(
+                    EventType.SETTINGS_CHANGED, EventType.MAP_UPDATED, EventType.TOKEN_UPDATED,
+                    EventType.OBJECT_UPDATED, EventType.FLOOR_UPDATED);
+            assertThat(merged.events()).filteredOn(e -> e.type() != EventType.SETTINGS_CHANGED)
+                    .extracting(BoardEvent::mapId).containsOnly(mapId);
+            assertThat(told(merged, EventType.MAP_UPDATED).map().mapImageId()).isEqualTo(cave);
+            assertThat(told(merged, EventType.TOKEN_UPDATED).token().imageId()).isEqualTo(goblin);
+            assertThat(told(merged, EventType.OBJECT_UPDATED).object().imageId()).isEqualTo(goblin);
+            assertThat(told(merged, EventType.OBJECT_UPDATED).object().overheadImageId()).isEqualTo(goblin);
+            assertThat(told(merged, EventType.FLOOR_UPDATED).floor().imageId()).isEqualTo(planks);
             assertThat(images.bytes(gm, sessionId, goblin)).isEqualTo(picture(1));
+        }
+
+        private static BoardEvent told(ImageService.MergedImages merged, EventType type) {
+            return merged.events().stream().filter(e -> e.type() == type).findFirst().orElseThrow();
+        }
+
+        @Test
+        void thePlayersAreToldOfWhatTheySee_andNothingOfWhatIsHidden() {
+            UUID goblin = upload("goblin.png", picture(1), ImageType.TOKEN);
+            UUID goblinAgain = duplicateOf(goblin, "goblin.png", picture(1), ImageType.TOKEN);
+            UUID seen = tokens.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.PC, "Hero", null, 35, 35,
+                    "#00ff00", null, goblinAgain)).token().id();
+            UUID unseen = tokens.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Lurker", null, 105, 105,
+                    "#ff0000", null, goblinAgain)).token().id();
+            UUID hiddenObject = object(goblinAgain);
+            UUID hiddenMap = maps.addMap(gm, sessionId, null).mapId();
+            maps.setImage(gm, sessionId, hiddenMap, goblinAgain, 700, 700);
+            tokens.addToken(gm, sessionId, hiddenMap, Dtos.addToken(TokenType.PC, "Scout", null, 35, 35,
+                    "#ff0000", null, goblinAgain));
+            maps.setRevealed(gm, sessionId, mapId, new RevealMapCommand(true));
+
+            ImageService.MergedImages merged = images.mergeDuplicates(sessionId);
+
+            assertThat(merged.events()).filteredOn(e -> e.type() == EventType.TOKEN_UPDATED).hasSize(3)
+                    .extracting(e -> e.token().id()).contains(seen, unseen);
+            assertThat(told(merged, EventType.OBJECT_UPDATED).object().id()).isEqualTo(hiddenObject);
+            assertThat(merged.events().stream().map(filter::forPlayers).filter(Objects::nonNull)).singleElement()
+                    .satisfies(event -> {
+                        assertThat(event.token().id()).isEqualTo(seen);
+                        assertThat(event.token().imageId()).isEqualTo(goblin);
+                    });
         }
 
         @Test
