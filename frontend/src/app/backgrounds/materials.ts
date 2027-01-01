@@ -1,5 +1,15 @@
 import { clamp01, smoothstep } from '../objects/math';
-import { cellsIn, cellular, fbm, perlin, unitHash, warp, wrapped } from '../objects/noise';
+import {
+  addPerlinSlope,
+  cellsIn,
+  cellular,
+  fbm,
+  perlin,
+  Slope,
+  unitHash,
+  warp,
+  wrapped,
+} from '../objects/noise';
 
 /**
  * The materials a map background can be made of. Each one gives the color of any board pixel from its position and a
@@ -24,6 +34,11 @@ export interface Material {
    * a {@code period} ({@link TILE}) it repeats after that far both ways; 0 never repeats.
    */
   pixel(x: number, y: number, seed: number, out: Rgb, period?: number): void;
+  /**
+   * The part of the tile the material's swatch shows, for one whose corner does not tell what it is: from where, and
+   * how many squares across. Without one it is the tile's corner.
+   */
+  readonly swatch?: { readonly x: number; readonly y: number; readonly squares: number };
 }
 
 /** Board pixels per square, as on the board. */
@@ -272,6 +287,163 @@ const ROCK = ground(
     blend(out, ROCK_CRACK, crack * broken * 0.8);
   },
 );
+
+/** Settings of a cave's floor: its colors from dark to light, how it takes the light, and what lies on it. */
+interface CaveLook {
+  colors: readonly string[];
+  /** How light it is where no light falls, and how much lighter where all does. */
+  ambient: number;
+  light: number;
+  /** How thick the loose stones lie, from 0 to 1. */
+  grit: number;
+  /** How thick the small pits lie, from 0 (none) to 1. */
+  pits: number;
+  swatch: { x: number; y: number; squares: number };
+}
+
+/** The light on a cave's floor, as on the objects' boulders: from the top left and above. */
+const CAVE_LIGHT = { x: -0.5, y: -0.55, up: 0.67 };
+
+/** How high a loose stone stands at a point, in pixels; 0 where there is none. */
+function caveStone(
+  x: number,
+  y: number,
+  seed: number,
+  period: number,
+  grit: number,
+  low: number,
+): number {
+  // In drifts, most in the hollows; bent, so that the stones are angular; most of them small, with flat tops.
+  const drift = smoothstep(0.05, 0.4, perlin(x, y, 95, seed + 161, period) + low * 0.25);
+  const p = warp(x, y, 7, 3.2, seed + 162, period);
+  const c = cellular(p.x, p.y, 11, seed + 163, 0.9, period);
+  if (unitHash(c.cellX, c.cellY, seed + 165) >= grit * (0.06 + 1.3 * drift)) {
+    return 0;
+  }
+  const size = unitHash(c.cellX, c.cellY, seed + 164);
+  const radius = 0.1 + size * size * size * 0.34;
+  return c.f1 < radius ? Math.min(1, (1 - c.f1 / radius) * 2.2) * radius * 7 : 0;
+}
+
+/** How deep a pit is at a point, from 0 (none) to 1. */
+function cavePit(x: number, y: number, seed: number, period: number, pits: number): number {
+  const there = pits * 0.5 * smoothstep(-0.15, 0.35, perlin(x, y, 110, seed + 171, period));
+  if (there <= 0) {
+    return 0;
+  }
+  const p = warp(x, y, 12, 6, seed + 172, period);
+  const c = cellular(p.x, p.y, 15, seed + 173, 0.9, period);
+  if (unitHash(c.cellX, c.cellY, seed + 174) >= there) {
+    return 0;
+  }
+  const size = unitHash(c.cellX, c.cellY, seed + 175);
+  const in01 = c.f1 / (0.08 + size * size * 0.26);
+  return in01 < 1 ? 1 - in01 * in01 : 0;
+}
+
+/** How much of a crack there is at a point, from 0 (none) to 1: they come and go, along the borders of large cells. */
+function caveCrack(x: number, y: number, seed: number, period: number): number {
+  const there = smoothstep(0, 0.25, perlin(x, y, 120, seed + 181, period));
+  if (there <= 0) {
+    return 0;
+  }
+  const p = warp(x, y, 45, 13, seed + 182, period);
+  const q = warp(p.x, p.y, 11, 2, seed + 183, period);
+  const c = cellular(q.x, q.y, 185, seed + 184, 0.95, period);
+  return there * (1 - smoothstep(0.002, 0.013, c.f2 - c.f1));
+}
+
+/**
+ * The floor of a cave: bare rock with a height of its own, lit from the top left. It rises and falls in soft, worn
+ * ledges, with cracks, loose stones in the hollows, and pits. The ledges and cracks lie by position and seed alone, the
+ * same whatever the look: so a dark part with a soft edge, laid on a lighter cave floor, goes over into it with no
+ * crack broken off.
+ */
+function caveFloor(id: string, label: string, look: CaveLook): Material {
+  const stops = look.colors.map(rgb);
+  return {
+    id,
+    label,
+    group: 'ground',
+    swatch: look.swatch,
+    pixel(x, y, seed, out, period = 0) {
+      // The broad rise and fall, at a point moved by noise, and how it slopes there.
+      const moveX: Slope = { value: 0, dx: 0, dy: 0 };
+      const moveY: Slope = { value: 0, dx: 0, dy: 0 };
+      addPerlinSlope(x, y, 150, seed + 151, period, 38, moveX);
+      addPerlinSlope(x, y, 150, seed + 152, period, 38, moveY);
+      const broad: Slope = { value: 0, dx: 0, dy: 0 };
+      for (let octave = 0, strength = 4 / 7; octave < 3; octave++, strength /= 2) {
+        addPerlinSlope(
+          x + moveX.value,
+          y + moveY.value,
+          190 / 2 ** octave,
+          seed + 153 + octave * 1013,
+          period,
+          strength,
+          broad,
+        );
+      }
+      const broadX = broad.dx * (1 + moveX.dx) + broad.dy * moveY.dx;
+      const broadY = broad.dx * moveX.dy + broad.dy * (1 + moveY.dy);
+
+      // Gathered into ledges: level for a while, then a soft step.
+      const level: Slope = { value: broad.value * 7, dx: broadX * 7, dy: broadY * 7 };
+      addPerlinSlope(x, y, 40, seed + 154, period, 0.25, level);
+      const step = clamp01((level.value - Math.floor(level.value) - 0.25) * 2);
+      const steep = 12 * step * (1 - step) * 1.45;
+
+      const rough: Slope = { value: 0, dx: 0, dy: 0 };
+      for (let octave = 0, strength = 3.7; octave < 4; octave++, strength /= 2) {
+        const wavelength = 46 / 2 ** octave;
+        addPerlinSlope(x, y, wavelength, seed + 155 + octave * 1013, period, strength, rough);
+      }
+      let riseX = broadX * 30 + level.dx * steep + rough.dx;
+      let riseY = broadY * 30 + level.dy * steep + rough.dy;
+
+      // What lies on the rock or goes into it. Few points have any, so its slope is taken from the points beside them.
+      const low = clamp01((0.1 - broad.value) / 0.4);
+      const stone = caveStone(x, y, seed, period, look.grit, low);
+      if (stone > 0) {
+        riseX += caveStone(x + 1, y, seed, period, look.grit, low) - stone;
+        riseY += caveStone(x, y + 1, seed, period, look.grit, low) - stone;
+      }
+      const pit = cavePit(x, y, seed, period, look.pits);
+      if (pit > 0) {
+        riseX -= (cavePit(x + 1, y, seed, period, look.pits) - pit) * 1.5;
+        riseY -= (cavePit(x, y + 1, seed, period, look.pits) - pit) * 1.5;
+      }
+      const crack = caveCrack(x, y, seed, period);
+
+      const facing = CAVE_LIGHT.up - riseX * CAVE_LIGHT.x - riseY * CAVE_LIGHT.y;
+      const lit = clamp01(facing / Math.sqrt(1 + riseX * riseX + riseY * riseY));
+      ramp(stops, 0.5 + fbm(x, y, 75, seed + 191, 3, period) * 0.9 + broad.value * 0.5, out);
+      brighten(out, look.ambient + look.light * lit - 1);
+      brighten(out, broad.value * 0.35 + grain(x, y, 1, seed + 193, period) * 0.04);
+      brighten(out, (stone > 0 ? 0.1 : 0) - pit * 0.3 - crack * 0.55);
+    },
+  };
+}
+
+/** Cave floor: worn gray limestone. */
+const CAVE_FLOOR = caveFloor('cave-floor', 'Cave floor', {
+  colors: ['#646159', '#77746c', '#88867e'],
+  ambient: 0.4,
+  light: 0.9,
+  grit: 0.35,
+  pits: 0,
+  swatch: { x: 440, y: 240, squares: 2 },
+});
+
+/** Dark cave floor: the same in a dark, neutral gray, with pits; not so dark that the grid is lost on it. */
+const DARK_CAVE_FLOOR = caveFloor('dark-cave-floor', 'Dark cave floor', {
+  colors: ['#373736', '#4c4c4a', '#636361'],
+  ambient: 0.5,
+  light: 0.8,
+  grit: 0.22,
+  pits: 1,
+  swatch: { x: 440, y: 240, squares: 2 },
+});
 
 /** Settings of a floor of laid stones: the stone colors, mortar, and how big and how irregular the stones are. */
 interface StoneLook {
@@ -546,6 +718,8 @@ export const MATERIALS: readonly Material[] = [
   SNOW,
   GRAVEL,
   ROCK,
+  CAVE_FLOOR,
+  DARK_CAVE_FLOOR,
   FLAGSTONES,
   SQUARED_FLAGSTONES,
   COBBLESTONES,

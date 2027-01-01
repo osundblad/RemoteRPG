@@ -66,10 +66,41 @@ export async function generateFloorTile(
   return new File([blob], `${material.label}.${extension}`, { type: blob.type });
 }
 
-/** How many pixels of a tile its swatch shows: a square and a half. */
+/** How many pixels of a tile its swatch shows, unless the material says: a square and a half. */
 const SWATCH = 1.5 * SQUARE;
 
-/** Draws a corner of the material's tile over a canvas, for choosing it; nothing where there is no canvas (tests). */
+/**
+ * Renders the material's swatch into {@code data}, {@code size} pixels either way: every so many pixels of its tile's
+ * corner, or, for a material that says which part of its tile to show, the mean of the pixels there.
+ */
+export function renderSwatch(material: Material, data: Uint8ClampedArray, size: number): void {
+  const part = material.swatch;
+  if (!part) {
+    renderTile(material, data, size, 0, size, Math.max(1, Math.round(SWATCH / size)));
+    return;
+  }
+  const step = Math.max(1, Math.round((part.squares * SQUARE) / size));
+  const color: Rgb = [0, 0, 0];
+  for (let y = 0, i = 0; y < size; y++) {
+    for (let x = 0; x < size; x++, i += 4) {
+      const sum = [0, 0, 0];
+      for (let n = 0; n < step * step; n++) {
+        const dx = n % step;
+        const dy = (n - dx) / step;
+        material.pixel(part.x + x * step + dx, part.y + y * step + dy, SEED, color, TILE);
+        sum[0] += color[0];
+        sum[1] += color[1];
+        sum[2] += color[2];
+      }
+      for (let c = 0; c < 3; c++) {
+        data[i + c] = sum[c] / (step * step);
+      }
+      data[i + 3] = 255;
+    }
+  }
+}
+
+/** Draws the material's swatch over a canvas, for choosing it; nothing where there is no canvas (tests). */
 export function drawSwatch(canvas: HTMLCanvasElement, material: Material): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) {
@@ -77,6 +108,6 @@ export function drawSwatch(canvas: HTMLCanvasElement, material: Material): void 
   }
   const size = Math.min(canvas.width, canvas.height);
   const image = ctx.createImageData(size, size);
-  renderTile(material, image.data, size, 0, size, Math.max(1, Math.round(SWATCH / size)));
+  renderSwatch(material, image.data, size);
   ctx.putImageData(image, 0, 0);
 }

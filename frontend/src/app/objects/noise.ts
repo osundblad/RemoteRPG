@@ -114,6 +114,65 @@ export function perlin(x: number, y: number, scale: number, seed: number, period
   return Math.max(-1, Math.min(1, lerp(top, bottom, fade(oy)) * Math.SQRT2));
 }
 
+/** A value that varies over a picture, and how much it grows per unit of x and of y there. */
+export interface Slope {
+  value: number;
+  dx: number;
+  dy: number;
+}
+
+/**
+ * {@link perlin}, times {@code amplitude}, added to {@code out} with how steeply it rises: for lighting a surface shaped
+ * by noise without working its height out at the points beside each, too.
+ */
+export function addPerlinSlope(
+  x: number,
+  y: number,
+  scale: number,
+  seed: number,
+  period: number,
+  amplitude: number,
+  out: Slope,
+): void {
+  const cells = period ? cellsIn(period, scale) : 0;
+  const sx = cells ? (x * cells) / period : x / scale;
+  const sy = cells ? (y * cells) / period : y / scale;
+  const left = Math.floor(sx);
+  const upper = Math.floor(sy);
+  const x0 = cells ? wrapped(left, cells) : left;
+  const y0 = cells ? wrapped(upper, cells) : upper;
+  const x1 = cells ? wrapped(left + 1, cells) : left + 1;
+  const y1 = cells ? wrapped(upper + 1, cells) : upper + 1;
+  const ox = sx - left;
+  const oy = sy - upper;
+  const g00 = GRADIENTS[hash(x0, y0, seed) & 7];
+  const g10 = GRADIENTS[hash(x1, y0, seed) & 7];
+  const g01 = GRADIENTS[hash(x0, y1, seed) & 7];
+  const g11 = GRADIENTS[hash(x1, y1, seed) & 7];
+  const n00 = g00[0] * ox + g00[1] * oy;
+  const n10 = g10[0] * (ox - 1) + g10[1] * oy;
+  const n01 = g01[0] * ox + g01[1] * (oy - 1);
+  const n11 = g11[0] * (ox - 1) + g11[1] * (oy - 1);
+  const u = fade(ox);
+  const v = fade(oy);
+  const top = lerp(n00, n10, u);
+  const bottom = lerp(n01, n11, u);
+  // The chain rule over the two blends; the fade's own slope is 30 t² (t - 1)².
+  const du = 30 * ox * ox * (ox - 1) * (ox - 1);
+  const dv = 30 * oy * oy * (oy - 1) * (oy - 1);
+  const alongX = lerp(
+    lerp(g00[0], g10[0], u) + (n10 - n00) * du,
+    lerp(g01[0], g11[0], u) + (n11 - n01) * du,
+    v,
+  );
+  const alongY = lerp(lerp(g00[1], g10[1], u), lerp(g01[1], g11[1], u), v) + (bottom - top) * dv;
+  const strength = amplitude * Math.SQRT2;
+  const perUnit = strength * (cells ? cells / period : 1 / scale);
+  out.value += lerp(top, bottom, v) * strength;
+  out.dx += alongX * perUnit;
+  out.dy += alongY * perUnit;
+}
+
 /**
  * Layers of Perlin noise, each half the wavelength and half the strength of the one before, in about [-1, 1]
  * (fractal Brownian motion).

@@ -1373,10 +1373,11 @@ color the GM picked for it:
 **Freehand wall** draws walls that bend, for caves and ruins: press, drag and let go. Nothing of such a wall is on the
 grid, and its shaking is smoothed. Only its ends catch on something nearby, which a ring shows: on the end of a wall,
 anywhere along a wall, and on the line's own start, which closes it into a cave. Hold Alt to leave an end where you
-put it. A cave has to be closed for **Fill a room** to lay a floor in it, so while the tool is in hand small rings mark
-the ends of walls that meet no other wall. Where the line crosses itself and runs on, the loop it made is taken away;
-one that is a single ring, with only short ends past the crossing, is closed there. Escape drops the line you are
-drawing, and a second finger that pinches keeps it as far as it got.
+put it. A cave has to be closed for **Fill a room** to lay a floor in it (**Cave floor** and **Dark cave floor** are
+made for it), so while the tool is in hand small rings mark the ends of walls that meet no other wall. Where the line
+crosses itself and runs on, the loop it made is taken away; one that is a single ring, with only short ends past the
+crossing, is closed there. Escape drops the line you are drawing, and a second finger that pinches keeps it as far as
+it got.
 
 What you drew is one wall: it is selected, moved, turned, copied and erased as one, and **Erase wall parts** takes
 parts of it. It counts toward the 2,000 walls of a map as the straight lines it is made of, one or two for
@@ -3322,8 +3323,8 @@ page) makes a picture of the ground for a map instead of uploading one, with roa
 ground and fences, walls and hedges drawn on it. Anyone can use it, in a campaign or not; it draws in the browser (in
 several workers at once, where the browser has them), and remembers what was made last in the browser.
 
-- **Ground:** a material (grass, dirt, sand, mud, snow, gravel, rock, flagstones, squared flagstones, cobblestones,
-  brick, wooden planks, shallow or deep water, lava or ice), optionally **patches** of a second one (e.g. grass on
+- **Ground:** a material (grass, dirt, sand, mud, snow, gravel, rock, cave floor, dark cave floor, flagstones,
+  squared flagstones, cobblestones, brick, wooden planks, shallow or deep water, lava or ice), optionally **patches** of a second one (e.g. grass on
   flagstones), how much they cover and how large they are (**Patch size**, a quarter to four times their usual size,
   about four squares across: smaller ones are more, covering as much), and the size in squares (opened from a map, its board's size; at most 80 each
   way). **New design** draws the same settings differently. The picture is one continuous texture with no seams or
