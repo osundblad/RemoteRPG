@@ -58,7 +58,7 @@ export class NoteCommands {
   }
 
   /**
-   * The GM types in a note: saved after a pause, or by {@link flushNoteUpdate}, on the map the note is on even when
+   * The GM types in a note: saved after a pause, or by {@link leaveNote} and {@link flushNoteUpdate}, on the map the note is on even when
    * another is shown by then. See {@link BoardStore.holdTyped}.
    */
   typeNote(noteId: string, texts: NoteTexts): void {
@@ -113,8 +113,16 @@ export class NoteCommands {
   }
 
   /**
-   * Saves what was typed in a note, and sends its last change, at once if they still wait, e.g. when the GM leaves a
-   * field or closes the window. The next change goes out at once again.
+   * Saves what was typed in a note on the shown map as its field is left. The pause between sends goes on, so that the
+   * click that left the field (on the reveal, say) is not undone for a moment by the text coming back without it.
+   */
+  leaveNote(noteId: string): void {
+    this.store.saveTyped(`map/${this.store.activeMap()?.id}/note/update/${noteId}`);
+  }
+
+  /**
+   * Saves what was typed in a note, and sends its last change, at once if they still wait, e.g. when the GM closes
+   * the window. The next change goes out at once again.
    */
   flushNoteUpdate(noteId: string): void {
     this.store.flushThrottled((key) => key.endsWith(`/note/update/${noteId}`));

@@ -73,6 +73,7 @@ describe('BoardHandouts', () => {
       add: vi.fn(),
       update: vi.fn(),
       flush: vi.fn(),
+      leave: vi.fn(),
       open: vi.fn(),
       remove: vi.fn(),
     };
@@ -183,6 +184,21 @@ describe('BoardHandouts', () => {
       const [editor] = windows();
       expect(editor.handout().id).toBe(id);
       expect(editor.focusTitle()).toBe(true);
+    });
+
+    it('saves what was typed as a field is left, and has what waits go at once as the window is closed', () => {
+      const { fixture, manager, windows, commands } = setup([handout('h1', 'Letter')]);
+      manager.open('h1');
+      const [window] = windows();
+
+      (fixture.nativeElement as HTMLElement)
+        .querySelector('app-handout-window textarea')!
+        .dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
+      expect(commands.leave.mock.calls).toEqual([['h1']]);
+      expect(commands.flush).not.toHaveBeenCalled();
+
+      window.closed.emit();
+      expect(commands.flush.mock.calls).toEqual([['h1']]);
     });
 
     it('reveals and hides a handout as it is', () => {

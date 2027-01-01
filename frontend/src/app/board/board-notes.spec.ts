@@ -21,17 +21,21 @@ describe('BoardNotes', () => {
   let removeNote: ReturnType<typeof vi.fn>;
   let flushNoteUpdate: ReturnType<typeof vi.fn>;
   let typeNote: ReturnType<typeof vi.fn>;
+  let leaveNote: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     updateNote = vi.fn();
     removeNote = vi.fn();
     flushNoteUpdate = vi.fn();
     typeNote = vi.fn();
+    leaveNote = vi.fn();
   });
 
   function create(notes: Note[] = [note('a', 'Altar'), note('b', 'Bridge', true)]) {
     TestBed.configureTestingModule({
-      providers: [...provideBoardStore({ updateNote, removeNote, flushNoteUpdate, typeNote })],
+      providers: [
+        ...provideBoardStore({ updateNote, removeNote, flushNoteUpdate, typeNote, leaveNote }),
+      ],
     });
     const fixture = TestBed.createComponent(BoardNotes);
     fixture.componentRef.setInput('notes', notes);
@@ -107,7 +111,7 @@ describe('BoardNotes', () => {
     expect(windows()).toEqual([]);
   });
 
-  it('has a change still waiting to be sent go at once when the GM leaves a window, closes it or changes map', () => {
+  it('saves a note as the GM leaves its field, and has what waits go at once as they close it or change map', () => {
     const { fixture, notesOf, windows, root } = create();
     notesOf.open('a');
     notesOf.open('b');
@@ -115,14 +119,15 @@ describe('BoardNotes', () => {
     root
       .querySelector('app-note-window textarea')!
       .dispatchEvent(new FocusEvent('focusout', { bubbles: true }));
-    expect(flushNoteUpdate.mock.calls).toEqual([['a']]);
+    expect(leaveNote.mock.calls).toEqual([['a']]);
+    expect(flushNoteUpdate).not.toHaveBeenCalled();
 
     windows()[0].closed.emit();
-    expect(flushNoteUpdate.mock.calls).toEqual([['a'], ['a']]);
+    expect(flushNoteUpdate.mock.calls).toEqual([['a']]);
 
     fixture.componentRef.setInput('mapId', 'm2');
     expect(windows()).toEqual([]);
-    expect(flushNoteUpdate.mock.calls).toEqual([['a'], ['a'], ['b']]);
+    expect(flushNoteUpdate.mock.calls).toEqual([['a'], ['b']]);
   });
 
   it('deletes a note from the list at once, under an undo id the page is told of, and closes its window', () => {

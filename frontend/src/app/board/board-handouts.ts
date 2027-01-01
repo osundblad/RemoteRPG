@@ -110,7 +110,7 @@ export function readerPlace(
         (focused)="bringToFront(handout.id)"
         (typed)="commands.type(handout.id, $event)"
         (changed)="save(handout.id, $event)"
-        (focusout)="commands.flush(handout.id)"
+        (focusout)="commands.leave(handout.id)"
         (fileChosen)="upload(handout.id, $event)"
         (openForPlayers)="openForPlayers(handout.id)"
         (deleteRequested)="delete(handout.id)"

@@ -176,6 +176,30 @@ describe('NoteCommands', () => {
     expect(shownMap().notes[0].title).toBe('Crypt');
   });
 
+  it('keeps it revealed by the click that left the field, as the text comes back from before it', async () => {
+    const { sent, event, shownMap } = await boardSession();
+    const notes = TestBed.inject(NoteCommands);
+    const before = shownMap().notes[0];
+    sent.length = 0;
+
+    notes.typeNote('n1', { gmText: 'A ghoul.' });
+    notes.leaveNote('n1');
+    notes.updateNote({ noteId: 'n1', revealed: true });
+    event({
+      type: 'NOTE_UPDATED',
+      mapId: 'm1',
+      note: { ...before, gmText: 'A ghoul.', revealed: false },
+    });
+
+    expect(shownMap().notes[0]).toMatchObject({ gmText: 'A ghoul.', revealed: true });
+    vi.advanceTimersByTime(400);
+    const updates = sent.filter((c) => c.destination === 'map/m1/note/update');
+    expect(updates.map((c) => c.body)).toEqual([
+      expect.objectContaining({ gmText: 'A ghoul.', revealed: false }),
+      expect.objectContaining({ gmText: 'A ghoul.', revealed: true }),
+    ]);
+  });
+
   it('saves what was typed before the GM sees the board as the players', async () => {
     const { store, sent } = await boardSession();
     TestBed.inject(NoteCommands).typeNote('n1', { gmText: 'A ghoul.' });

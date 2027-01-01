@@ -125,6 +125,25 @@ describe('HandoutCommands', () => {
     expect(sent.at(-1)).toMatchObject({ destination: 'handout/update', body: all });
   });
 
+  it('keeps it revealed by the click that left the field, as the text comes back from before it', async () => {
+    const { store, sent, event } = await boardSession();
+    const handouts = TestBed.inject(HandoutCommands);
+    handouts.add({ id: 'h1', title: 'Letter' });
+    sent.length = 0;
+
+    handouts.type('h1', { gmText: 'Forged' });
+    handouts.leave('h1');
+    handouts.update({ handoutId: 'h1', revealed: true });
+    event({ type: 'HANDOUT_UPDATED', mapId: null, handout: handout({ gmText: 'Forged' }) });
+
+    expect(store.board()!.handouts![0]).toMatchObject({ gmText: 'Forged', revealed: true });
+    vi.advanceTimersByTime(400);
+    expect(sent.map((c) => c.body)).toEqual([
+      expect.objectContaining({ gmText: 'Forged', revealed: false }),
+      expect.objectContaining({ gmText: 'Forged', revealed: true }),
+    ]);
+  });
+
   it('keeps whether a recap is posted in Discord, and lets go of a handout that is gone', async () => {
     const { last, sent } = await boardSession();
     const handouts = TestBed.inject(HandoutCommands);

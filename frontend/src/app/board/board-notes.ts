@@ -17,8 +17,8 @@ import { NoteEdit, NoteWindow } from './note-window';
  * Opening a note, placing one, revealing or hiding one and deleting one come from the board and the note list through
  * the public methods; a change of map closes every window. A note is deleted at once, as tokens and objects are: the
  * page is told, to offer Undo (and Ctrl+Z), which has the server put the whole note back.
- * NoteCommands saves a note being typed in after a pause; what is still waiting goes at once when the GM leaves the
- * field, closes it or another map is shown.
+ * NoteCommands saves a note being typed in after a pause; it is saved when the GM leaves the field, and what
+ * is still waiting goes at once when they close it or another map is shown.
  */
 @Component({
   selector: 'app-board-notes',
@@ -35,7 +35,7 @@ import { NoteEdit, NoteWindow } from './note-window';
         (focused)="bringToFront(note.id)"
         (typed)="noteCommands.typeNote(note.id, $event)"
         (changed)="save(note.id, $event)"
-        (focusout)="flush(note.id)"
+        (focusout)="noteCommands.leaveNote(note.id)"
         (deleteRequested)="delete(note.id)"
         (closed)="close(note.id)"
       />

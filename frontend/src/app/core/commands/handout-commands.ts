@@ -34,7 +34,7 @@ export class HandoutCommands {
     this.store.send('handout/add', command);
   }
 
-  /** The GM types in a handout: saved after a pause, or by {@link flush}. See {@link BoardStore.holdTyped}. */
+  /** The GM types in a handout: saved after a pause, or by {@link leave} and {@link flush}. See {@link BoardStore.holdTyped}. */
   type(handoutId: string, texts: HandoutTexts): void {
     this.store.holdTyped(`handout/update/${handoutId}`, texts, (typed) =>
       this.update({ handoutId, ...typed }),
@@ -84,6 +84,14 @@ export class HandoutCommands {
       item: command.handoutId,
       ms: HANDOUT_THROTTLE_MS,
     });
+  }
+
+  /**
+   * Saves what was typed in a handout as its field is left. The pause between sends goes on, so that the click that
+   * left the field (on Revealed, say) is not undone for a moment by the text coming back without it.
+   */
+  leave(handoutId: string): void {
+    this.store.saveTyped(`handout/update/${handoutId}`);
   }
 
   /** Saves what was typed in a handout, and sends its last change, at once if they still wait, e.g. when its window closes. */
