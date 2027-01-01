@@ -106,6 +106,25 @@ export class PictureUploads {
   /** The files that are to be uploaded as they are: the user chose their size. */
   private readonly asTheyAre = new WeakSet<File>();
 
+  /**
+   * Why a picture of so many bytes, in a size the user chose, is too large for its kind, or for who uploads it; null
+   * when it is not.
+   */
+  refusal(type: ImageType, bytes: number): string | null {
+    return type === 'TOKEN' && bytes > MAX_ORIGINAL_BYTES
+      ? `A token's picture can be at most ${fileSize(MAX_ORIGINAL_BYTES)}`
+      : this.refusedByServer(bytes);
+  }
+
+  /** Why the server takes no picture of so many bytes from this user, or null; it takes smaller ones from players. */
+  refusedByServer(bytes: number): string | null {
+    return (
+      (this.store.me()?.role === 'PLAYER'
+        ? this.limits.sizeProblem('playerPictureBytes', bytes)
+        : null) ?? this.limits.sizeProblem('uploadBytes', bytes)
+    );
+  }
+
   /** Notes that the user has chosen how large the file is to be, so that it is not made smaller. */
   takeAsItIs(file: File): void {
     this.asTheyAre.add(file);

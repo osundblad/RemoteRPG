@@ -39,6 +39,7 @@ describe('CampaignPictureEditor', () => {
       providers: [
         ...provideBoardStore({
           me: signal({ sessionId: 's1' }),
+          isGm: signal(true),
           requireSessionId: () => 's1',
           // As when the GM comes here from Player view: this picture does not depend on the board.
           viewAsPlayers: signal(true),

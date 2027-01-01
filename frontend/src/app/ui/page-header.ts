@@ -1,5 +1,5 @@
 import { booleanAttribute, Component, computed, inject, input, Signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Params, RouterLink } from '@angular/router';
 import { AppVersionService } from '../core/app-version';
 import { BoardStore } from '../core/board.store';
 import { tabParticipant } from '../core/tab-login';
@@ -12,6 +12,8 @@ export interface BackLink {
   readonly label: string;
   /** The route it opens, e.g. "/board". */
   readonly route: string;
+  /** What the route is opened with, e.g. the picture to select there. */
+  readonly queryParams?: Params;
   /** What it says to a screen reader, with the word in it, e.g. "Back to board". */
   readonly ariaLabel: string;
   /** Its icon; the back arrow when not given. */
@@ -96,7 +98,12 @@ export const BACK_LINK_STYLES = `
         </button>
       }
       @for (link of backLinks(); track link.route) {
-        <a class="back" [routerLink]="link.route" [attr.aria-label]="link.ariaLabel">
+        <a
+          class="back"
+          [routerLink]="link.route"
+          [queryParams]="link.queryParams"
+          [attr.aria-label]="link.ariaLabel"
+        >
           <app-icon [name]="link.icon ?? 'back'" [size]="16" /> {{ link.label }}
         </a>
       }

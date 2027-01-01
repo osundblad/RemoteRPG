@@ -1,5 +1,5 @@
-import { computed, inject, Injectable, InjectionToken, Type } from '@angular/core';
-import { NavigationStart, Router } from '@angular/router';
+import { computed, inject, Injectable, InjectionToken, signal, Type } from '@angular/core';
+import { GuardsCheckEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 import { BoardStore } from '../core/board.store';
 import { ImageType } from '../core/models';
@@ -21,6 +21,9 @@ export const PICTURE_DIALOG = new InjectionToken<() => Promise<Type<unknown>>>('
   providedIn: 'root',
   factory: () => () => import('../pictures/picture-dialog').then((m) => m.PictureDialog),
 });
+
+/** How long the dialog may take to load, in milliseconds. */
+export const DIALOG_WAIT_MS = 10_000;
 
 /** Said when the dialog could not be loaded. */
 export const TOOL_NOT_LOADED =
@@ -49,14 +52,19 @@ export class PicturePrompt {
 
   /** The questions before, answered: two pictures chosen right after one another are asked about in turn. */
   private before: Promise<unknown> = Promise.resolve();
+  /** How many pictures are chosen and not answered for, from the moment they are chosen. */
+  private readonly waiting = signal(0);
   /** Counts the pages left: what was chosen on one is not asked about on the next. */
   private pagesLeft = 0;
 
   constructor() {
     // What is being cropped is kept nowhere else, so no new version may load by itself over it.
-    inject(UnsavedWork).trackOpen(computed(() => this.questions.asked() !== null));
+    inject(UnsavedWork).trackOpen(computed(() => this.waiting() > 0));
     inject(Router)
-      .events.pipe(filter((event) => event instanceof NavigationStart))
+      .events.pipe(
+        // Not as it starts: the page may have changes that are not saved, and the user stay to save them.
+        filter((event) => event instanceof GuardsCheckEnd && event.shouldActivate),
+      )
       .subscribe(() => {
         this.pagesLeft++;
         this.questions.answer(null);
@@ -82,7 +90,23 @@ export class PicturePrompt {
     const stillHere = () => this.pagesLeft === page && this.store.me()?.sessionId === campaign;
     const answer = this.before.then(() => this.ask(file, type, options, campaign, stillHere));
     this.before = answer.catch(() => null);
-    return answer;
+    this.waiting.update((n) => n + 1);
+    return answer.finally(() => this.waiting.update((n) => n - 1));
+  }
+
+  /** The dialog, or null when it cannot be loaded, or not soon: the picture would seem forgotten, and those after it. */
+  private async dialogInTime(): Promise<Type<unknown> | null> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), DIALOG_WAIT_MS);
+    });
+    try {
+      return await Promise.race([this.loadDialog(), late]);
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   private async ask(
@@ -92,10 +116,7 @@ export class PicturePrompt {
     campaign: string,
     stillHere: () => boolean,
   ): Promise<File | null> {
-    const [source, dialog] = await Promise.all([
-      this.read(file),
-      this.loadDialog().catch(() => null),
-    ]);
+    const [source, dialog] = await Promise.all([this.read(file), this.dialogInTime()]);
     if (!stillHere()) {
       this.notices.info(`${file.name} was not used, as the page it was chosen on was left.`);
       return null;

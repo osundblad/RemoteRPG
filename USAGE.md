@@ -3458,7 +3458,7 @@ The pictures are not kept: leaving the page with tokens you have not downloaded 
 
 The **Picture tool** page (linked at the bottom of the front page, from the image library, the
 [Token maker](#token-maker) and a campaign's Pictures page) crops a picture and makes its file smaller. Anyone can use
-it, in a campaign or not; it works in the browser, and nothing reaches the server.
+it, in a campaign or not. It works in the browser: nothing reaches the server but what a GM adds to their campaign.
 
 - **Add a picture**, or drop one anywhere on the page: any kind your browser can show, up to 200 MB, 16,384 pixels wide
   and high and 100 million in all. One at a time; another takes its place.
@@ -3475,12 +3475,19 @@ it, in a campaign or not; it works in the browser, and nothing reaches the serve
 - **Quality:** less makes smaller files with less detail. The browser remembers the shape, the format and the quality.
 - **Before** and **After** show the size of the file and of the picture. **Result** above the picture shows it as it is
   saved, at its own size, and **Show the original** there the same part before it is written, to see the difference.
-- **Download** saves it under the file's own name. To use it in a campaign, choose **Upload...** where the picture is
-  picked. A player does the same for a token of their own.
+- **Add to** the campaign (GM, when the tab is in a campaign): choose what to **Use it as** (a map or background, a token,
+  an object, a floor texture or a handout) and give it a **Name**, which is what you search for where you choose the
+  picture. It is added just as **After** shows it.
+  - Opened from the Pictures page, the kind shown there is chosen already, and **Pictures** leads back to what you added.
+  - A token starts at the campaign's [size for tokens](#token-pictures), never larger than the crop; another size can be
+    chosen, and the file can be at most 2 MB.
+  - The picture stays, so you can add another part of it: the name suggested then is the next one, such as "cave 2".
+- **Download** saves it under the file's own name. Without **Add to**, use it in a campaign by choosing **Upload...**
+  where the picture is picked. A player does that for a token of their own.
 
 A picture that moves, such as an animated GIF, stands still once it is saved here. Large pictures are
 [made smaller](#large-pictures) by themselves when you upload them, so the page is for when you want to choose. The
-picture is not kept: leaving the page with a crop or size you have not downloaded asks first.
+picture is not kept: leaving the page with a crop or size you have not downloaded or added asks first.
 
 ## Image library
 

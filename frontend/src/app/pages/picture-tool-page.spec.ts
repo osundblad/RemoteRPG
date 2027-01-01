@@ -1,7 +1,18 @@
+import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, withHashLocation } from '@angular/router';
+import {
+  ActivatedRoute,
+  convertToParamMap,
+  provideRouter,
+  withHashLocation,
+} from '@angular/router';
+import { Observable, of, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
+import { CampaignApiService } from '../core/campaign-api.service';
+import { ImageType } from '../core/models';
+import { setTabParticipant } from '../core/tab-login';
+import { NoticeService } from '../ui/notices';
 import { PictureMaker, SaveFormat } from '../pictures/picture-maker.service';
 import { TokenPictures } from '../tokens/token-pictures.service';
 import { Box, Source } from '../tokens/token-rendering';
@@ -13,7 +24,24 @@ import { PICTURE_TOOL_KEY, PictureToolPage, storedSaving } from './picture-tool-
 const TYPES = { auto: 'jpeg', webp: 'webp', jpeg: 'jpeg', png: 'png' };
 
 /** The page with stand-ins for what draws: pictures are 400 by 300, and a file is as large as it has pixels / 100. */
-async function render({ webp = true, opaque = true, moves = false } = {}) {
+async function render({
+  webp = true,
+  opaque = true,
+  moves = false,
+  role = null as 'GM' | 'PLAYER' | null,
+  query = {} as Record<string, string>,
+} = {}) {
+  const store = {
+    me: signal(role && { role, sessionId: 's1', sessionName: 'Lost Mine', participantId: 'p1' }),
+    board: signal(null),
+    restore: vi.fn(async () => role !== null),
+    boardIsCurrent: () => true,
+    viewAsPlayers: () => false,
+    uploadImage: vi.fn(async (_file: File, _type: ImageType) => 'i1'),
+  };
+  const campaignApi = {
+    board: vi.fn((_id: string): Observable<unknown> => of({ settings: { tokenPictureSize: 128 } })),
+  };
   const maker = {
     open: vi.fn(async (file: File) => {
       if (!file.name.endsWith('.png')) {
@@ -36,7 +64,12 @@ async function render({ webp = true, opaque = true, moves = false } = {}) {
   TestBed.configureTestingModule({
     providers: [
       provideRouter([], withHashLocation()),
-      ...provideBoardStore({ me: () => null }),
+      ...provideBoardStore(store),
+      { provide: CampaignApiService, useValue: campaignApi },
+      {
+        provide: ActivatedRoute,
+        useValue: { snapshot: { queryParamMap: convertToParamMap(query) } },
+      },
       { provide: PictureMaker, useValue: maker },
       { provide: TokenPictures, useValue: { writesWebp: async () => webp } },
     ],
@@ -71,7 +104,35 @@ async function render({ webp = true, opaque = true, moves = false } = {}) {
   };
   const crop = () => ['x', 'y', 'width', 'height'].map((f) => Number(field(`crop-${f}`).value));
   const text = () => el.textContent!.replace(/\s+/g, ' ');
-  return { fixture, el, maker, settle, add, press, pick, field, type, crop, text };
+  const use = async (kind: ImageType) => {
+    const select = el.querySelector('select')!;
+    select.value = kind;
+    select.dispatchEvent(new Event('change'));
+    await settle(WRITE_DELAY_MS);
+  };
+  const told = () =>
+    TestBed.inject(NoticeService)
+      .notices()
+      .map((n) => n.text);
+  const problem = () => el.querySelector('[role=alert]')?.textContent?.trim();
+  return {
+    store,
+    campaignApi,
+    use,
+    told,
+    problem,
+    fixture,
+    el,
+    maker,
+    settle,
+    add,
+    press,
+    pick,
+    field,
+    type,
+    crop,
+    text,
+  };
 }
 
 const cave = () => new File(['x'.repeat(5000)], 'cave.big.png', { type: 'image/png' });
@@ -276,5 +337,150 @@ describe('PictureToolPage', () => {
     expect(work.anyOpen()).toBe(false);
     await page.add(cave());
     expect(work.anyOpen()).toBe(true);
+  });
+
+  describe('Add to campaign', () => {
+    const heard = vi.fn();
+    beforeEach(() => {
+      heard.mockReset();
+      const post = (...[message]: unknown[]) => heard(message);
+      vi.stubGlobal(
+        'BroadcastChannel',
+        class {
+          postMessage = post;
+          close = () => undefined;
+        },
+      );
+    });
+    afterEach(() => vi.unstubAllGlobals());
+
+    it.each([
+      { role: null },
+      { role: 'PLAYER' as const },
+      { role: 'GM' as const, query: { for: 'another' } },
+    ])('is not there with %o', async (who) => {
+      const page = await render(who);
+      await page.add(cave());
+      expect(page.el.querySelector('select')).toBeNull();
+      expect(page.text()).not.toContain('Add to Lost Mine');
+      expect(page.text()).toContain('choose Upload... where the picture is picked');
+    });
+
+    it('adds the picture as it is set, under the name typed, and says where it is found', async () => {
+      const page = await render({ role: 'GM' });
+      await page.add(cave());
+      expect(page.field('pictureName').value).toBe('cave.big');
+      await page.type('pictureName', 'Cave/east', 'input');
+      await page.use('OBJECT');
+      await page.pick('50%');
+      expect(page.fixture.componentInstance.hasUnsavedChanges()).toBe(true);
+      await page.press('Add to Lost Mine');
+      const [file, type] = page.store.uploadImage.mock.calls[0];
+      expect([file.name, file.size, type]).toEqual(['Cave-east.jpeg', 300, 'OBJECT']);
+      expect(page.told()).toEqual([
+        "Added Cave-east to the object pictures of Lost Mine. Search for it where you choose an object's picture.",
+      ]);
+      expect(heard).toHaveBeenCalledExactlyOnceWith({
+        campaign: 's1',
+        images: [expect.objectContaining({ id: 'i1', name: 'Cave-east', type: 'OBJECT' })],
+      });
+      expect(page.fixture.componentInstance.hasUnsavedChanges()).toBe(false);
+    });
+
+    it('suggests another name for the next part, and adds the same one once', async () => {
+      const page = await render({ role: 'GM', query: { for: 's1', kind: 'HANDOUT' } });
+      await page.add(cave());
+      await page.press('Add to Lost Mine');
+      expect(page.field('pictureName').value).toBe('cave.big 2');
+      await page.press('Add to Lost Mine');
+      expect(page.store.uploadImage).toHaveBeenCalledOnce();
+      expect(page.told()).toContain('cave.big is among the handout pictures of Lost Mine already.');
+      await page.type('crop-width', '100');
+      await page.press('Add to Lost Mine');
+      expect(page.store.uploadImage.mock.lastCall![0].name).toBe('cave.big 2.jpeg');
+      expect(page.field('pictureName').value).toBe('cave.big 3');
+    });
+
+    it('asks what the picture is for before it is added', async () => {
+      const page = await render({ role: 'GM' });
+      await page.add(cave());
+      await page.press('Add to Lost Mine');
+      expect(page.problem()).toBe('Choose what it is for first.');
+      expect(page.store.uploadImage).not.toHaveBeenCalled();
+      await page.use('BACKGROUND');
+      expect(page.problem()).toBeUndefined();
+    });
+
+    it("gives a token the campaign's size, which can be changed, and anything else its own again", async () => {
+      const page = await render({ role: 'GM' });
+      await page.add(cave());
+      await page.use('TOKEN');
+      expect(page.campaignApi.board).toHaveBeenCalledExactlyOnceWith('s1');
+      expect(page.field('saveHeight').value).toBe('128');
+      await page.type('crop-height', '100');
+      expect(page.field('saveHeight').value).toBe('100'); // never larger than the crop
+      await page.use('OBJECT');
+      expect(page.field('saveHeight').value).toBe('100');
+      await page.press('Whole picture');
+      expect(page.field('saveHeight').value).toBe('300');
+      await page.use('TOKEN');
+      await page.pick('50%');
+      expect(page.field('saveHeight').value).toBe('150');
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      await page.add(cave());
+      expect(page.field('saveHeight').value).toBe('128');
+      expect(page.campaignApi.board).toHaveBeenCalledOnce();
+    });
+
+    it('leaves a token its size when that of the campaign is not known, and asks again', async () => {
+      const page = await render({ role: 'GM' });
+      page.campaignApi.board.mockReturnValueOnce(throwError(() => new Error('away')));
+      await page.add(cave());
+      await page.use('TOKEN');
+      expect(page.field('saveHeight').value).toBe('300');
+      await page.use('TOKEN');
+      expect(page.field('saveHeight').value).toBe('128');
+    });
+
+    it('keeps the picture, and says why, when it is too large or cannot be added', async () => {
+      const page = await render({ role: 'GM', query: { kind: 'TOKEN' } });
+      page.maker.write.mockResolvedValue(
+        new Blob([new Uint8Array(3 * 1024 * 1024)], { type: 'image/png' }),
+      );
+      await page.add(cave());
+      await page.press('Add to Lost Mine');
+      expect(page.problem()).toBe("A token's picture can be at most 2 MB. This is 3 MB.");
+      expect(page.store.uploadImage).not.toHaveBeenCalled();
+
+      await page.use('BACKGROUND');
+      page.store.uploadImage.mockRejectedValueOnce(new Error('the server is away'));
+      await page.press('Add to Lost Mine');
+      expect(page.problem()).toBe(
+        'Could not add the picture: the server is away. It is still here: try again, or download it.',
+      );
+      await page.press('Add to Lost Mine');
+      expect(page.problem()).toBeUndefined();
+      expect(page.store.uploadImage).toHaveBeenCalledTimes(2);
+    });
+
+    it('leads back to the pictures it was opened from, with the one added selected', async () => {
+      const page = await render({
+        role: 'GM',
+        query: { for: 's1', kind: 'OBJECT', from: 'campaign' },
+      });
+      const back = () => page.el.querySelector('a.back')!.getAttribute('href');
+      expect(back()).toBe('#/admin/pictures/s1?from=campaign');
+      await page.add(cave());
+      await page.press('Add to Lost Mine');
+      expect(back()).toBe('#/admin/pictures/s1?from=campaign&picture=i1');
+    });
+
+    it('asks who is here only when the tab has a campaign login', async () => {
+      expect((await render()).store.restore).not.toHaveBeenCalled();
+      TestBed.resetTestingModule();
+      setTabParticipant('p1');
+      expect((await render({ role: 'GM' })).store.restore).toHaveBeenCalledOnce();
+      setTabParticipant(null);
+    });
   });
 });

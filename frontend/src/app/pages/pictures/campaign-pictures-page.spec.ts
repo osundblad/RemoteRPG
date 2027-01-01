@@ -33,10 +33,12 @@ const ALL = [ORC, GOBLIN, BAT, CAVE, PLANKS];
 interface Options {
   pictures?: CampaignPicture[];
   from?: string;
+  /** The picture the address names. */
+  added?: string;
   load?: () => Observable<CampaignPictures>;
 }
 
-async function render({ pictures = ALL, from, load }: Options = {}) {
+async function render({ pictures = ALL, from, added, load }: Options = {}) {
   const campaignPictures = vi.fn(
     load ?? ((): Observable<CampaignPictures> => of({ campaignName: 'Lost Mines', pictures })),
   );
@@ -60,7 +62,10 @@ async function render({ pictures = ALL, from, load }: Options = {}) {
         useValue: {
           snapshot: {
             paramMap: convertToParamMap({ campaignId: 'c1' }),
-            queryParamMap: convertToParamMap(from ? { from } : {}),
+            queryParamMap: convertToParamMap({
+              ...(from && { from }),
+              ...(added && { picture: added }),
+            }),
           },
         },
       },
@@ -543,12 +548,27 @@ describe('CampaignPicturesPage', () => {
   });
 
   it('links to the picture tool on every tab, and to the token maker on the Tokens tab only', async () => {
-    const { root, chooseTab } = await render();
+    const { root, chooseTab } = await render({ from: 'campaign' });
     await chooseTab('Backgrounds');
     expect(root.querySelector('a[href="/tokens"]')).toBeNull();
-    expect(root.querySelector('a[href="/picture-tool"]')?.textContent).toBe('Picture tool');
+    const tool = () => root.querySelector('a[href^="/picture-tool"]')!;
+    expect(tool().textContent).toBe('Picture tool');
+    expect(tool().getAttribute('href')).toBe('/picture-tool?for=c1&kind=BACKGROUND&from=campaign');
     await chooseTab('Tokens');
     expect(root.querySelector('a[href="/tokens"]')?.textContent).toBe('Token maker');
+  });
+
+  it.each([
+    { added: 'cave', tab: 'Backgrounds', selected: ['Cave'] },
+    { added: 'gone', tab: 'Tokens', selected: [] },
+  ])('opens with the picture $added selected, when it is there', async (expected) => {
+    localStorage.setItem('rrpg.picturesTab', 'TOKEN');
+    const { root } = await render({ added: expected.added });
+    expect(root.querySelector('[role=tab][aria-selected=true]')?.textContent).toContain(
+      expected.tab,
+    );
+    const selected = [...root.querySelectorAll('.card.selected .name')].map((n) => n.textContent);
+    expect(selected).toEqual(expected.selected);
   });
 
   it('leads back to the Campaign page when opened from it, else to All campaigns', async () => {

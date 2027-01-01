@@ -5,6 +5,7 @@ import { AppVersionService } from './core/app-version';
 import { BoardStore } from './core/board.store';
 import { LimitsService } from './core/limits';
 import { keepLibraryTabForLibrary } from './core/library-tab';
+import { keepPictureToolTabForPictureTool } from './core/picture-tool-tab';
 import { keepTokenMakerTabForTokenMaker } from './core/token-maker-tab';
 import { PageScroll } from './core/page-scroll';
 import { SafetyCardHost } from './board/safety-card-notices';
@@ -53,5 +54,6 @@ export class App {
     void inject(LimitsService).load();
     keepLibraryTabForLibrary();
     keepTokenMakerTabForTokenMaker();
+    keepPictureToolTabForPictureTool();
   }
 }
