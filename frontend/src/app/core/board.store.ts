@@ -78,12 +78,17 @@ const SYNC_RETRY_MAX_MS = 30_000;
 const MAP_ASK_MS = 10_000;
 /** How many of the rolls that arrived as they were made the store remembers; more than can come between two renders. */
 const LIVE_ROLLS_KEPT = 20;
-/** Said when what was typed or hidden in a window could not be sent: it waits for the board. */
-const EDIT_WAITS =
-  'What you changed is not saved yet. Keep this page open, and it is saved once the board is back.';
-/** Said when something could not be shown to the players: that never waits, as it may be another thing by then. */
-const NOT_SHOWN =
-  'The board is away: the players are not shown it. Do it again once the board is back.';
+/** Said when what was typed in a window could not be sent: it waits for the board. */
+const TEXT_WAITS =
+  'What you typed is not saved yet. Keep this page open, and it is saved once the board is back.';
+/** Said when text that waited is saved in a thing that more players would see than the GM knew when typing it. */
+const TEXT_HIDDEN =
+  'What you typed is saved, but hidden from the players: who sees it was changed while the board was away.';
+/** The texts typed in windows: what waits while the board is away, and is sent again when it was lost. */
+const TEXTS: ReadonlySet<string> = new Set(['title', 'name', 'playerText', 'gmText']);
+/** Said when a click could not be sent while the board is loaded. */
+const NOT_LOADED =
+  'The board is loading: that change was not saved. Make it again once it is here.';
 /** Said when a change could not be sent: the connection is down. */
 const NOT_SENT = 'Not connected: that change was not saved. Make it again once the board is back.';
 
@@ -250,11 +255,11 @@ export class BoardStore {
   private readonly throttles = new Map<string, Throttle>();
   /** Edits made in windows and not yet saved, by the key their change is throttled under. See {@link holdTyped}. */
   private readonly typed = new Map<string, Typed>();
-  /** Edits sent lately, which a connection that broke unnoticed may have lost. See {@link keepSent}. */
+  /** Texts sent lately, which a connection that broke unnoticed may have lost. See {@link keepSent}. */
   private readonly sentEdits = new Map<string, SentEdit>();
   /** Whether an edit could not be saved as the board is away: the page then asks before it is closed or loaded anew. */
   private readonly textWaiting = signal(false);
-  /** The GM was told that what they change waits for the board. */
+  /** The GM was told that what they type waits for the board. */
   private waitingTold = false;
   /** When the connection was lost, until the GM's board is loaded after it. */
   private lostAt: number | null = null;
@@ -400,9 +405,12 @@ export class BoardStore {
   /** Puts this tab in the campaign; the browser's other campaigns stay logged in for other tabs. */
   enter(info: SessionInfo): void {
     this.flushThrottled(); // changes still waiting go over the connection they were made on, before it is replaced
-    if (this.me()?.sessionId !== info.sessionId || info.role !== 'GM') {
+    if (this.me()?.participantId !== info.participantId || info.role !== 'GM') {
       this.forgetTyped();
     }
+    this.boardFresh = false;
+    this.noteBelieved();
+    this.boardOfGm = false;
     setTabParticipant(info.participantId);
     if (this.me()?.sessionId !== info.sessionId) {
       this.newPlayers.set([]); // they joined the campaign this tab was in before
@@ -551,6 +559,7 @@ export class BoardStore {
       this.showMap(shown); // stays shown, also when it was only the first of the GM's maps
     }
     this.viewMap(on ? shown : null);
+    this.noteBelieved();
     this.viewAsPlayers.set(on);
     this.boardFresh = false;
     saveViewAsPlayers(me.sessionId, on);
@@ -853,6 +862,7 @@ export class BoardStore {
       if (this.stayingForLoad) {
         this.dismissStayingError(); // the board could not be loaded: now it is
       }
+      this.noteBelieved();
       this.board.set(board);
       this.boardFresh = true;
       this.boardOfGm = this.seesAsGm();
@@ -1214,7 +1224,9 @@ export class BoardStore {
   }
 
   private onServerError(error: ServerError): void {
-    this.sentEdits.clear(); // the connection stands, so what was sent has arrived: what was refused is not sent again
+    if (!this.reconnected) {
+      this.sentEdits.clear(); // the connection stands, so what was sent on it has arrived: what was refused stays so
+    }
     this.showError(error.message);
     if (error.limit) {
       void this.limits.refresh();
@@ -1351,10 +1363,10 @@ export class BoardStore {
    * when none is given), texts typed and not yet saved among it. The next value for them goes out at once again.
    */
   flushThrottled(matches: (key: string) => boolean = () => true): void {
-    [...this.typed.keys()].filter(matches).forEach((key) => this.saveTyped(key));
     if (this.sendsNothing) {
       return; // what waits keeps waiting
     }
+    [...this.typed.keys()].filter(matches).forEach((key) => this.saveTyped(key));
     for (const [key, entry] of this.throttles) {
       if (matches(key)) {
         clearTimeout(entry.timer);
@@ -1381,6 +1393,7 @@ export class BoardStore {
       of: of as EditOf<object>,
       timer: setTimeout(() => this.saveTyped(key), TYPING_PAUSE_MS),
       waits: before?.waits,
+      believed: before?.believed,
     });
     if (this.connection() !== 'connected') {
       this.textWaiting.set(true);
@@ -1388,34 +1401,17 @@ export class BoardStore {
   }
 
   /**
-   * As {@link holdTyped}, of a change made by a click: saved at once, with what was typed before it. What of it shows
-   * the players more does not wait for the board: the GM is told to do it again, as they would not see what they show.
+   * Makes a change of a click, with what was typed before it. It does not wait as a text does: when it cannot be sent
+   * it is only shown here, until the board is loaded, and the GM is told to make it again.
    */
   saveEdit<T extends object>(key: string, edit: T, of: EditOf<T>): void {
     if (this.takesEdits(edit)) {
       this.holdTyped(key, edit, of);
       this.saveTyped(key);
-      return;
-    }
-    const before = (of.now() ?? {}) as Fields;
-    const fields = Object.entries(edit);
-    const shows = fields.filter(([field, value]) => showsMore(field, value, before[field]));
-    this.shownHere(of, edit);
-    if (shows.length) {
-      const typed = this.typed.get(key);
-      if (typed) {
-        // Nor does what waited in those fields go out: the GM has changed their mind
-        const gone = new Set(shows.map(([field]) => field));
-        const left = Object.entries(typed.edit).filter(([field]) => !gone.has(field));
-        this.typed.set(key, { ...typed, edit: Object.fromEntries(left) });
-      }
-      this.showError(NOT_SHOWN);
-    }
-    if (shows.length < fields.length) {
-      const rest = Object.fromEntries(fields.filter((field) => !shows.includes(field))) as T;
-      this.holdTyped(key, rest, of);
+    } else {
       this.saveTyped(key);
-      this.tellWaiting();
+      this.shownHere(of, edit);
+      this.showError(this.connection() === 'connected' ? NOT_LOADED : NOT_SENT);
     }
   }
 
@@ -1424,7 +1420,7 @@ export class BoardStore {
    * not from before it was away (another GM may have hidden the thing since). One that hides the thing does not wait
    * for that, so that nothing the GM does next shows it to the players before.
    */
-  private takesEdits(edit: Fields | object): boolean {
+  private takesEdits(edit: object = {}): boolean {
     const { revealed, hidden } = edit as Fields;
     const hides = revealed === false || hidden === true;
     return (
@@ -1446,12 +1442,12 @@ export class BoardStore {
     clearTimeout(typed.timer);
     this.typed.delete(key); // before it is saved, which asks for what is typed again
     if (this.takesEdits(typed.edit)) {
-      const before = typed.of.now() as Fields | undefined;
-      if (before) {
-        typed.of.save(typed.edit);
-        this.keepSent(key, typed, before);
+      const now = typed.of.now() as Fields | undefined;
+      if (now) {
+        typed.of.save({ ...typed.edit, ...this.hiding(typed, now) });
+        this.keepSent(key, typed, now);
       } else if (typed.waits) {
-        this.notices.error('What you changed last was not saved: it was deleted meanwhile.');
+        this.notices.error('What you typed last was not saved: it was deleted meanwhile.');
       }
       return;
     }
@@ -1460,6 +1456,31 @@ export class BoardStore {
     this.textWaiting.set(true);
     if (this.connection() !== 'connected') {
       this.tellWaiting();
+    }
+  }
+
+  /**
+   * What hides the thing along with a text that was typed before the board was loaded anew, when more players see it
+   * than the GM knew: the text was not written for them. Nothing when it is as they had it, or they have since said.
+   */
+  private hiding({ edit, believed }: Typed, now: Fields): Fields {
+    const forPlayers = ['title', 'name', 'playerText'].some((field) => field in edit);
+    const said = ['revealed', 'toAll', 'players', 'hidden'].some((field) => field in edit);
+    if (believed === undefined || !forPlayers || said || !seenByMore(now, believed)) {
+      return {};
+    }
+    this.showError(TEXT_HIDDEN);
+    return 'hex' in now ? { hidden: true } : { revealed: false };
+  }
+
+  /** The board here is about to be replaced: notes of each thing with texts not surely saved how the GM has it. */
+  private noteBelieved(): void {
+    if (this.boardOfGm && (!this.boardFresh || this.connection() !== 'connected')) {
+      const as = (of: EditOf<object>) => (of.now() as Fields | undefined) ?? null;
+      this.typed.forEach((typed, key) => this.typed.set(key, { ...typed, believed: as(typed.of) }));
+      this.sentEdits.forEach((sent, key) =>
+        this.sentEdits.set(key, { ...sent, believed: as(sent.of) }),
+      );
     }
   }
 
@@ -1478,54 +1499,56 @@ export class BoardStore {
   private tellWaiting(): void {
     if (!this.waitingTold) {
       this.waitingTold = true;
-      this.showError(EDIT_WAITS);
+      this.showError(TEXT_WAITS);
     }
-  }
-
-  /** Whether what was edited under the key is sent, for what relies on it; the GM is told when it is not. */
-  isSaved(key: string): boolean {
-    if (this.typed.has(key)) {
-      this.showError(NOT_SHOWN);
-      return false;
-    }
-    return true;
-  }
-
-  /** Lets go of what was edited under the key and not saved: the thing is deleted. */
-  dropTyped(key: string): void {
-    clearTimeout(this.typed.get(key)?.timer);
-    this.typed.delete(key);
-    this.sentEdits.delete(key);
   }
 
   /**
-   * Remembers an edit just sent until it comes back from the server ({@link noteArrived}): a connection that broke
-   * without a word takes what is sent for a while yet, and the edit is then sent once more when the board is back. What
-   * shows the players more is never sent again: another GM may have hidden it since, or written what is not for them.
+   * Whether the thing of the key is on the server as it is here, so that it can be shown to the players; the GM is told
+   * when it is not.
    */
-  private keepSent(key: string, { edit, of, again }: Typed, before: Fields): void {
-    const fields = new Map(this.sentEdits.get(key)?.fields);
-    for (const [field, value] of Object.entries(edit)) {
-      if (again && field in again && sameValue(again[field], value)) {
-        continue;
-      }
-      if (showsMore(field, value, before[field])) {
-        fields.delete(field);
-      } else {
-        const known = [...(fields.get(field)?.known ?? []), before[field], value];
-        fields.set(field, { value, known, at: Date.now() });
-      }
+  mayShow(key: string): boolean {
+    if (this.takesEdits() && !this.typed.has(key)) {
+      return true;
     }
-    this.keepFields(key, of, fields);
+    this.showError(this.connection() === 'connected' ? NOT_LOADED : NOT_SENT);
+    return false;
   }
 
-  private keepFields(key: string, of: EditOf<object>, fields: Map<string, SentField>): void {
-    const since = Date.now() - SURELY_SENT_MS;
+  /** Lets go of what was edited under the key and not saved, as the thing is deleted; not when that cannot be sent. */
+  dropTyped(key: string): void {
     if (this.connection() === 'connected') {
-      fields.forEach(({ at }, field) => at < since && fields.delete(field));
+      clearTimeout(this.typed.get(key)?.timer);
+      this.typed.delete(key);
+      this.sentEdits.delete(key);
     }
-    if (fields.size) {
-      this.sentEdits.set(key, { of, fields });
+  }
+
+  /**
+   * Remembers the texts just sent until they come back from the server ({@link noteArrived}): a connection that broke
+   * without a word takes what is sent for a while yet, and they are then sent once more when the board is back. Clicks
+   * are not: another GM may have taken them back since.
+   */
+  private keepSent(key: string, { edit, of, again }: Typed, before: Fields): void {
+    const at = Date.now();
+    const sent = this.sentEdits.get(key);
+    const fields = new Map(
+      [...(sent?.fields ?? [])].filter(
+        ([, field]) => this.reconnected || field.at >= at - SURELY_SENT_MS,
+      ),
+    );
+    for (const [field, value] of Object.entries(edit)) {
+      if (TEXTS.has(field) && !(again && field in again && sameValue(again[field], value))) {
+        const known = [...(fields.get(field)?.known ?? []), before[field], value];
+        fields.set(field, { value, known, at });
+      }
+    }
+    this.keepFields(key, { of, fields });
+  }
+
+  private keepFields(key: string, sent: SentEdit): void {
+    if (sent.fields.size) {
+      this.sentEdits.set(key, sent);
     } else {
       this.sentEdits.delete(key);
     }
@@ -1547,17 +1570,16 @@ export class BoardStore {
   private arrived(key: string, thing: object): void {
     const sent = this.sentEdits.get(key);
     if (sent) {
-      const fields = new Map(sent.fields);
-      sent.fields.forEach(({ value }, field) => {
-        if (sameValue((thing as Fields)[field], value)) {
-          fields.delete(field);
-        }
-      });
-      this.keepFields(key, sent.of, fields);
+      const fields = new Map(
+        [...sent.fields].filter(
+          ([field, { value }]) => !sameValue((thing as Fields)[field], value),
+        ),
+      );
+      this.keepFields(key, { ...sent, fields });
     }
   }
 
-  /** The board is loaded: saves the edits that waited for it, and those that were lost on the way. */
+  /** The board is loaded: saves the texts that waited for it, and those that were lost on the way. */
   private saveWaiting(): void {
     if (!this.seesAsGm() || this.connection() !== 'connected') {
       return; // the players' board has no texts of the GM's to put it with, and a lost connection sends nothing
@@ -1570,7 +1592,8 @@ export class BoardStore {
           const newer = this.typed.get(key);
           clearTimeout(newer?.timer);
           const edit = { ...lost, ...newer?.edit };
-          this.typed.set(key, { edit, of: sent.of, again: lost, timer: undefined });
+          const believed = newer?.believed ?? sent.believed;
+          this.typed.set(key, { edit, of: sent.of, again: lost, believed, timer: undefined });
           keys.add(key);
         }
       }
@@ -1584,7 +1607,7 @@ export class BoardStore {
   }
 
   /**
-   * The fields of an edit sent shortly before the connection was lost that did not reach the server: it has them as
+   * The texts sent shortly before the connection was lost that did not reach the server: it has them as
    * they were known here before. What another GM wrote in them since is left alone.
    */
   private lostOf({ of, fields }: SentEdit): Fields | null {
@@ -1604,10 +1627,10 @@ export class BoardStore {
       : null;
   }
 
-  /** Lets go of the edits of a campaign this tab is no longer in, and says so when some were not saved. */
+  /** Lets go of the texts of a campaign this tab is no longer in, and says so when some were not saved. */
   private forgetTyped(): void {
     if (this.textWaiting()) {
-      this.notices.error('What you changed last was not saved.');
+      this.notices.error('What you typed last was not saved.');
     }
     this.typed.forEach(({ timer }) => clearTimeout(timer));
     this.typed.clear();
@@ -1742,12 +1765,15 @@ interface Typed {
   readonly timer: ReturnType<typeof setTimeout> | undefined;
   /** The pause is over, and it waits for the board to be back. */
   readonly waits?: boolean;
+  /** The thing as the GM had it here before the board was loaded anew. See {@code BoardStore.noteBelieved}. */
+  readonly believed?: Fields | null;
 }
 
-/** An edit sent and not yet heard of; see {@code BoardStore.keepSent}. */
+/** Texts sent and not yet heard of; see {@code BoardStore.keepSent}. */
 interface SentEdit {
   readonly of: EditOf<object>;
   readonly fields: ReadonlyMap<string, SentField>;
+  readonly believed?: Fields | null;
 }
 
 interface SentField {
@@ -1758,22 +1784,25 @@ interface SentField {
   readonly at: number;
 }
 
-/** Whether the change of a field may show the players something they do not see ({@code before} it). */
-function showsMore(field: string, value: unknown, before: unknown): boolean {
-  switch (field) {
-    case 'revealed':
-    case 'toAll':
-    case 'discordPost':
-      return value === true;
-    case 'hidden':
-      return value === false;
-    case 'players': {
-      const had = new Set((before as readonly string[] | undefined) ?? []);
-      return (value as readonly string[]).some((id) => !had.has(id));
-    }
-    default:
-      return false;
+/**
+ * Whether players may see the thing as it is now who would not have as the GM had it ({@code before}; null when it was
+ * gone): a note or handout revealed, or to more players; a site no longer hidden, or in another hex.
+ */
+function seenByMore(now: Fields, before: Fields | null): boolean {
+  if ('hex' in now) {
+    return !now['hidden'] && (!before || !!before['hidden'] || before['hex'] !== now['hex']);
   }
+  if (!now['revealed']) {
+    return false;
+  }
+  if (!before?.['revealed']) {
+    return true;
+  }
+  if (before['toAll'] || !('toAll' in now)) {
+    return false;
+  }
+  const had = new Set(before['players'] as readonly string[] | undefined);
+  return !!now['toAll'] || ((now['players'] ?? []) as readonly string[]).some((p) => !had.has(p));
 }
 
 /** Whether a field has the same value twice: lists by what is in them, and none at all as an empty text. */

@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { Observable, of, Subject } from 'rxjs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   TRAVEL_TIMES,
@@ -12,8 +13,8 @@ import { hexesOf, Land } from '../../travel/land';
 import { LandGrid } from '../../travel/land-grid';
 import { BoardState } from '../board-state';
 import { BoardStore } from '../board.store';
-import { NewTravelMap, TravelMap } from '../models';
-import { boardSession } from '../../../testing/board-session';
+import { BoardSnapshot, NewTravelMap, TravelMap } from '../models';
+import { boardSession, campaignSnapshot } from '../../../testing/board-session';
 import { TravelCommands } from './travel-commands';
 
 describe('TravelCommands', () => {
@@ -258,9 +259,11 @@ describe('TravelCommands', () => {
   });
 
   describe('typing in a site', () => {
+    let load: Observable<BoardSnapshot>;
     async function typing() {
       vi.useFakeTimers();
-      const { store, sent } = await boardSession();
+      load = of(campaignSnapshot());
+      const { store, sent, lose, reconnect } = await boardSession({ api: { board: () => load } });
       const site = travelSite({ hex: 9 });
       store.updateBoard((board) => ({
         ...board,
@@ -272,7 +275,8 @@ describe('TravelCommands', () => {
       }));
       sent.length = 0;
       const now = () => store.board()!.maps[0].travel!.sites[0];
-      return { commands: TestBed.inject(TravelCommands), store, sent, site, now };
+      const commands = TestBed.inject(TravelCommands);
+      return { commands, store, sent, site, now, lose, reconnect };
     }
     afterEach(() => {
       vi.useRealTimers();
@@ -315,6 +319,31 @@ describe('TravelCommands', () => {
       const clean = expect.objectContaining({ playerText: 'A hole' });
       expect(told()).toEqual([['map/m1/travel/site', clean], hides(false)]);
       expect(now()).toMatchObject({ hidden: false, playerText: 'A hole' });
+    });
+
+    it('sends no click on a site that could not be sent, and hides it with a text for fewer players', async () => {
+      const { commands, store, sent, site, lose, reconnect } = await typing();
+      const board = store.board()!;
+      lose();
+      commands.typeSite('m1', site.id, { playerText: 'A trap' });
+      commands.setSiteHidden('m1', site.id, true);
+      load = of(board as unknown as BoardSnapshot);
+      await reconnect();
+      expect(sent.filter((c) => c.destination.includes('travel/site'))).toEqual([
+        { destination: 'map/m1/travel/site/hidden', body: { siteId: site.id, hidden: true } },
+        {
+          destination: 'map/m1/travel/site',
+          body: expect.objectContaining({ playerText: 'A trap' }) as unknown,
+        },
+      ]);
+
+      load = new Subject();
+      lose();
+      await reconnect();
+      commands.typeSite('m1', site.id, { playerText: 'A hole' });
+      sent.length = 0;
+      commands.setSiteHidden('m1', site.id, false);
+      expect(sent).toEqual([]);
     });
 
     it('changes a site as it is by then, with what was typed in it', async () => {

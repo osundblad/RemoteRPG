@@ -1,8 +1,8 @@
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { Observable, of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { boardSession, campaignSnapshot } from '../../../testing/board-session';
-import { Handout, UpdateHandoutCommand } from '../models';
+import { BoardSnapshot, Handout, UpdateHandoutCommand } from '../models';
 import { HandoutCommands } from './handout-commands';
 
 /** A change of handout {@code handoutId} to {@code title}, revealed to every player. */
@@ -156,7 +156,7 @@ describe('HandoutCommands', () => {
     sent.length = 0;
     handouts.type('h1', { playerText: 'Dear Sir' });
     expect(handouts.open('h1')).toBe(false);
-    expect(told).toHaveBeenLastCalledWith(expect.stringContaining('the players are not shown it'));
+    expect(told).toHaveBeenLastCalledWith(expect.stringContaining('Make it again'));
 
     await reconnect();
     const sentOfIt = () => sent.filter((c) => c.destination.startsWith('handout'));
@@ -170,23 +170,39 @@ describe('HandoutCommands', () => {
     expect(sentOfIt().at(-1)?.destination).toBe('handout/open');
   });
 
-  it('sends again the players taken off a handout, but none added to it', async () => {
-    const letter = handout({ toAll: false, players: ['a', 'b'] });
-    const { sent, lose, reconnect } = await boardSession({
-      api: { board: () => of({ ...campaignSnapshot(), handouts: [letter] }) },
+  it('opens no handout from a board of before an outage', async () => {
+    let load: Observable<BoardSnapshot> = of({ ...campaignSnapshot(), handouts: [handout({})] });
+    const { sent, lose, reconnect } = await boardSession({ api: { board: () => load } });
+    load = new Subject();
+    lose();
+    await reconnect();
+    sent.length = 0;
+    expect(TestBed.inject(HandoutCommands).open('h1')).toBe(false);
+    expect(sent).toEqual([]);
+  });
+
+  it.each([
+    ['a player the GM took off is still there', ['a'], { players: ['a', 'b'] }, false],
+    ['it is for all players now', ['a', 'b'], { toAll: true }, false],
+    ['it is for fewer players', ['a', 'b'], { players: ['a'] }, true],
+  ])('hides a handout with the text that waited when %s', async (_, had, now, revealed) => {
+    const letter = (fields: Partial<Handout>) => ({
+      ...campaignSnapshot(),
+      handouts: [handout({ revealed: true, toAll: false, players: ['a', 'b'], ...fields })],
     });
+    let board = letter({});
+    const { sent, lose, reconnect } = await boardSession({ api: { board: () => of(board) } });
     const handouts = TestBed.inject(HandoutCommands);
-    const again = async (players: string[]) => {
-      handouts.update({ handoutId: 'h1', players });
-      vi.advanceTimersByTime(400);
-      lose();
-      sent.length = 0;
-      await reconnect();
-      return sent.filter((c) => c.destination === 'handout/update').length;
-    };
-    expect(await again(['a'])).toBe(1);
-    vi.advanceTimersByTime(400);
-    expect(await again(['a', 'b', 'c'])).toBe(0);
+    lose();
+    handouts.update({ handoutId: 'h1', players: had });
+    handouts.type('h1', { playerText: 'b is the traitor' });
+    handouts.leave('h1');
+    board = letter(now);
+    sent.length = 0;
+    await reconnect();
+    expect(sent.filter((c) => c.destination === 'handout/update').map((c) => c.body)).toEqual([
+      expect.objectContaining({ playerText: 'b is the traitor', revealed }),
+    ]);
   });
 
   it('keeps whether a recap is posted in Discord, and lets go of a handout that is gone', async () => {

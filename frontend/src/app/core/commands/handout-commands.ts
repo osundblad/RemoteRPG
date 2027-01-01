@@ -98,12 +98,12 @@ export class HandoutCommands {
   }
 
   /**
-   * Opens a handout on the screens of the players it is for, revealing it first if it is hidden. Not while what was
-   * typed in it waits for the board, as they would see what was there before; whether it did.
+   * Opens a handout on the screens of the players it is for, revealing it first if it is hidden. Not while the
+   * board is away, as they would see what the server has rather than what is here; whether it did.
    */
   open(handoutId: string): boolean {
     this.flush(handoutId); // what they see is what was typed last
-    if (!this.store.isSaved(this.keyOf(handoutId))) {
+    if (!this.store.mayShow(this.keyOf(handoutId))) {
       return false;
     }
     this.updateHandouts((all) =>

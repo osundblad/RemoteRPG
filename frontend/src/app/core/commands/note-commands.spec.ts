@@ -226,7 +226,7 @@ describe('NoteCommands', () => {
   });
 
   describe('while the board is away', () => {
-    const GONE = 'What you changed is not saved yet.';
+    const GONE = 'What you typed is not saved yet.';
     const updates = (sent: SentCommand[]) =>
       sent.filter((c) => c.destination === 'map/m1/note/update').map((c) => c.body);
     /** Whether the page asks before it is closed. */
@@ -380,10 +380,9 @@ describe('NoteCommands', () => {
       expect(updates(sent)).toEqual([]);
     });
 
-    it('never shows the players a note later than the GM asked for, and says so', async () => {
-      let board = withNote({ revealed: false });
+    it('tells the GM to make a click again that could not be sent, and never makes it later', async () => {
       const { store, sent, lose, reconnect, shownMap } = await boardSession({
-        api: { board: () => of(board) },
+        api: { board: () => of(withNote({ revealed: false })) },
       });
       const notes = TestBed.inject(NoteCommands);
       const told = vi.spyOn(store, 'showError');
@@ -395,18 +394,15 @@ describe('NoteCommands', () => {
       expect(updates(sent)).toEqual([]);
 
       lose();
-      notes.updateNote({ noteId: 'n1', revealed: false });
-      notes.updateNote({ noteId: 'n1', revealed: true, title: 'Tomb' });
-      expect(told).toHaveBeenCalledWith(expect.stringContaining('the players are not shown it'));
-      board = withNote({ revealed: false, playerText: 'Of another GM.' });
+      notes.updateNote({ noteId: 'n1', revealed: true });
+      expect(shownMap().notes[0].revealed).toBe(true);
+      expect(told).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Make it again'));
       await reconnect();
-      expect(updates(sent)).toEqual([
-        expect.objectContaining({ title: 'Tomb', playerText: 'Of another GM.', revealed: false }),
-      ]);
+      expect(updates(sent)).toEqual([]);
       expect(shownMap().notes[0].revealed).toBe(false);
     });
 
-    it('hides a note at once while the board loads, and waits with its text when that fails', async () => {
+    it('hides a note at once while the board loads, but takes no other click until it is here', async () => {
       let load: Observable<BoardSnapshot> = of(campaignSnapshot());
       const { store, sent, lose, reconnect } = await boardSession({ api: { board: () => load } });
       const notes = TestBed.inject(NoteCommands);
@@ -418,23 +414,63 @@ describe('NoteCommands', () => {
       notes.updateNote({ noteId: 'n1', revealed: false });
       expect(updates(sent)).toEqual([expect.objectContaining({ revealed: false })]);
 
-      notes.updateNote({ noteId: 'n1', title: 'Tomb' });
+      notes.updateNote({ noteId: 'n1', revealed: true });
+      vi.advanceTimersByTime(400);
       expect(updates(sent)).toHaveLength(1);
-      expect(told).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(GONE));
-      load = of(withNote({ revealed: false }));
-      await vi.advanceTimersByTimeAsync(5000);
-      expect(updates(sent).at(-1)).toMatchObject({ title: 'Tomb', revealed: false });
+      expect(told).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('The board is loading'));
     });
 
-    it('hides a note as the board is loaded, also while the GM types on', async () => {
-      const { sent, lose, reconnect } = await boardSession();
+    it.each([
+      ['revealed meanwhile', false, { revealed: true }, false],
+      ['hidden meanwhile', true, { revealed: false }, false],
+      ['revealed all along', true, { revealed: true }, true],
+    ])(
+      'saves a text for the players in a note %s so that no more see it than the GM knew',
+      async (_, before, after, revealed) => {
+        let board = withNote({ revealed: before });
+        const { store, sent, lose, reconnect } = await boardSession({
+          api: { board: () => of(board) },
+        });
+        const told = vi.spyOn(store, 'showError');
+        const notes = TestBed.inject(NoteCommands);
+        lose();
+        notes.typeNote('n1', { playerText: 'The butler did it.' });
+        notes.leaveNote('n1');
+        sent.length = 0;
+        board = withNote(after);
+        await reconnect();
+        expect(updates(sent)).toEqual([
+          expect.objectContaining({ playerText: 'The butler did it.', revealed }),
+        ]);
+        const hid = before !== after.revealed && after.revealed;
+        expect(told.mock.calls.flat().some((m) => m.includes('hidden from the players'))).toBe(hid);
+      },
+    );
+
+    it('saves a text only for the GM in a note another GM revealed, which stays so', async () => {
+      let board = withNote({ revealed: false });
+      const { sent, lose, reconnect } = await boardSession({ api: { board: () => of(board) } });
       const notes = TestBed.inject(NoteCommands);
       lose();
-      notes.updateNote({ noteId: 'n1', revealed: false });
-      notes.typeNote('n1', { playerText: 'The butler' });
+      notes.typeNote('n1', { gmText: 'A ghoul.' });
+      notes.leaveNote('n1');
+      board = withNote({ revealed: true });
       sent.length = 0;
       await reconnect();
-      expect(updates(sent)).toEqual([expect.objectContaining({ revealed: false })]);
+      expect(updates(sent)).toEqual([
+        expect.objectContaining({ gmText: 'A ghoul.', revealed: true }),
+      ]);
+    });
+
+    it('does not save the text of one GM as another who enters in the same tab', async () => {
+      const { store, sent, lose, reconnect } = await boardSession();
+      lose();
+      TestBed.inject(NoteCommands).typeNote('n1', { title: 'Tomb' });
+      store.enter({ ...GM, participantId: 'p-other' });
+      sent.length = 0;
+      await reconnect();
+      vi.advanceTimersByTime(10_000);
+      expect(updates(sent)).toEqual([]);
     });
 
     it('does not send again what the server refused', async () => {
