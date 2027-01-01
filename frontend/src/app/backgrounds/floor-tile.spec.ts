@@ -5,10 +5,11 @@ import {
   builtinMaterial,
   FLOOR_TEXTURES,
   generateFloorTile,
+  renderSwatch,
   renderTile,
   TILE_SQUARES,
 } from './floor-tile';
-import { materialById, Rgb, TILE } from './materials';
+import { Material, materialById, Rgb, TILE } from './materials';
 
 const at = (id: string, x: number, y: number): Rgb => {
   const out: Rgb = [0, 0, 0];
@@ -142,9 +143,61 @@ describe('floor tiles', () => {
     }
   });
 
+  describe('swatches', () => {
+    const spots: [number, number][] = [];
+    /** Colored by where a pixel is, noting which were asked for. */
+    const stub = (swatch?: Material['swatch']): Material => ({
+      id: 'stub',
+      label: 'Stub',
+      group: 'ground',
+      swatch,
+      pixel(x, y, _seed, out) {
+        spots.push([x, y]);
+        out[0] = x;
+        out[1] = y;
+        out[2] = 7;
+      },
+    });
+    const draw = (material: Material) => {
+      spots.length = 0;
+      const data = new Uint8ClampedArray(35 * 35 * 4);
+      renderSwatch(material, data, 35);
+      return data;
+    };
+
+    it('show every so many pixels of the tile’s corner', () => {
+      const data = draw(stub());
+      expect(spots).toHaveLength(35 * 35);
+      expect([...data.subarray(0, 8)]).toEqual([0, 0, 7, 255, 3, 0, 7, 255]);
+    });
+
+    it('show the mean of the part the material chose', () => {
+      // Two squares are 140 pixels: 4 by 4 of them to each of the swatch's 35.
+      const data = draw(stub({ x: 20, y: 40, squares: 2 }));
+      expect(spots).toHaveLength(35 * 35 * 16);
+      expect(Math.min(...spots.map(([x]) => x))).toBe(20);
+      expect(Math.max(...spots.map(([x]) => x))).toBe(20 + 139);
+      expect(Math.min(...spots.map(([, y]) => y))).toBe(40);
+      expect(Math.max(...spots.map(([, y]) => y))).toBe(40 + 139);
+      // The mean of 20 to 23 and of 40 to 43, rounded as bytes are (half to even).
+      expect([...data.subarray(0, 4)]).toEqual([22, 42, 7, 255]);
+    });
+
+    it('lie within the tile', () => {
+      for (const { swatch } of FLOOR_TEXTURES) {
+        if (swatch) {
+          const size = (swatch.squares * TILE) / TILE_SQUARES;
+          expect(Math.min(swatch.x, swatch.y)).toBeGreaterThanOrEqual(0);
+          expect(Math.max(swatch.x, swatch.y) + size).toBeLessThanOrEqual(TILE);
+        }
+      }
+    });
+  });
+
   it('are known by material and version', () => {
     expect(builtinKey('planks')).toBe('planks@1');
     expect(builtinMaterial('planks@1')?.label).toBe('Wooden planks');
+    expect(builtinMaterial('cave-floor@1')?.label).toBe('Cave floor');
     expect(builtinMaterial('planks@7')?.id).toBe('planks');
     expect(builtinMaterial('marble@1')).toBeNull();
     expect(FLOOR_TEXTURES.every((m) => builtinKey(m.id).length <= 40)).toBe(true);

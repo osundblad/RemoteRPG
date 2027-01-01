@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  addPerlinSlope,
   between,
   cellular,
   cellular3,
@@ -10,6 +11,7 @@ import {
   perlin3,
   pickOne,
   random,
+  Slope,
   unitHash,
   warp,
   wholeBetween,
@@ -84,6 +86,24 @@ describe('perlin', () => {
   it('hashes neighboring lattice points and seeds differently', () => {
     const hashes = new Set([hash(0, 0, 1), hash(1, 0, 1), hash(0, 1, 1), hash(0, 0, 2)]);
     expect(hashes.size).toBe(4);
+  });
+});
+
+describe('addPerlinSlope', () => {
+  it.each([0, 1120])('adds the noise of perlin and how steeply it rises (period %i)', (period) => {
+    const tiny = 1e-4;
+    const noise = (x: number, y: number) => perlin(x, y, 40, 7, period);
+    for (let i = 0; i < 200; i++) {
+      const x = i * 13.37 - 900;
+      const y = i * 7.91 - 400;
+      const out: Slope = { value: 10, dx: 20, dy: 30 };
+      addPerlinSlope(x, y, 40, 7, period, 3, out);
+      expect(out.value).toBeCloseTo(10 + 3 * noise(x, y), 9);
+      const riseX = (noise(x + tiny, y) - noise(x - tiny, y)) / (2 * tiny);
+      const riseY = (noise(x, y + tiny) - noise(x, y - tiny)) / (2 * tiny);
+      expect(out.dx).toBeCloseTo(20 + 3 * riseX, 5);
+      expect(out.dy).toBeCloseTo(30 + 3 * riseY, 5);
+    }
   });
 });
 

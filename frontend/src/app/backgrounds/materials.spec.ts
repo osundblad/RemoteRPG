@@ -48,6 +48,33 @@ describe('materials', () => {
     },
   );
 
+  it('have the cave floors by the other natural grounds, right after rock', () => {
+    const ids = MATERIALS.map((m) => m.id);
+    const rock = ids.indexOf('rock');
+    expect(ids.slice(rock + 1, rock + 3)).toEqual(['cave-floor', 'dark-cave-floor']);
+    expect(materialById('cave-floor').group).toBe('ground');
+    expect(materialById('dark-cave-floor').group).toBe('ground');
+  });
+
+  it('draw the dark cave floor darker, in a neutral gray, rising and falling as the light one does', () => {
+    const points = Array.from({ length: 2000 }, (_, i) => [i * 13.7 - 400, i * 7.3 + 90]);
+    const light = points.map(([x, y]) => colorAt('cave-floor', x, y));
+    const dark = points.map(([x, y]) => colorAt('dark-cave-floor', x, y));
+    const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
+    const greens = (colors: Rgb[]) => colors.map((c) => c[1]);
+    expect(mean(greens(dark))).toBeLessThan(mean(greens(light)) * 0.75);
+    for (const [r, g, b] of dark) {
+      expect(Math.max(r, g, b) - Math.min(r, g, b)).toBeLessThan(6);
+    }
+    // The same ledges and cracks: where one is light, so is the other.
+    const [a, b] = [greens(light), greens(dark)];
+    const [ma, mb] = [mean(a), mean(b)];
+    const spread = (values: number[], m: number) =>
+      Math.sqrt(mean(values.map((v) => (v - m) ** 2)));
+    const together = mean(a.map((v, i) => (v - ma) * (b[i] - mb)));
+    expect(together / (spread(a, ma) * spread(b, mb))).toBeGreaterThan(0.8);
+  });
+
   it('falls back to the first material for an unknown id', () => {
     expect(materialById('nonsense')).toBe(MATERIALS[0]);
   });
