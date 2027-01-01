@@ -5,6 +5,7 @@ import org.mockito.InOrder;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import se.eris.rrpg.remoterpg.dto.BoardEvent;
+import se.eris.rrpg.remoterpg.dto.ErrorMessage;
 import se.eris.rrpg.remoterpg.domain.Combat;
 import se.eris.rrpg.remoterpg.dto.CharacterSheetDto;
 import se.eris.rrpg.remoterpg.dto.CombatDto;
@@ -303,5 +304,14 @@ class BoardEventPublisherTests {
 
         verify(template).convertAndSend(BoardEventPublisher.playersTopic(campaign), BoardEvent.combatUpdated(map, now));
         verifyNoMoreInteractions(template);
+    }
+
+    /** The sender alone is told of a command that was dropped as the database was away, as of one that failed so. */
+    @Test
+    void whoSentACommandThatCouldNotBeCheckedIsTold() {
+        publisher.onNotChecked(new CampaignOrderInterceptor.NotChecked("tab-1",
+                new IllegalStateException("no answer")));
+
+        sentOn("tab-1", "/queue/errors", new ErrorMessage(500, BoardMessageController.SERVER_FAULT));
     }
 }

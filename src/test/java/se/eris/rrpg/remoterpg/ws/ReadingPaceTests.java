@@ -10,12 +10,15 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 
 /** How long a connection waits that sends faster than {@link ReadingPace} lets it, by a clock of the test's own. */
 class ReadingPaceTests {
 
     private static final long SECOND = 1_000_000_000L;
+    private static final long MILLISECOND = 1_000_000L;
     private static final int PIECE = 128 * 1024;
     private static final long PIECES_AT_ONCE = ReadingPace.AT_ONCE / (128 * 1024);
 
@@ -154,5 +157,36 @@ class ReadingPaceTests {
         pace.take(100 * 1024 * 1024);
 
         assertThat(Thread.interrupted()).isTrue();
+    }
+
+    /** A piece that took long as the machine stood still is let be; what takes work in piece after piece is not. */
+    @Test
+    void littleWorkIsDoneForAConnectionWhoseEndHasBegun() throws IOException {
+        pace.begins();
+        pace.end();
+        now.addAndGet(20 * SECOND);
+        pace.take(1);
+
+        assertThatThrownBy(() -> {
+            for (int i = 1; i < ReadingPace.AFTER_THE_END; i++) {
+                now.addAndGet(5 * MILLISECOND);
+                pace.take(1);
+            }
+        }).isInstanceOf(IOException.class);
+    }
+
+    @Test
+    void theClientsAnswerToTheCloseIsRead() {
+        pace.begins();
+        pace.end();
+
+        assertThatCode(() -> {
+            now.addAndGet(20 * SECOND); // the piece being read as the end begins
+            pace.take(1);
+            for (int i = 0; i < 9; i++) {
+                now.addAndGet(5 * MILLISECOND);
+                pace.take(1);
+            }
+        }).doesNotThrowAnyException();
     }
 }

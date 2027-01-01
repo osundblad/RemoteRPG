@@ -37,6 +37,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -219,7 +220,7 @@ class FogThreadsTests {
         all.add(runs.submit(() -> {
             switch (kind) {
                 case "request" -> shared.onRequest(THEIRS, true, theirs);
-                case "in turn" -> shared.onRequestInTurn(THEIRS, true, Duration.ofSeconds(1),
+                case "in turn" -> shared.onRequestInTurn(THEIRS, true, true, Duration.ofSeconds(1),
                         _ -> new FogThreads.Result<>(theirs.get(), true));
                 default -> shared.inTurn(THEIRS, isHeavy -> isHeavy && theirs.get());
             }
@@ -274,7 +275,7 @@ class FogThreadsTests {
             turns.unlock(MINE);
         }
         if (!isRun) {
-            all.add(runs.submit(() -> threads.onRequestInTurn(MINE, false, Duration.ofSeconds(1),
+            all.add(runs.submit(() -> threads.onRequestInTurn(MINE, false, true, Duration.ofSeconds(1),
                     _ -> new FogThreads.Result<>(waitFor(end), true))));
         }
         await().until(() -> free.accounts() == 2);
@@ -571,7 +572,7 @@ class FogThreadsTests {
             Future<String> request = runs.submit(() -> {
                 turns.lock(MINE);
                 try {
-                    return Objects.requireNonNull(threads.onRequestInTurn(MINE, true, Duration.ofSeconds(1),
+                    return Objects.requireNonNull(threads.onRequestInTurn(MINE, true, true, Duration.ofSeconds(1),
                             _ -> new FogThreads.Result<>("seen", true))).value();
                 } finally {
                     turns.unlock(MINE);
@@ -784,7 +785,7 @@ class FogThreadsTests {
         CountDownLatch end = new CountDownLatch(1);
         List<Future<?>> taken = takeHeavy(end);
         try {
-            assertThat(runs.submit(() -> threads.onRequestInTurn(MINE, true, Duration.ofSeconds(1),
+            assertThat(runs.submit(() -> threads.onRequestInTurn(MINE, true, true, Duration.ofSeconds(1),
                     _ -> new FogThreads.Result<>("seen", true))).get(5, TimeUnit.SECONDS)).isNull();
         } finally {
             end.countDown();
@@ -792,6 +793,124 @@ class FogThreadsTests {
         for (Future<?> one : taken) {
             one.get(10, TimeUnit.SECONDS);
         }
+    }
+
+    /** Nor can it be worked out later: then the request waits for as long as another's heavy map takes. */
+    @Test
+    void aRequestThatCannotBeDoneLaterWaitsLonger() throws Exception {
+        CountDownLatch end = new CountDownLatch(1);
+        List<Future<?>> taken = takeHeavy(end);
+        Future<FogThreads.Result<String>> request = runs.submit(() -> threads.onRequestInTurn(MINE, true, false,
+                Duration.ofSeconds(1), _ -> new FogThreads.Result<>("seen", true)));
+        LockSupport.parkNanos(FogThreads.MOST_WITH_THE_TURN.plusMillis(300).toNanos());
+        end.countDown();
+
+        assertThat(request.get(5, TimeUnit.SECONDS)).isEqualTo(new FogThreads.Result<>("seen", true));
+        for (Future<?> one : taken) {
+            one.get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    /**
+     * Somebody with two campaigns whose turns are taken for long keeps one place at most from the others meanwhile: one
+     * of the two runs waits for its turn for seconds, and the other for a moment. Somebody else's waits as long.
+     */
+    @Test
+    void onlyOneRunOfAnOwnerWaitsLongForItsTurnWithAPlace() throws Exception {
+        UUID owner = UUID.randomUUID();
+        UUID somebody = UUID.randomUUID();
+        List<UUID> busy = List.of(UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
+        busy.forEach(turns::lock);
+        Future<Boolean> first;
+        try {
+            first = runs.submit(() -> threads.turnWithin(busy.get(0), owner, Duration.ofSeconds(20)));
+            pause();
+            assertThat(runs.submit(() -> threads.turnWithin(busy.get(1), owner, Duration.ofSeconds(20)))
+                    .get(5, TimeUnit.SECONDS)).isFalse();
+            Future<Boolean> theirs = runs.submit(
+                    () -> threads.turnWithin(busy.get(2), somebody, Duration.ofSeconds(20)));
+            LockSupport.parkNanos(300_000_000);
+            assertThat(first.isDone()).isFalse();
+            assertThat(theirs.isDone()).isFalse();
+        } finally {
+            busy.forEach(turns::unlock);
+        }
+        // Once the first has waited, another may
+        assertThat(first.get(5, TimeUnit.SECONDS)).isTrue();
+        turns.lock(MINE);
+        Future<Boolean> next;
+        try {
+            next = runs.submit(() -> threads.turnWithin(MINE, owner, Duration.ofSeconds(20)));
+            LockSupport.parkNanos(300_000_000);
+            assertThat(next.isDone()).isFalse();
+        } finally {
+            turns.unlock(MINE);
+        }
+        assertThat(next.get(5, TimeUnit.SECONDS)).isTrue();
+    }
+
+    /** Campaigns without an owner are not one owner's in this: whoever plays in one does not keep the others short. */
+    @Test
+    void theRunsOfCampaignsWithoutAnOwnerEachWaitLongForTheirTurn() throws Exception {
+        List<UUID> busy = List.of(UUID.randomUUID(), UUID.randomUUID());
+        busy.forEach(turns::lock);
+        List<Future<Boolean>> waiting;
+        try {
+            waiting = busy.stream().map(campaign -> runs.submit(
+                    () -> threads.turnWithin(campaign, FogThreads.NOBODY, Duration.ofSeconds(20)))).toList();
+            LockSupport.parkNanos(400_000_000);
+            assertThat(waiting).noneMatch(Future::isDone);
+        } finally {
+            busy.forEach(turns::unlock);
+        }
+        for (Future<Boolean> one : waiting) {
+            assertThat(one.get(5, TimeUnit.SECONDS)).isTrue();
+        }
+    }
+
+    /** It is logged that the fog of a campaign is late, once for a run, as its table sees the old one meanwhile. */
+    @Test
+    void aRunThatTriesForLongIsLogged() throws Exception {
+        FogThreads threads = new FogThreads(runs, background, requests, heavy, turns, FogThreads.MOST_ORDINARY,
+                UnaryOperator.identity(), Duration.ofMillis(1));
+        Logger logger = (Logger) LoggerFactory.getLogger(FogThreads.class);
+        ListAppender<ILoggingEvent> logged = new ListAppender<>();
+        logged.list = new CopyOnWriteArrayList<>();
+        logged.start();
+        logger.addAppender(logged);
+        CountDownLatch end = new CountDownLatch(1);
+        try {
+            List<Future<?>> taken = new ArrayList<>();
+            Future<?> run;
+            turns.lock(MINE);
+            try {
+                run = runs.submit(() -> threads.inTurn(MINE, _ -> true));
+                LockSupport.parkNanos(400_000_000); // it has given its place up, and waits for the turn
+                for (int i = 0; i < FogThreads.AT_ONCE; i++) {
+                    CountDownLatch started = new CountDownLatch(1);
+                    taken.add(runs.submit(() -> threads.inBackground(UUID.randomUUID(), false, () -> {
+                        started.countDown();
+                        return waitFor(end);
+                    })));
+                    assertThat(started.await(10, TimeUnit.SECONDS)).isTrue();
+                }
+            } finally {
+                turns.unlock(MINE);
+            }
+            await().until(() -> !logged.list.isEmpty());
+            end.countDown();
+            run.get(10, TimeUnit.SECONDS);
+            for (Future<?> one : taken) {
+                one.get(10, TimeUnit.SECONDS);
+            }
+        } finally {
+            end.countDown();
+            logger.detachAppender(logged);
+        }
+        assertThat(logged.list).singleElement().satisfies(line -> {
+            assertThat(line.getLevel()).isEqualTo(Level.WARN);
+            assertThat(line.getFormattedMessage()).contains(MINE.toString());
+        });
     }
 
     /**
@@ -967,13 +1086,26 @@ class FogThreadsTests {
         table.play.inTransaction(() -> table.fog.recalculateNow(id));
         assertThat(table.fog.recalculationsDone()).as("not on a map the GM recalculates").isTrue();
         assertThat(calculated).hasValue(1);
+        assertThat(table.fog.cutShort()).isZero();
 
         table.play.inTransaction(() -> table.maps.findById(id).orElseThrow().setAutoRecalculateFog(true));
         for (int i = 0; i < 3; i++) {
             table.play.inTransaction(() -> table.fog.autoRecalculate(id));
             await().atMost(Duration.ofSeconds(20)).until(table.fog::recalculationsDone);
         }
-        assertThat(calculated).hasValue(1 + 3 + FogService.MOST_AGAIN - 1);
+        assertThat(calculated).hasValue(1 + 3 + FogService.MOST_AGAIN);
+        assertThat(table.fog.cutShort()).isEqualTo(1);
+
+        table.play.inTransaction(() -> table.maps.findById(id).orElseThrow().setAutoRecalculateFog(false));
+        table.play.inTransaction(() -> table.fog.recalculateNow(id));
+        assertThat(table.fog.cutShort()).as("once the GM recalculates it").isZero();
+        table.play.inTransaction(() -> table.maps.findById(id).orElseThrow().setAutoRecalculateFog(true));
+        table.play.inTransaction(() -> table.fog.autoRecalculate(id));
+        await().atMost(Duration.ofSeconds(20)).until(table.fog::recalculationsDone);
+        assertThat(table.fog.cutShort()).isEqualTo(1);
+
+        table.fog.forget(List.of(id));
+        assertThat(table.fog.cutShort()).as("once the map is gone").isZero();
     }
 
     /** A stop waits for the fog under way, and says which maps' was not worked out. */

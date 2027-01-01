@@ -99,9 +99,11 @@ class InboundGuardTests {
         when(check.forCommand(any())).thenReturn(ConnectionCheck.Verdict.HOLDS);
         Message<byte[]> roll = send("/app/session/" + campaign + "/roll", login(player));
         assertThat(guard.preSend(roll, null)).isSameAs(roll);
+        when(check.inTurn(any())).thenReturn(ConnectionCheck.Verdict.HOLDS);
         assertThat(guard.stillHolds(roll)).isTrue();
 
         when(check.forCommand(any())).thenReturn(ConnectionCheck.Verdict.GONE);
+        when(check.inTurn(any())).thenReturn(ConnectionCheck.Verdict.GONE);
         assertThat(guard.stillHolds(roll)).isFalse();
         verify(sockets, never()).close(player.participantId()); // not in the turn
         guard.closeEnded(roll);
