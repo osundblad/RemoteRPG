@@ -117,6 +117,13 @@ services:
       # Where what could not be written when the app stopped (the database away) is saved: in the volume below, as a
       # deployment throws the container away.
       RRPG_STORE_UNWRITTENDIR: /var/lib/rrpg
+      # What suits this server's hardware and habits (see README), each the app's own default unless set.
+      RRPG_STORE_LOGSINMEMORY: ${RRPG_STORE_LOGSINMEMORY:-32MB}
+      RRPG_FOG_THREADS: ${RRPG_FOG_THREADS:-2}
+      RRPG_FOG_REQUESTTHREADS: ${RRPG_FOG_REQUESTTHREADS:-}
+      RRPG_WEBSOCKET_READPACE: ${RRPG_WEBSOCKET_READPACE:-2MB}
+      RRPG_CAMPAIGNS_TRASHTIME: ${RRPG_CAMPAIGNS_TRASHTIME:-30d}
+      RRPG_LIBRARY_TRASHTIME: ${RRPG_LIBRARY_TRASHTIME:-7d}
     volumes:
       - app-data:/var/lib/rrpg
 

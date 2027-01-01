@@ -113,7 +113,8 @@ rrpg:
     campaign-idle: 30m
     # About how much of all campaigns' dice and fight logs waits to be written, before what comes is no longer kept
     # in them (at most twice this, when many campaigns have a little each): it fills while the database is away.
-    # From half of it on the logs are written at once. From 4MB.
+    # From half of it on the logs are written at once. From 4MB to 256MB, and more than the
+    # default only up to a sixteenth of the memory the app may use.
     logs-in-memory: 32MB
   fog:
     # How many threads work out what is in view and lit in the background, and as many more for the maps that take
@@ -123,11 +124,12 @@ rrpg:
     # request-threads: 4
   websocket:
     # How much one connection may send at once, and how much a second after that; what is more waits. The app sends
-    # far less. From 64KB to 1GB.
+    # far less. From 256KB to 1GB.
     read-pace: 2MB
   campaigns:
     # How long a deleted campaign can be restored from the trash, in whole days (1d or more). A shorter time counts for
-    # those in it already too: what has been there for longer is deleted for good within the hour.
+    # those in it already too: what has been there for longer is deleted for good within the hour. Other than 30 days,
+    # change the terms of use (TERMS.md) too, which say it.
     trash-time: 30d
   library:
     # The same for a picture deleted from the image library.

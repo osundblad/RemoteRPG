@@ -17,7 +17,7 @@ class ReadPaceSettingTests {
     private static final long SECOND = 1_000_000_000L;
 
     @ParameterizedTest
-    @ValueSource(strings = {"64KB", "512KB", "1GB"})
+    @ValueSource(strings = {"256KB", "512KB", "1GB"})
     void soMuchIsReadAtOnce_andAsMuchASecondAfterThat(String setting) {
         long pace = ReadingPace.requirePace(DataSize.parse(setting));
         AtomicLong now = new AtomicLong();
@@ -33,13 +33,13 @@ class ReadPaceSettingTests {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"0", "-1MB", "63KB", "1025MB"})
+    @ValueSource(strings = {"0", "-1MB", "255KB", "1025MB"})
     void theAppDoesNotStartWithAPaceThatIsNone(String setting) {
         ReadingWork work = new ReadingWork();
         DataSize pace = DataSize.parse(setting);
 
         assertThatThrownBy(() -> new PacedUpgradeStrategy(work, pace)).isInstanceOf(IllegalArgumentException.class)
-                .hasMessage("rrpg.websocket.read-pace must be from 64KB to 1GB");
+                .hasMessage("rrpg.websocket.read-pace must be from 256KB to 1GB");
     }
 
     @Test

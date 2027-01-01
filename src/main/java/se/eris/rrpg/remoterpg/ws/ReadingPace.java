@@ -23,8 +23,8 @@ final class ReadingPace {
      * unless set: many times what the app sends as it connects, and in the busiest play.
      */
     static final String SETTING = "${rrpg.websocket.read-pace:2MB}";
-    /** With less, a large sheet or drawing would take long to come. */
-    private static final DataSize SLOWEST = DataSize.ofKilobytes(64);
+    /** The largest command (128 KB) takes half a second then; with far less, what it owes might never be made up. */
+    private static final DataSize SLOWEST = DataSize.ofKilobytes(256);
     /** More would overflow what is counted, and is no pace. */
     private static final DataSize FASTEST = DataSize.ofGigabytes(1);
     /** What each piece read counts besides its bytes, as reading one takes time however short it is, a ping's too. */
@@ -101,7 +101,7 @@ final class ReadingPace {
     /** The bytes a second of the setting; the app does not start with one that is none. */
     static long requirePace(DataSize pace) {
         if (pace.compareTo(SLOWEST) < 0 || pace.compareTo(FASTEST) > 0) {
-            throw new IllegalArgumentException("rrpg.websocket.read-pace must be from 64KB to 1GB");
+            throw new IllegalArgumentException("rrpg.websocket.read-pace must be from 256KB to 1GB");
         }
         return pace.toBytes();
     }

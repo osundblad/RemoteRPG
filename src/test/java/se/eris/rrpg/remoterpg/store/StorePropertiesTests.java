@@ -6,10 +6,13 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.util.unit.DataSize;
 
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /** What a server may be told about how the play state is kept. */
 class StorePropertiesTests {
@@ -56,15 +59,29 @@ class StorePropertiesTests {
     void theLogsThatWaitMayTakeAsMuchAsIsSaid() {
         app.run(context -> assertThat(context.getBean(StoreProperties.class).logsInMemory().toMegabytes())
                 .isEqualTo(32));
-        app.withPropertyValues("rrpg.store.logs-in-memory=100MB").run(context ->
-                assertThat(context.getBean(StoreProperties.class).logsInMemory().toMegabytes()).isEqualTo(100));
+        app.withPropertyValues("rrpg.store.logs-in-memory=40MB").run(context ->
+                assertThat(context.getBean(StoreProperties.class).logsInMemory().toMegabytes()).isEqualTo(40));
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"0", "-1MB", "3MB", "17GB"})
+    @ValueSource(strings = {"0", "-1MB", "3MB", "257MB", "16GB"})
     void theAppDoesNotStartWithLessRoomForAllLogsThanOneCampaignsMayTake(String room) {
         app.withPropertyValues("rrpg.store.logs-in-memory=" + room)
                 .run(context -> assertThat(context).getFailure().rootCause()
-                        .hasMessage("rrpg.store.logs-in-memory must be from 4MB to 16GB"));
+                        .hasMessage("rrpg.store.logs-in-memory must be from 4MB to 256MB"));
+    }
+
+    /** The play state that waits beside the logs has to outlast an outage, and is saved with them at a stop. */
+    @Test
+    void theLogsMayTakeASixteenthOfTheMemoryAtMost_butTheDefaultAlways() {
+        long gigabyte = DataSize.ofGigabytes(1).toBytes();
+
+        assertThatCode(() -> StoreProperties.requireRoomFor(DataSize.ofMegabytes(64), gigabyte))
+                .doesNotThrowAnyException();
+        assertThatThrownBy(() -> StoreProperties.requireRoomFor(DataSize.ofMegabytes(65), gigabyte))
+                .hasMessage("rrpg.store.logs-in-memory must be at most a sixteenth of the memory the app may use, "
+                        + "here 64MB");
+        assertThatCode(() -> StoreProperties.requireRoomFor(DataSize.ofMegabytes(32), gigabyte / 8))
+                .doesNotThrowAnyException();
     }
 }

@@ -39,6 +39,13 @@ class FogPropertiesTests {
         });
     }
 
+    /** As Compose passes one on that is not in the env file. */
+    @Test
+    void anEmptyNumberIsNone() {
+        app.withPropertyValues("rrpg.fog.request-threads=").run(context ->
+                assertThat(context.getBean(FogProperties.class)).isEqualTo(FogProperties.DEFAULTS));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"threads=1", "threads=0", "threads=257", "request-threads=1", "request-threads=257"})
     void theAppDoesNotStartWithTooFewOrTooMany(String setting) {
