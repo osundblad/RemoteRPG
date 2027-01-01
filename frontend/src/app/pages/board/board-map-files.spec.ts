@@ -2,7 +2,7 @@ import { LimitsService } from '../../core/limits';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
 import { MapExportOptions, MapState } from '../../core/models';
-import { REPLACED_BLANK, vttTools } from './board-map-files';
+import { MAP_CHANGED_SINCE, REPLACED_BLANK, vttTools } from './board-map-files';
 import { setupBoardCommands as setup } from '../../../testing/board-commands';
 import { NoticeService } from '../../ui/notices';
 
@@ -294,6 +294,141 @@ describe('BoardMapFiles', () => {
         'Could not upload the map: A file can be at most 2 MB',
       );
       expect(pictures.setMapImage).not.toHaveBeenCalled();
+    });
+
+    it('takes a picture larger than that when it gets small enough', async () => {
+      vi.stubGlobal('fetch', async () => Response.json({ uploadBytes: 2 * 1024 * 1024 }));
+      const { mapFiles, pictures, lighten, store } = withPictures();
+      await TestBed.inject(LimitsService).load();
+      const small = new File(['x'], 'huge.jpg');
+      lighten.mockResolvedValueOnce(small);
+      const file = new File([new Uint8Array(2 * 1024 * 1024 + 1)], 'huge.png');
+
+      await mapFiles.uploadMap(file);
+
+      expect(lighten).toHaveBeenCalledWith(file, 5 * 1024 * 1024);
+      expect(pictures.setMapImage).toHaveBeenCalledWith(small, 'm1', expect.any(String));
+      expect(store.latestError()).toBeFalsy();
+      // The server would not take the original.
+      const [notice] = TestBed.inject(NoticeService).notices();
+      expect(notice).toMatchObject({ text: 'Picture made smaller: 2 MB to 1 B.', action: null });
+      vi.unstubAllGlobals();
+    });
+
+    it('gives way to a picture chosen for the same map while it is made smaller', async () => {
+      const { mapFiles, pictures, lighten, shownMap } = withPictures();
+      const finish: ((small: File) => void)[] = [];
+      const slowly = () => new Promise<File>((resolve) => finish.push(resolve));
+      lighten.mockImplementationOnce(slowly).mockImplementationOnce(slowly);
+      const first = mapFiles.uploadMap(new File(['x'], 'large.png'));
+      shownMap.set('m2');
+      const other = mapFiles.uploadMap(new File(['x'], 'other map.png'));
+      shownMap.set('m1');
+      const second = new File(['x'], 'small.png');
+      await mapFiles.uploadMap(second);
+      const small = new File(['x'], 'small.jpg');
+      finish.forEach((done) => done(small));
+      await Promise.all([first, other]);
+      expect(
+        (pictures.setMapImage.mock.calls as unknown[][]).map(([file, map]) => [file, map]),
+      ).toEqual([
+        [second, 'm1'],
+        [small, 'm2'],
+      ]);
+    });
+
+    it('stays given up when the choice after it seems to fail', async () => {
+      const { mapFiles, pictures, lighten, store } = withPictures();
+      let finish!: (small: File) => void;
+      lighten.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+      const first = mapFiles.uploadMap(new File(['x'], 'with secrets.png'));
+      // The server may have set it, and only its answer been lost.
+      pictures.setMapImageFromExisting.mockRejectedValueOnce(new Error('offline'));
+      await mapFiles.chooseBackground('img-2');
+      expect(store.latestError()?.text).toContain('Could not set the background');
+      finish(new File(['x'], 'small.jpg'));
+      await first;
+      expect(pictures.setMapImage).not.toHaveBeenCalled();
+    });
+
+    it('is uploaded without an error when the campaign is left just then', async () => {
+      const { mapFiles, pictures, lighten, store } = withPictures();
+      lighten.mockResolvedValueOnce(new File(['x'], 'cave.jpg'));
+      pictures.setMapImage.mockImplementationOnce(async () => {
+        store.requireSessionId = () => {
+          throw new Error('Not in a session');
+        };
+        return 'img-new';
+      });
+      await expect(mapFiles.uploadMap(new File(['xxx'], 'cave.png'))).resolves.toBeUndefined();
+    });
+
+    describe('made smaller, and the original asked for', () => {
+      async function asked(since: Partial<MapState>) {
+        const made = withPictures();
+        const swapMapImage = vi.fn(async () => undefined);
+        Object.assign(made.store, { swapMapImage });
+        vi.stubGlobal('createImageBitmap', async () => ({
+          width: 2100,
+          height: 1400,
+          close: vi.fn(),
+        }));
+        made.lighten.mockResolvedValueOnce(new File(['x'], 'cave.jpg'));
+        const original = new File(['xxx'], 'cave.png');
+        await made.mapFiles.uploadMap(original);
+        const uploaded = {
+          mapImageId: 'img-new',
+          imageScale: 1,
+          imageOffsetX: 0,
+          imageOffsetY: 0,
+          ...since,
+        };
+        made.maps.update(([m1, m2]) => [{ ...m1, ...uploaded }, m2]);
+        made.shownMap.set('m2'); // another map may be shown by then
+        made.undo.deleted.mockClear();
+        const notices = TestBed.inject(NoticeService);
+        notices.act(notices.notices()[0].id);
+        await new Promise((resolve) => setTimeout(resolve));
+        return { ...made, notices, original, swapMapImage };
+      }
+
+      it('puts it on the map it was uploaded for, with Undo', async () => {
+        const { store, upload, original, swapMapImage, undo } = await asked({});
+        expect(store.uploadImage).toHaveBeenCalledExactlyOnceWith(original, 'BACKGROUND');
+        await upload('img-original');
+        const size = { width: 2100, height: 1400 };
+        expect(swapMapImage).toHaveBeenCalledExactlyOnceWith(
+          'm1',
+          'img-original',
+          size,
+          expect.any(String),
+        );
+        expect(undo.deleted).toHaveBeenCalledExactlyOnceWith(
+          (swapMapImage.mock.calls[0] as unknown[])[3],
+          'Map picture replaced',
+          expect.any(Function),
+          'm1',
+        );
+      });
+
+      it.each<[string, Partial<MapState>]>([
+        ['scaled', { imageScale: 1.4 }],
+        ['moved', { imageOffsetX: 12 }],
+        ['made larger', { worldWidth: 2170 }],
+        ['given another picture', { mapImageId: 'other' }],
+      ])('leaves a map %s since as it is, and says so', async (_what, since) => {
+        const { store, notices } = await asked(since);
+        expect(store.uploadImage).not.toHaveBeenCalled();
+        expect(notices.notices().at(-1)?.text).toBe(MAP_CHANGED_SINCE);
+      });
+
+      it('leaves a map lined up while the original is on its way as it is', async () => {
+        const { maps, upload, notices, swapMapImage } = await asked({});
+        maps.update(([m1, m2]) => [{ ...m1, imageScale: 1.4 }, m2]);
+        await upload('img-original');
+        expect(swapMapImage).not.toHaveBeenCalled();
+        expect(notices.notices().at(-1)?.text).toBe(MAP_CHANGED_SINCE);
+      });
     });
 
     it('offers no Undo for what did not happen, and says why', async () => {

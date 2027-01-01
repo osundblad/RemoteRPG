@@ -2258,6 +2258,18 @@ puts the picture on as it was, unless its file is larger than 2 MB. Pictures tha
 and so are animated ones. So are pictures from the image library or a ZIP of token images, and those from the
 [Token maker](#token-maker), which have a size of their own. Pictures already in the campaign stay as they are.
 
+### Large pictures
+
+A large picture uploaded for anything else is written as a smaller file in your browser before it is sent: one over 1 MB
+for an object, a floor, a handout or the campaign's picture, and one over 5 MB for a map or to paint a travel map over.
+It keeps its size in pixels, so what you line up with it fits as before. The file becomes a JPEG, or a WebP when parts
+of the picture are see-through. Safari cannot write a WebP, and sends such a picture as it is.
+
+A notice says how much smaller the file got, and **Use the original** in it puts the picture there as it was. For a map
+that works until you move or scale the picture or change the board's size. Like any new picture of a map, the original
+starts the players' explored fog anew. A picture that would hardly get smaller is sent as it is, and so are animated
+ones, those from the image library and those in a ZIP or map file.
+
 ### Name
 
 The GM can rename the campaign later: double-click its name at the top of the board, change it under
@@ -2570,7 +2582,8 @@ A campaign has one or more maps, shown as **tabs** along the top of the board:
   size, and the slider under them scales the picture from 10% to 400% of its natural size, so the picture's own
   squares can be lined up with the grid (70 pixels per square at 100%). The picture grows or shrinks from its own top-left corner, everybody sees
   the change live, and the board size, tokens and fog stay as they are (**Fit the board** makes the board
-  follow). Uploading a new picture resets the scale to 100%.
+  follow). Uploading a new picture resets the scale to 100%. One whose file is over 5 MB is
+  [made smaller](#large-pictures) first, with as many pixels.
 - **Image position:** the **X** and **Y** fields under **Offset (px)** in **Fit to the grid** (GM only) move the picture on the board, in
   pixels from the board's original top-left corner (negative values move it up or left; 70 pixels is one square).
   The position does not change when the board grows up or left. The reset icon after the **X** and

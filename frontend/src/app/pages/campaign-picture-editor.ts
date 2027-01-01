@@ -4,6 +4,7 @@ import { BoardStore } from '../core/board.store';
 import { CampaignCommands } from '../core/commands/campaign-commands';
 import { CampaignImages } from '../core/commands/campaign-images';
 import { ImageInfo } from '../core/models';
+import { PictureUploads } from '../uploads/picture-uploads.service';
 import { RetryingPicture } from '../ui/retrying-picture';
 import { valueOf } from '../ui/dom-events';
 import { SaveRun } from '../ui/save-run';
@@ -118,6 +119,7 @@ export class CampaignPictureEditor {
   private readonly store = inject(BoardStore);
   private readonly campaignCommands = inject(CampaignCommands);
   private readonly campaignImages = inject(CampaignImages);
+  private readonly pictures = inject(PictureUploads);
 
   protected readonly previewSize = PREVIEW_SIZE;
   protected readonly saveRun = new SaveRun();
@@ -154,7 +156,18 @@ export class CampaignPictureEditor {
   /** Uploads the file as one of the campaign's pictures, and makes it the campaign's picture. */
   protected async upload(file: File): Promise<void> {
     await this.saveRun.run(async () => {
-      const imageId = await this.campaignImages.uploadImage(file, 'BACKGROUND');
+      const imageId = await this.pictures.upload(
+        file,
+        'BACKGROUND',
+        async (original, small) => {
+          const still = this.currentId() === small;
+          if (still) {
+            await this.campaignCommands.setCampaignPicture(original);
+          }
+          return still;
+        },
+        { onBoard: false },
+      );
       await this.campaignCommands.setCampaignPicture(imageId);
     }, 'Could not upload the picture.');
   }

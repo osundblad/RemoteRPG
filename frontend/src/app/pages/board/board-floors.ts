@@ -15,6 +15,7 @@ import { BoardStore } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';
 import { FloorCommands } from '../../core/commands/floor-commands';
 import { Floor, ImageInfo, LibraryImage } from '../../core/models';
+import { PictureUploads } from '../../uploads/picture-uploads.service';
 import { BoardSelection } from './board-selection';
 import { BoardUndo } from './board-undo';
 
@@ -53,6 +54,7 @@ const PLAIN: FloorLook = {
 export class BoardFloors {
   private readonly store = inject(BoardStore);
   private readonly images = inject(CampaignImages);
+  private readonly pictures = inject(PictureUploads);
   private readonly maker = inject(FloorTextures);
   private readonly commands = inject(FloorCommands);
   private readonly selection = inject(BoardSelection);
@@ -237,17 +239,39 @@ export class BoardFloors {
   /** Uploads a picture as a texture, and picks it. */
   async upload(file: File): Promise<void> {
     const name = file.name.replace(/\.[^.]*$/, '') || 'Texture';
-    const imageId = await this.waitFor(name, () => this.images.uploadImage(file, 'FLOOR'));
-    if (imageId) {
+    const remember = (id: string) =>
       this.remember({
-        id: imageId,
+        id,
         name,
         folder: '',
         type: 'FLOOR',
         contentType: file.type,
         createdAt: new Date().toISOString(),
       });
+    const imageId = await this.waitFor(name, () =>
+      this.pictures.upload(file, 'FLOOR', (original, small) => {
+        remember(original);
+        this.swapTexture(small, { imageId: original, name });
+        return true; // among the textures at least
+      }),
+    );
+    if (imageId) {
+      remember(imageId);
       await this.pick({ imageId, name });
+    }
+  }
+
+  /** Gives the floors that have a texture, on any map, and the next floor, another of the same size in pixels. */
+  private swapTexture(from: string, texture: { imageId: string; name: string }): void {
+    for (const { id: mapId, floors } of this.store.board()?.maps ?? []) {
+      for (const floor of (floors ?? []).filter((f) => f.imageId === from)) {
+        this.commands.updateFloor({ ...floor, imageId: texture.imageId }, mapId);
+        this.undo.floorEdited(floor, mapId);
+      }
+    }
+    const next = this.nextTexture();
+    if ('imageId' in next && next.imageId === from) {
+      this.nextTexture.set(texture);
     }
   }
 

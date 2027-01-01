@@ -4,6 +4,8 @@ import { By } from '@angular/platform-browser';
 import { HttpErrorResponse } from '@angular/common/http';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
+import { PICTURE_CHANGED_SINCE, PictureUploads } from '../uploads/picture-uploads.service';
+import { NoticeService } from '../ui/notices';
 import { ImageSelector } from '../board/image-selector';
 import { CampaignPictureEditor } from './campaign-picture-editor';
 
@@ -36,6 +38,11 @@ describe('CampaignPictureEditor', () => {
     TestBed.configureTestingModule({
       providers: [
         ...provideBoardStore({
+          me: signal({ sessionId: 's1' }),
+          requireSessionId: () => 's1',
+          // As when the GM comes here from Player view: this picture does not depend on the board.
+          viewAsPlayers: signal(true),
+          maySaveTexts: () => false,
           board,
           setCampaignPicture,
           uploadImage,
@@ -95,6 +102,30 @@ describe('CampaignPictureEditor', () => {
     selector().cleared.emit();
     await settle();
     expect(setCampaignPicture).toHaveBeenLastCalledWith(null);
+  });
+
+  it('takes the original of an upload made smaller when asked, unless the picture is another by then', async () => {
+    const { selector, settle } = create();
+    const small = new File(['x'], 'castle.jpg');
+    vi.spyOn(TestBed.inject(PictureUploads), 'lighter').mockResolvedValue(small);
+    const notices = TestBed.inject(NoticeService);
+    const original = new File(['xxx'], 'castle.png');
+    selector().fileChosen.emit(original);
+    await settle();
+    expect(uploadImage).toHaveBeenCalledWith(small, 'BACKGROUND');
+    uploadImage.mockResolvedValueOnce('original');
+    notices.act(notices.notices()[0].id);
+    await vi.waitFor(() => expect(setCampaignPicture).toHaveBeenLastCalledWith('original'));
+
+    selector().fileChosen.emit(original);
+    await settle();
+    board.update((b) => ({ ...b, settings: { campaignImageId: 'other' } }));
+    setCampaignPicture.mockClear();
+    notices.act(notices.notices()[0].id);
+    await vi.waitFor(() => expect(uploadImage).toHaveBeenLastCalledWith(original, 'BACKGROUND'));
+    await settle();
+    expect(setCampaignPicture).not.toHaveBeenCalled();
+    expect(notices.notices().map((n) => n.text)).toContain(PICTURE_CHANGED_SINCE);
   });
 
   it('does nothing for the empty choice, and offers no maps when none has a picture', async () => {

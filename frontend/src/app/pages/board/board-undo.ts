@@ -799,8 +799,7 @@ export class BoardUndo {
   }
 
   /** A floor on the shown map was changed, from what it was: Ctrl+Z makes it that again. */
-  floorEdited(before: Floor): void {
-    const mapId = this.store.activeMap()?.id;
+  floorEdited(before: Floor, mapId = this.store.activeMap()?.id): void {
     if (mapId) {
       this.history.push({ kind: 'floor-edit', mapId, floor: before });
     }

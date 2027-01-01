@@ -1,7 +1,7 @@
 import { effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { loadPicture, mapPicture, vttFile } from '../../board/map-picture';
 import { BoardStore } from '../../core/board.store';
-import { MapCommands } from '../../core/commands/map-commands';
+import { imageSize, MapCommands } from '../../core/commands/map-commands';
 import { downloadBlob, safeFileName } from '../../core/download';
 import { MapExportOptions, MapInfo, VttImported, VttImportOptions } from '../../core/models';
 import { LimitsService } from '../../core/limits';
@@ -11,6 +11,7 @@ import { NoticeService } from '../../ui/notices';
 import { BoardTool, mapContentTools } from '../../core/board-tools';
 import { ToolSwitch } from '../../core/tool-switch';
 import { mapIsBlank } from '../../core/board-state';
+import { LARGE_MAP_BYTES, PictureUploads } from '../../uploads/picture-uploads.service';
 
 /** Said when a RemoteRPG map took the place of the empty map that was shown. */
 export const REPLACED_BLANK = 'The imported map took the place of the empty one.';
@@ -25,6 +26,7 @@ export class BoardMapFiles {
   private readonly store = inject(BoardStore);
   private readonly limits = inject(LimitsService);
   private readonly mapCommands = inject(MapCommands);
+  private readonly pictures = inject(PictureUploads);
   private readonly undo = inject(BoardUndo);
   private readonly notices = inject(NoticeService);
   private readonly toolSwitch = inject(ToolSwitch);
@@ -46,23 +48,88 @@ export class BoardMapFiles {
     });
   }
 
-  /** Uploads a picture as the shown map's background, with Undo. */
+  /** The latest choice of a picture for each map, or of none: one that takes long to make smaller gives way to it. */
+  private readonly latestChoice = new Map<string | undefined, symbol>();
+
+  /**
+   * Notes a choice of a picture for the map, or of none; what it gives tells whether it is still the latest. One that
+   * fails does not bring back the one before: the GM gave that up, and the server may have done what failed here.
+   */
+  private choose(mapId: string | undefined): () => boolean {
+    const choice = Symbol();
+    this.latestChoice.set(mapId, choice);
+    return () => this.latestChoice.get(mapId) === choice;
+  }
+
+  /** Uploads a picture as the shown map's background, in a smaller file when its own is large, with Undo. */
   async uploadMap(file: File): Promise<void> {
-    const tooLarge = this.limits.sizeProblem('uploadBytes', file.size);
-    if (tooLarge) {
-      this.store.showError(`Could not upload the map: ${tooLarge}`);
-      return;
-    }
     const map = this.store.activeMap();
+    const campaign = this.store.requireSessionId();
+    const isLatest = this.choose(map?.id);
     const undoId = crypto.randomUUID();
+    let small: File | null;
     let imageId: string;
     try {
-      imageId = await this.mapCommands.setMapImage(file, map?.id, undoId);
+      small = await this.pictures.lighter(file, LARGE_MAP_BYTES);
+      if (!isLatest()) {
+        return; // another was chosen while this one was made smaller
+      }
+      const tooLarge = this.limits.sizeProblem('uploadBytes', (small ?? file).size);
+      if (tooLarge) {
+        throw new Error(tooLarge);
+      }
+      imageId = await this.mapCommands.setMapImage(small ?? file, map?.id, undoId);
     } catch (e) {
       this.store.showError(uploadFailure('map', e));
       return;
     }
     this.undo.deleted(undoId, pictureChanged(map), this.pictureAgain(imageId), map?.id);
+    if (small && map) {
+      const made = { file: small, imageId };
+      this.pictures.tell(file, small.size, () => this.useOriginal(file, made, map.id, campaign), {
+        onBoard: true,
+      });
+    }
+  }
+
+  /**
+   * Puts the original picture on the map in place of the one made smaller of it, with Undo. A new picture starts at the
+   * board's corner at its own scale, and with nothing explored, so this is only done while the map is as the upload left
+   * it: lined up with the grid since, it stays as it is.
+   */
+  private async useOriginal(
+    original: File,
+    made: { file: File; imageId: string },
+    mapId: string,
+    campaign: string,
+  ): Promise<boolean> {
+    const size = await imageSize(made.file).catch(() => null);
+    const asUploaded = () => {
+      const map = this.store.board()?.maps.find((m) => m.id === mapId);
+      const still =
+        !!map &&
+        map.mapImageId === made.imageId &&
+        [map.imageOffsetX, map.imageOffsetY, map.originX, map.originY].every((at) => at === 0) &&
+        map.imageScale === 1 &&
+        map.worldWidth === size?.width &&
+        map.worldHeight === size?.height;
+      if (!still) {
+        this.notices.info(MAP_CHANGED_SINCE);
+      }
+      return still;
+    };
+    if (!size || !asUploaded()) {
+      return true; // said why
+    }
+    const put = async (imageId: string) => {
+      // Looked at again: a large original takes a while to upload.
+      if (asUploaded()) {
+        const undoId = crypto.randomUUID();
+        await this.mapCommands.swapMapImage(mapId, imageId, size, undoId);
+        this.undo.deleted(undoId, 'Map picture replaced', this.pictureAgain(imageId), mapId);
+      }
+    };
+    return this.pictures.putBack(original, 'BACKGROUND', campaign, put, true);
   }
 
   /** Offers a map as a file for download; whether that worked (the reason is shown when not). */
@@ -169,6 +236,7 @@ export class BoardMapFiles {
   /** Makes a picture the campaign has the shown map's background, with Undo. */
   async chooseBackground(imageId: string): Promise<void> {
     const map = this.store.activeMap();
+    this.choose(map?.id);
     const undoId = crypto.randomUUID();
     try {
       await this.mapCommands.setMapImageFromExisting(imageId, undoId);
@@ -182,6 +250,7 @@ export class BoardMapFiles {
   /** Removes the shown map's picture, with Undo. */
   async clearBackground(): Promise<void> {
     const map = this.store.activeMap();
+    this.choose(map?.id);
     const undoId = crypto.randomUUID();
     try {
       await this.mapCommands.clearMapImage(undoId);
@@ -207,6 +276,10 @@ export class BoardMapFiles {
         .catch(() => this.store.showError('Could not set the background again.'));
   }
 }
+
+/** Said when the original picture was asked for after the map was changed. */
+export const MAP_CHANGED_SINCE =
+  'The map has been changed since the upload, so its picture was left as it is.';
 
 /** Said when a second map file is chosen while one is being imported. */
 const STILL_IMPORTING = 'A map is still being imported: wait for it before importing another.';

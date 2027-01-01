@@ -2,7 +2,7 @@ import { deflateSync } from 'node:zlib';
 import { expect, Page } from '@playwright/test';
 
 /** A plain PNG of the given size, made on the spot so the tests need no fixture files. */
-export function pngOf(width: number, height: number) {
+export function pngOf(width: number, height: number, { packed = true } = {}) {
   const crcTable = Array.from({ length: 256 }, (_, n) => {
     let c = n;
     for (let k = 0; k < 8; k++) {
@@ -30,7 +30,9 @@ export function pngOf(width: number, height: number) {
   header.writeUInt32BE(height, 4);
   header.set([8, 2, 0, 0, 0], 8);
   const row = Buffer.concat([Buffer.from([0]), Buffer.alloc(width * 3, 200)]);
-  const pixels = deflateSync(Buffer.concat(Array.from({ length: height }, () => row)));
+  const pixels = deflateSync(Buffer.concat(Array.from({ length: height }, () => row)), {
+    level: packed ? 9 : 0,
+  });
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     chunk('IHDR', header),
