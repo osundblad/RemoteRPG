@@ -656,6 +656,62 @@ class ImageSharingTests {
             assertThat(mapRepository.findById(mapId)).get().extracting(m -> m.getMapImageId()).isEqualTo(light);
         }
 
+        /** A handout may be read, and an object drawn larger than a token. */
+        @Test
+        void aTokensPictureThatSomethingElseShowsToo_keepsItsPixels() {
+            UUID letter = upload("letter.png", png(400, 300, 900), ImageType.TOKEN);
+            token(letter);
+            campaignPicture.update(gm, sessionId, letter);
+
+            refused(() -> makeSmaller(letter, png(200, 150, 90)), HttpStatus.BAD_REQUEST, "as many pixels");
+        }
+
+        /** Nothing shows the original any more, so nothing but its type says that it is the GMs'. */
+        @Test
+        void theOriginalOfAHiddenMapsPictureStaysHidden_alsoOneStoredForTokens() {
+            ParticipantPrincipal player = new TestCampaign(sessionId, gm, null, mapId,
+                    sessionRepository.findById(sessionId).orElseThrow().getJoinCode()).join(members, "Ann");
+            UUID cave = upload("cave.png", png(400, 300, 900), ImageType.TOKEN);
+            UUID hidden = maps.addMap(gm, sessionId, null).mapId();
+            maps.setImage(gm, sessionId, hidden, cave, 400, 300);
+            token(cave);
+            refused(() -> images.bytes(player, sessionId, cave), HttpStatus.NOT_FOUND, "Image not found");
+
+            UUID small = makeSmaller(cave, png(400, 300, 90)).imageId();
+
+            refused(() -> images.bytes(player, sessionId, cave), HttpStatus.NOT_FOUND, "Image not found");
+            refused(() -> images.bytes(player, sessionId, small), HttpStatus.NOT_FOUND, "Image not found");
+            images.putOriginalBack(sessionId, cave, small);
+            assertThat(described(cave).type()).isEqualTo(ImageType.TOKEN);
+        }
+
+        /** The smaller file may be one the campaign has: an upload of the same picture was made smaller too. */
+        @Test
+        void aPictureTheCampaignHasOfTheSameBytesIsLeftAlone_alsoWhenTheOriginalIsPutBack() {
+            UUID earlier = upload("goblin.png", png(200, 150, 90), ImageType.TOKEN);
+            UUID earlierToken = token(earlier);
+            UUID goblin = upload("goblin.png", png(400, 300, 900), ImageType.TOKEN);
+            token(goblin);
+
+            UUID small = makeSmaller(goblin, png(200, 150, 90)).imageId();
+
+            assertThat(small).isNotEqualTo(earlier);
+            images.putOriginalBack(sessionId, goblin, small);
+            assertThat(shownBy(earlierToken)).isEqualTo(earlier);
+            assertThat(images.bytes(gm, sessionId, earlier)).isEqualTo(png(200, 150, 90));
+        }
+
+        /** As two GMs, or two tabs, ask for it. */
+        @Test
+        void theOriginalIsNotMadeSmallerOnceMore() {
+            UUID goblin = upload("goblin.png", png(400, 300, 900), ImageType.TOKEN);
+            token(goblin);
+            makeSmaller(goblin, png(200, 150, 90));
+
+            refused(() -> makeSmaller(goblin, png(200, 150, 90)), HttpStatus.CONFLICT, "already");
+            assertThat(images.list(sessionId)).hasSize(2);
+        }
+
         /** A phone's photo may lie on its side and say so, and is upright once it is written anew. */
         @Test
         void aPhotoThatWasTurnedMayComeUpright() {

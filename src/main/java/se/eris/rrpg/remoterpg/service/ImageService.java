@@ -16,6 +16,7 @@ import se.eris.rrpg.remoterpg.dto.BoardEvent;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.ImageImportResult;
 import se.eris.rrpg.remoterpg.dto.ImagesDeleted;
+import se.eris.rrpg.remoterpg.dto.PictureUse;
 import se.eris.rrpg.remoterpg.repository.GameMapRepository;
 import se.eris.rrpg.remoterpg.repository.GameSessionRepository;
 import se.eris.rrpg.remoterpg.repository.ImageDataRepository;
@@ -31,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
@@ -615,6 +617,9 @@ public class ImageService {
 
     /** What a picture's name ends with once a smaller one has its place. */
     private static final String ORIGINAL = " (original)";
+    /** What shows a picture as a token does, no larger than one. */
+    private static final Set<PictureUse.Kind> OF_TOKENS =
+            EnumSet.of(PictureUse.Kind.TOKEN, PictureUse.Kind.CREATURE, PictureUse.Kind.PARTY);
 
     /** The smaller picture and the original, and what to tell the campaign's viewers. */
     public record MadeSmaller(UUID imageId, UUID originalId, List<BoardEvent> events) {
@@ -623,28 +628,42 @@ public class ImageService {
     /**
      * Puts {@code file}, the picture in a smaller file, in the picture's place, for the Pictures page (the caller has
      * checked who may): everything that showed the picture shows the smaller one, which has its name, folder, type and
-     * library image. The original stays, renamed, until somebody deletes it. Refused unless the file is smaller, and
-     * when it has other pixels than the picture: only a token's may have fewer, and not when a map has it, as what was
-     * lined up with it would no longer be.
+     * library image, and is a picture of its own also when the campaign has the same one, so that the way back touches
+     * no other. The original stays, renamed, until somebody deletes it, as a background when a map had it, so that it
+     * stays the GMs' ({@link ImageReferences#hiddenFrom}). Refused unless the file is smaller, for an original nothing
+     * shows, and when the file has other pixels than the picture: only one that nothing but tokens show may have fewer,
+     * as what was lined up with a map's would no longer be, and a handout may be read.
      */
     public @NonNull MadeSmaller makeSmaller(UUID sessionId, UUID imageId, MultipartFile file) {
         Upload upload = readImage(file, _ -> { });
         sessions.require(sessionId);
+        state.writeAtCommit(sessionId); // so that the database never has a thing whose picture is gone
         StoredImage original = images.findByIdAndSessionId(imageId, sessionId)
                 .orElseThrow(() -> Errors.notFound("Image not found"));
         if (original.getBuiltin() != null) {
             throw Errors.badRequest("The textures that come with the app stay as they are");
         }
-        byte[] data = imageData.bytesOf(imageId, sessionId).orElseThrow(() -> Errors.notFound("Image not found"));
-        if (upload.data().length >= data.length) {
+        List<PictureUse> uses = references.all(sessionId).getOrDefault(imageId, List.of());
+        if (uses.isEmpty() && original.getName().endsWith(ORIGINAL)) {
+            throw Errors.conflict("The picture has been made smaller already");
+        }
+        // Before its bytes are read, which may be many
+        if (upload.data().length >= imageData.sizeOf(original.getDataId())) {
             throw Errors.badRequest("The new file is no smaller than the picture's");
         }
-        requirePixels(original, PictureHeader.read(data), PictureHeader.read(upload.data()));
+        boolean mayShrink = original.getType() == ImageType.TOKEN
+                && uses.stream().allMatch(use -> OF_TOKENS.contains(use.kind()));
+        requirePixels(mayShrink, imageData.bytesOf(imageId, sessionId).map(PictureHeader::read).orElse(null),
+                PictureHeader.read(upload.data()));
         StoredImage smaller = new StoredImage(sessionId, original.getName(), original.getType(), upload.contentType());
         smaller.setFolder(original.getFolder());
         smaller.setLibraryImageId(original.getLibraryImageId());
-        UUID smallerId = save(smaller, upload.data()).getId();
+        UUID smallerId = save(smaller, upload.data(), (_, _) -> List.of()).getId();
         original.setName(nameOfOriginal(original.getName()));
+        if (references.isUnderAMap(sessionId, imageId) && original.getType() != ImageType.FLOOR) {
+            original.setType(ImageType.BACKGROUND);
+            state.afterCommit(() -> known.deleted(sessionId)); // which knows its type
+        }
         original.setLibraryImageId(null); // chosen from the library again, the picture is the smaller one
         return new MadeSmaller(smallerId, imageId, swap(sessionId, imageId, smallerId));
     }
@@ -655,15 +674,18 @@ public class ImageService {
      */
     public @NonNull List<BoardEvent> putOriginalBack(UUID sessionId, UUID originalId, UUID smallerId) {
         sessions.require(sessionId);
+        state.writeAtCommit(sessionId); // so that the database never has a thing whose picture is gone
         StoredImage original = images.findByIdAndSessionId(originalId, sessionId)
                 .orElseThrow(() -> Errors.notFound("The original is no longer there"));
         StoredImage smaller = images.findByIdAndSessionId(smallerId, sessionId)
                 .orElseThrow(() -> Errors.notFound("The smaller picture is no longer there"));
-        if (original.getType() != smaller.getType() || original.getBuiltin() != null || smaller.getBuiltin() != null
+        boolean sameType = original.getType() == smaller.getType() || original.getType() == ImageType.BACKGROUND;
+        if (!sameType || original.getBuiltin() != null || smaller.getBuiltin() != null
                 || !original.getName().equals(nameOfOriginal(smaller.getName()))) {
             throw Errors.conflict("The pictures have been changed since");
         }
         original.setName(smaller.getName());
+        original.setType(smaller.getType());
         original.setLibraryImageId(smaller.getLibraryImageId());
         List<BoardEvent> events = swap(sessionId, smallerId, originalId);
         images.delete(smaller);
@@ -676,14 +698,13 @@ public class ImageService {
     /** Points everything that shows {@code from}, and things deleted lately that did, at {@code to}. */
     private List<BoardEvent> swap(UUID sessionId, UUID from, UUID to) {
         Map<UUID, UUID> replaced = Map.of(from, to);
-        state.writeAtCommit(sessionId); // so that the database never has a thing whose picture is gone
         List<BoardEvent> events = references.replace(sessionId, replaced);
         state.afterCommit(() -> undo.replaceImages(sessionId, replaced));
         return events;
     }
 
-    private void requirePixels(StoredImage original, PictureHeader.@Nullable Size was,
-                               PictureHeader.@Nullable Size now) {
+    private static void requirePixels(boolean mayShrink, PictureHeader.@Nullable Size was,
+                                      PictureHeader.@Nullable Size now) {
         if (was == null || now == null) {
             throw Errors.badRequest("The picture's size cannot be read");
         }
@@ -694,10 +715,7 @@ public class ImageService {
         int fewer = Math.min(was.width(), was.height()) - Math.min(now.width(), now.height());
         int fewerAlong = Math.max(was.width(), was.height()) - Math.max(now.width(), now.height());
         boolean same = fewer == 0 && fewerAlong == 0;
-        boolean mayShrink = original.getType() == ImageType.TOKEN
-                && !references.isUnderAMap(original.getSessionId(), original.getId())
-                && fewer >= 0 && fewerAlong >= 0;
-        if (!same && !mayShrink) {
+        if (!same && !(mayShrink && fewer >= 0 && fewerAlong >= 0)) {
             throw Errors.badRequest("The new file must have as many pixels as the picture");
         }
     }

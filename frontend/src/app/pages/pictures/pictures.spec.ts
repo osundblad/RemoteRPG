@@ -238,6 +238,13 @@ describe('isLarge', () => {
       false,
     ],
     ['a token painted over, by its file', { size: 6 * MB, ...shown('PAINTED_OVER') }, true],
+    [
+      'a token that is a handout too, by its pixels',
+      { width: 900, height: 900, ...shown('HANDOUT') },
+      false,
+    ],
+    ['a creature of the campaign', { width: 900, height: 900, ...shown('CREATURE') }, true],
+    ['the original of one made smaller', { name: 'P (original)', width: 900, height: 900 }, false],
     ['an object', { type: 'OBJECT', size: 2 * MB }, true],
     ['an object of many pixels', { type: 'OBJECT', width: 4000, height: 4000 }, false],
     ['a map', { type: 'BACKGROUND', size: 2 * MB }, false],

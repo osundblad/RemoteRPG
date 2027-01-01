@@ -258,28 +258,33 @@ test('a GM makes a large picture of the campaign smaller, and takes it back', as
   await createGame(gm, 'Smaller pictures');
   await expectConnected(gm);
   const me = await (await gm.request.get('/api/me')).json();
-  const sending = async () => ({
-    'X-XSRF-TOKEN': (await gm.context().cookies()).find((c) => c.name === 'XSRF-TOKEN')!.value,
+  // A large picture, as one uploaded before pictures were made smaller by themselves
+  await show(gm, 'PCs/NPCs');
+  await gm.getByRole('button', { name: 'New NPC' }).click();
+  await gm.getByLabel('Name', { exact: true }).fill('Ogre');
+  await gm.getByLabel('Choose token image').setInputFiles({
+    name: 'ogre.png',
+    mimeType: 'image/png',
+    buffer: await quarters(gm, 900, 600, true),
   });
-  // As one uploaded before pictures were made smaller by themselves
-  const upload = await gm.request.post(`/api/sessions/${me.sessionId}/images`, {
-    headers: await sending(),
-    multipart: {
-      type: 'TOKEN',
-      file: { name: 'ogre.png', mimeType: 'image/png', buffer: await quarters(gm, 900, 600, true) },
-    },
-  });
-  const { imageId } = await upload.json();
-  const used = await gm.request.put(`/api/sessions/${me.sessionId}/picture`, {
-    headers: await sending(),
-    data: { imageId },
-  });
-  expect(used.ok()).toBe(true);
+  await gm.getByRole('button', { name: 'Add to board' }).click();
+  await gm.getByRole('button', { name: 'Use the original' }).click();
+  const shown = async () =>
+    (await snapshotOf(gm)).maps[0].tokens.find((t: { label: string }) => t.label === 'Ogre')
+      .imageId;
+  const sizeOf = (imageId: string) =>
+    gm.evaluate(async (url) => {
+      const { width, height } = await createImageBitmap(await (await fetch(url)).blob());
+      return `${width}x${height}`;
+    }, `/api/sessions/${me.sessionId}/images/${imageId}`);
+  await expect.poll(async () => sizeOf(await shown())).toBe('900x600');
+  const imageId = await shown();
 
   const pictures = await gm.context().newPage();
   await pictures.goto(`/#/admin/pictures/${me.sessionId}`);
   await pictures.getByRole('tab', { name: /^Tokens/ }).click();
-  await pictures.getByRole('button', { name: 'ogre', exact: true }).click();
+  const large = pictures.locator('.card').filter({ hasText: '900 × 600' });
+  await large.getByRole('button', { name: 'ogre', exact: true }).click();
   await pictures.getByRole('button', { name: 'Make smaller', exact: true }).click();
   const notice = pictures.locator('app-notice-card').filter({ hasText: 'ogre made smaller' });
   await expect(notice).toBeVisible();
@@ -287,11 +292,10 @@ test('a GM makes a large picture of the campaign smaller, and takes it back', as
   await expect(pictures.locator('.card').filter({ hasText: 'ogre (original)' })).toContainText(
     '900 × 600',
   );
-  const shown = async () => (await snapshotOf(gm)).settings.campaignImageId;
-  expect(await shown()).not.toBe(imageId);
+  expect(await sizeOf(await shown())).toBe('384x256');
 
   await notice.getByRole('button', { name: 'Undo' }).click();
-  await expect(pictures.locator('.card')).toHaveCount(1);
   await expect(pictures.locator('.card.selected')).toContainText('900 × 600');
+  await expect(pictures.locator('.card').filter({ hasText: '(original)' })).toHaveCount(0);
   expect(await shown()).toBe(imageId);
 });
