@@ -119,7 +119,10 @@ export async function boardSession(options: { me?: SessionInfo; api?: object } =
     /** An event on the tab's own queues (a handout, a hidden roll), as the server sends it to this participant. */
     privately: (e: Partial<BoardEvent>) => handlers.onEvent(e as BoardEvent, 'private'),
     /** The connection is lost. */
-    lose: () => socket.state.set('connecting'),
+    lose: () => {
+      socket.state.set('connecting');
+      TestBed.tick(); // the store notes when
+    },
     /** The connection is back, and the board loaded again. */
     async reconnect() {
       socket.state.set('connected');

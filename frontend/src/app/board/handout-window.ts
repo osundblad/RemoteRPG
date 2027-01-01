@@ -86,6 +86,7 @@ const FLASH_MS = 900;
           <label class="field">
             <span>Text for players</span>
             <textarea
+              [attr.maxlength]="limits().noteTextLength"
               rows="5"
               [title]="formatting"
               [value]="playerText()"
@@ -95,6 +96,7 @@ const FLASH_MS = 900;
           <label class="field">
             <span>Only for you (GM)</span>
             <textarea
+              [attr.maxlength]="limits().noteTextLength"
               rows="3"
               [title]="formatting"
               [value]="gmText()"

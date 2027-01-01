@@ -523,19 +523,12 @@ export class BoardTravel {
 
   /** GM: changes what a site is, says or leads to. */
   editSite(id: string, edit: SiteEdit): void {
-    this.commands.flushSite(id);
-    const site = this.site(id);
-    if (site) {
-      this.withMap((mapId) => this.commands.saveSite(mapId, { ...site, ...edit }));
-    }
+    this.withMap((mapId) => this.commands.editSite(mapId, id, edit));
   }
 
   /** GM: hides a site from the players, or stops hiding it. */
   setSiteHidden(id: string, hidden: boolean): void {
-    const site = this.site(id);
-    if (site) {
-      this.withMap((mapId) => this.commands.setSiteHidden(mapId, site, hidden));
-    }
+    this.withMap((mapId) => this.commands.setSiteHidden(mapId, id, hidden));
   }
 
   /** Saves what the GM typed last in a site at once, rather than after a pause. */

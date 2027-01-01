@@ -9,6 +9,9 @@ const NOTE_THROTTLE_MS = 400;
 /** What of a note is typed. */
 export type NoteTexts = Partial<Pick<UpdateNoteCommand, 'title' | 'playerText' | 'gmText'>>;
 
+/** What of a note a change may have. */
+type NoteChange = Partial<Omit<UpdateNoteCommand, 'noteId'>>;
+
 /**
  * GM: the notes (booklets) on the shown map. What is typed in them is saved once the GM pauses or leaves the field.
  */
@@ -58,15 +61,13 @@ export class NoteCommands {
   }
 
   /**
-   * The GM types in a note: saved after a pause, or by {@link leaveNote} and {@link flushNoteUpdate}, on the map the note is on even when
-   * another is shown by then. See {@link BoardStore.holdTyped}.
+   * The GM types in a note: saved after a pause, or by {@link leaveNote} and {@link flushNoteUpdate}, on the map the
+   * note is on even when another is shown by then. See {@link BoardStore.holdTyped}.
    */
   typeNote(noteId: string, texts: NoteTexts): void {
     const mapId = this.store.activeMap()?.id;
     if (mapId) {
-      this.store.holdTyped(`map/${mapId}/note/update/${noteId}`, texts, (typed) =>
-        this.updateNote({ noteId, ...typed }, mapId),
-      );
+      this.store.holdTyped(this.keyOf(mapId, noteId), texts, this.editOf(mapId, noteId));
     }
   }
 
@@ -74,40 +75,44 @@ export class NoteCommands {
    * Changes a note's title, texts or reveal, the rest of it as it is, with what was typed in it. Shown here at once;
    * sent at most every {@link NOTE_THROTTLE_MS}, always ending with the last change.
    */
-  updateNote(
-    change: Pick<UpdateNoteCommand, 'noteId'> & Partial<UpdateNoteCommand>,
-    mapId = this.store.activeMap()?.id,
-  ): void {
-    this.store.saveTyped(`map/${mapId}/note/update/${change.noteId}`);
-    const note = this.store
-      .board()
-      ?.maps.find((m) => m.id === mapId)
-      ?.notes.find((n) => n.id === change.noteId);
-    if (!mapId || !note) {
+  updateNote(change: Pick<UpdateNoteCommand, 'noteId'> & NoteChange): void {
+    const mapId = this.store.activeMap()?.id;
+    const { noteId, ...edit } = change;
+    if (mapId) {
+      this.store.saveEdit(this.keyOf(mapId, noteId), edit, this.editOf(mapId, noteId));
+    }
+  }
+
+  private keyOf(mapId: string | undefined, noteId: string): string {
+    return `map/${mapId}/note/update/${noteId}`;
+  }
+
+  private editOf(mapId: string, noteId: string) {
+    const now = () =>
+      this.store
+        .board()
+        ?.maps.find((m) => m.id === mapId)
+        ?.notes.find((n) => n.id === noteId);
+    return { now, save: (edit: NoteChange) => this.saveNote(mapId, now(), edit) };
+  }
+
+  private saveNote(mapId: string, note: Note | undefined, edit: NoteChange): void {
+    if (!note) {
       return;
     }
-    const command: UpdateNoteCommand = {
+    const changed = {
       title: note.title,
       playerText: note.playerText,
       gmText: note.gmText ?? '',
       revealed: note.revealed,
-      ...change,
+      ...edit,
     };
     this.updateNotes(mapId, (notes) =>
-      notes.map((n) =>
-        n.id === command.noteId
-          ? {
-              ...n,
-              title: command.title,
-              playerText: command.playerText,
-              gmText: command.gmText,
-              revealed: command.revealed,
-            }
-          : n,
-      ),
+      notes.map((n) => (n.id === note.id ? { ...n, ...changed } : n)),
     );
+    const command: UpdateNoteCommand = { noteId: note.id, ...changed };
     this.store.sendThrottled('note/update', command, mapId, {
-      item: command.noteId,
+      item: note.id,
       ms: NOTE_THROTTLE_MS,
     });
   }
@@ -117,7 +122,7 @@ export class NoteCommands {
    * click that left the field (on the reveal, say) is not undone for a moment by the text coming back without it.
    */
   leaveNote(noteId: string): void {
-    this.store.saveTyped(`map/${this.store.activeMap()?.id}/note/update/${noteId}`);
+    this.store.saveTyped(this.keyOf(this.store.activeMap()?.id, noteId));
   }
 
   /**
@@ -134,8 +139,11 @@ export class NoteCommands {
       return;
     }
     this.flushNoteUpdate(noteId); // so it is not sent after the note is gone, and comes back with it on undo
-    this.updateNotes(mapId, (notes) => notes.filter((n) => n.id !== noteId));
-    this.store.sendToMap('note/remove', { noteId, undoId });
+    this.store.whenSaved(this.keyOf(mapId, noteId), () => {
+      this.flushNoteUpdate(noteId);
+      this.updateNotes(mapId, (notes) => notes.filter((n) => n.id !== noteId));
+      this.store.sendToMap('note/remove', { noteId, undoId }, mapId);
+    });
   }
 
   private updateNotes(mapId: string, change: (notes: Note[]) => Note[]): void {

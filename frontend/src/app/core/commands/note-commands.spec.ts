@@ -1,8 +1,9 @@
 import { TestBed } from '@angular/core/testing';
+import { Observable, of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { boardSession, GM, SentCommand } from '../../../testing/board-session';
+import { boardSession, campaignSnapshot, GM, SentCommand } from '../../../testing/board-session';
 import { NoticeService } from '../../ui/notices';
-import { UpdateNoteCommand } from '../models';
+import { BoardSnapshot, Note, UpdateNoteCommand } from '../models';
 import { NoteCommands } from './note-commands';
 
 /** A change of note {@code noteId} to {@code title}. */
@@ -225,7 +226,7 @@ describe('NoteCommands', () => {
   });
 
   describe('while the board is away', () => {
-    const GONE = 'Not connected: what you typed is not saved yet.';
+    const GONE = 'Not connected: what you changed is not saved yet.';
     const updates = (sent: SentCommand[]) =>
       sent.filter((c) => c.destination === 'map/m1/note/update').map((c) => c.body);
     /** Whether the page asks before it is closed. */
@@ -242,7 +243,7 @@ describe('NoteCommands', () => {
       const notes = TestBed.inject(NoteCommands);
       lose();
       notes.typeNote('n1', { gmText: 'A ghoul.' });
-      expect(asks()).toBe(false);
+      expect(asks()).toBe(true);
       notes.flushNoteUpdate('n1');
       expect(shownMap().notes[0].gmText).toBe('A ghoul.'); // for the window opened again
       notes.typeNote('n1', { title: 'Tomb' });
@@ -277,6 +278,133 @@ describe('NoteCommands', () => {
       sent.length = 0;
       await reconnect();
       expect(updates(sent)).toEqual([]);
+    });
+
+    /** The board as the server has it, with note n1 as another GM or a lost command left it. */
+    const withNote = (fields: Partial<Note>) => {
+      const board = campaignSnapshot();
+      const [m1, ...others] = board.maps;
+      return { ...board, maps: [{ ...m1, notes: [{ ...m1.notes[0], ...fields }] }, ...others] };
+    };
+
+    it('sends a note hidden on a broken connection as hidden, with the text typed after', async () => {
+      const { sent, lose, reconnect } = await boardSession(); // the server has it revealed
+      const notes = TestBed.inject(NoteCommands);
+      notes.updateNote({ noteId: 'n1', revealed: false });
+      vi.advanceTimersByTime(1000);
+      notes.typeNote('n1', { playerText: 'The butler did it.' });
+      notes.flushNoteUpdate('n1');
+      lose();
+      sent.length = 0;
+      await reconnect();
+      expect(updates(sent)).toEqual([
+        expect.objectContaining({ playerText: 'The butler did it.', revealed: false }),
+      ]);
+    });
+
+    it('keeps a click made while the connection is down too', async () => {
+      const { sent, lose, reconnect } = await boardSession();
+      const notes = TestBed.inject(NoteCommands);
+      lose();
+      notes.updateNote({ noteId: 'n1', revealed: false });
+      notes.typeNote('n1', { playerText: 'The butler did it.' });
+      await reconnect();
+      vi.advanceTimersByTime(10_000);
+      expect(updates(sent).every((c) => !(c as Note).revealed)).toBe(true);
+      expect(updates(sent).at(-1)).toMatchObject({ playerText: 'The butler did it.' });
+    });
+
+    it('sends again neither what came back from the server nor what another GM wrote over', async () => {
+      let board = withNote({});
+      const { sent, lose, reconnect, event } = await boardSession({
+        api: { board: () => of(board) },
+      });
+      const notes = TestBed.inject(NoteCommands);
+      const n1 = board.maps[0].notes[0];
+      notes.typeNote('n1', { title: 'Tomb', playerText: 'The butler did it.' });
+      notes.flushNoteUpdate('n1');
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: { ...n1, title: 'Tomb' } });
+      board = withNote({ playerText: 'Dark.' });
+      lose();
+      sent.length = 0;
+      await reconnect();
+      expect(updates(sent)).toEqual([]);
+    });
+
+    it('sends again once at most, as a text the server refuses would close each connection', async () => {
+      const { sent, lose, reconnect } = await boardSession();
+      const notes = TestBed.inject(NoteCommands);
+      notes.typeNote('n1', { playerText: 'Long.' });
+      notes.flushNoteUpdate('n1');
+      sent.length = 0;
+      for (let i = 0; i < 3; i++) {
+        lose();
+        await reconnect();
+        vi.advanceTimersByTime(1000); // past the pause between sends
+      }
+      expect(updates(sent)).toHaveLength(1);
+    });
+
+    it('does not send a note as it was before the outage when the page is hidden during the load', async () => {
+      let load: Observable<BoardSnapshot> = of(campaignSnapshot());
+      const { sent, lose, reconnect } = await boardSession({ api: { board: () => load } });
+      const notes = TestBed.inject(NoteCommands);
+      lose();
+      notes.typeNote('n1', { gmText: 'A ghoul.' });
+      notes.flushNoteUpdate('n1');
+      const loading = new Subject<BoardSnapshot>();
+      load = loading;
+      await reconnect();
+      window.dispatchEvent(new Event('pagehide'));
+      expect(updates(sent)).toEqual([]);
+
+      loading.next(withNote({ revealed: false })); // another GM hid it meanwhile
+      loading.complete();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(updates(sent)).toEqual([
+        expect.objectContaining({ gmText: 'A ghoul.', revealed: false }),
+      ]);
+    });
+
+    it('keeps the text of the GM as the Player view is left and the page hidden before the load', async () => {
+      let load: Observable<BoardSnapshot> = of(campaignSnapshot());
+      const { store, sent } = await boardSession({ api: { board: () => load } });
+      const notes = TestBed.inject(NoteCommands);
+      store.setViewAsPlayers(true);
+      await vi.advanceTimersByTimeAsync(0);
+      load = new Subject();
+      store.setViewAsPlayers(false);
+      sent.length = 0;
+      notes.typeNote('n1', { title: 'Tomb' });
+      window.dispatchEvent(new Event('pagehide'));
+      expect(updates(sent)).toEqual([]);
+    });
+
+    it('deletes a note after what was typed in it is saved, and says when one is gone', async () => {
+      let load: Observable<BoardSnapshot> = of(campaignSnapshot());
+      const { sent, lose, reconnect } = await boardSession({ api: { board: () => load } });
+      const notes = TestBed.inject(NoteCommands);
+      const told = vi.spyOn(TestBed.inject(NoticeService), 'error');
+      const loading = new Subject<BoardSnapshot>();
+      load = loading;
+      lose();
+      await reconnect();
+      notes.typeNote('n1', { title: 'Tomb' });
+      notes.removeNote('n1', 'u1');
+      loading.next(campaignSnapshot());
+      loading.complete();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent.filter((c) => c.destination.includes('note')).map((c) => c.destination)).toEqual([
+        'map/m1/note/update',
+        'map/m1/note/remove',
+      ]);
+
+      load = of(campaignSnapshot());
+      lose();
+      notes.typeNote('gone', { title: 'Tomb' });
+      notes.flushNoteUpdate('gone');
+      await reconnect();
+      expect(told).toHaveBeenLastCalledWith(expect.stringContaining('deleted meanwhile'));
     });
 
     it('leaves a text still being typed to its pause', async () => {

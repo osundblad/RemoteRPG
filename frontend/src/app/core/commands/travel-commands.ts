@@ -31,6 +31,9 @@ const SITE_THROTTLE_MS = 400;
 /** What of a site is typed. */
 export type SiteTexts = Partial<Pick<TravelSite, 'name' | 'playerText' | 'gmText'>>;
 
+/** What of a site a change may have: where it is has a command of its own. */
+type SiteChange = Partial<Omit<TravelSite, 'id' | 'hex' | 'place'>>;
+
 /** One thing the GM does on a travel map that can be undone; undoing it is one too. */
 export type TravelStep =
   /** Hexes marked as explored, or as not. */
@@ -232,25 +235,56 @@ export class TravelCommands {
 
   /** The GM types in a site: saved after a pause, or by {@link flushSite}. See {@link BoardStore.holdTyped}. */
   typeSite(mapId: string, id: string, texts: SiteTexts): void {
-    this.store.holdTyped(`map/${mapId}/travel/site/${id}`, texts, (typed) => {
-      const site = this.siteNow(mapId, id);
-      if (site) {
-        this.saveSite(mapId, { ...site, ...typed });
-      }
-    });
+    this.store.holdTyped(this.siteKey(mapId, id), texts, this.editOf(mapId, id));
   }
 
-  private siteNow(mapId: string, id: string): TravelSite | undefined {
-    const map = this.store.board()?.maps.find((m) => m.id === mapId);
-    return map?.travel?.sites.find((site) => site.id === id);
+  /** Changes what a site is, says or leads to, or whether it is hidden, the rest of it as it is. */
+  editSite(mapId: string, id: string, edit: SiteChange): void {
+    this.store.saveEdit(this.siteKey(mapId, id), edit, this.editOf(mapId, id));
+  }
+
+  private siteKey(mapId: string, id: string): string {
+    return `map/${mapId}/travel/site/${id}`;
+  }
+
+  private editOf(mapId: string, id: string) {
+    const now = () =>
+      this.store
+        .board()
+        ?.maps.find((m) => m.id === mapId)
+        ?.travel?.sites.find((site) => site.id === id);
+    return { now, save: (edit: SiteChange) => this.saveEdited(mapId, now(), edit) };
+  }
+
+  /** Hidden first, and shown last, so that the players are not sent a text written for a site they do not know of. */
+  private saveEdited(
+    mapId: string,
+    site: TravelSite | undefined,
+    { hidden, ...edit }: SiteChange,
+  ): void {
+    if (!site) {
+      return;
+    }
+    const tell = () =>
+      this.store.sendToMap('travel/site/hidden', { siteId: site.id, hidden }, mapId);
+    if (hidden) {
+      tell();
+    }
+    const changed = { ...site, ...edit, hidden: hidden ?? site.hidden };
+    if (Object.keys(edit).length) {
+      this.saveSite(mapId, changed);
+    } else {
+      this.change(mapId, { sites: [changed] });
+    }
+    if (hidden === false) {
+      this.flushSite(site.id);
+      tell();
+    }
   }
 
   /** Whether the players do not know of a site, even where they have explored. */
-  setSiteHidden(mapId: string, site: TravelSite, hidden: boolean): void {
-    this.flushSite(site.id); // so that the answer has what was typed last
-    const now = this.siteNow(mapId, site.id) ?? site;
-    this.change(mapId, { sites: [{ ...now, hidden }] });
-    this.store.sendToMap('travel/site/hidden', { siteId: site.id, hidden }, mapId);
+  setSiteHidden(mapId: string, id: string, hidden: boolean): void {
+    this.editSite(mapId, id, { hidden });
   }
 
   /** As {@link flushSite}, of every site. */

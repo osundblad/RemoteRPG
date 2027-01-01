@@ -39,6 +39,7 @@ function setup(
   };
   const commands = {
     saveSite: vi.fn(),
+    editSite: vi.fn(),
     flushSite: vi.fn(),
     flushSites: vi.fn(),
     typeSite: vi.fn(),
@@ -214,13 +215,12 @@ describe('BoardTravel', () => {
     expect(commands.flushSites).toHaveBeenCalledOnce();
   });
 
-  it('changes a site as it is now, and deletes it with Undo', () => {
-    const { travel, commands, undo, change } = setup({ sites: [travelSite()] });
-    change({ sites: [travelSite({ hex: 11 })] });
+  it('hands on what is changed of a site, and deletes it with Undo', () => {
+    const { travel, commands, undo } = setup({ sites: [travelSite()] });
     travel.editSite('weis', { name: 'Weiss' });
-    expect(commands.saveSite).toHaveBeenCalledWith('m1', travelSite({ hex: 11, name: 'Weiss' }));
+    expect(commands.editSite).toHaveBeenCalledWith('m1', 'weis', { name: 'Weiss' });
     travel.setSiteHidden('weis', true);
-    expect(commands.setSiteHidden).toHaveBeenCalledWith('m1', travelSite({ hex: 11 }), true);
+    expect(commands.setSiteHidden).toHaveBeenCalledWith('m1', 'weis', true);
     travel.deleteSite('weis');
     const step = { does: 'site', id: 'weis', site: null };
     expect(undo.travel).toHaveBeenCalledWith('m1', step, 'Weis deleted');

@@ -245,21 +245,6 @@ describe('TravelCommands', () => {
     expect(travel().sites[0]).toMatchObject({ hex: 9, hidden: true });
   });
 
-  it('hides a site and shows it, after what was typed in it', () => {
-    const { commands, store, travel } = setup();
-    const site = travelSite();
-    commands.saveSite('m1', site);
-    commands.setSiteHidden('m1', site, true);
-    expect(travel().sites).toEqual([{ ...site, hidden: true }]);
-    expect(store.sendToMap).toHaveBeenCalledExactlyOnceWith(
-      'travel/site/hidden',
-      { siteId: site.id, hidden: true },
-      'm1',
-    );
-    const [flushed] = store.flushThrottled.mock.invocationCallOrder;
-    expect(flushed).toBeLessThan(store.sendToMap.mock.invocationCallOrder[0]);
-  });
-
   it('shows a changed site at once, and sends it now and then', () => {
     const { commands, store, travel } = setup();
     const site = travelSite({ name: 'Weiss' });
@@ -312,6 +297,40 @@ describe('TravelCommands', () => {
       expect(now()).toMatchObject({ name: 'Weiss', gmText: 'Wolves' });
     });
 
+    it('hides a site before what was typed in it is sent, and shows it after', async () => {
+      const { commands, sent, site, now } = await typing();
+      const told = () =>
+        sent.splice(0).map((c) => [c.destination, c.body as { playerText?: string }] as const);
+      const hides = (hidden: boolean) => ['map/m1/travel/site/hidden', { siteId: site.id, hidden }];
+
+      commands.typeSite('m1', site.id, { playerText: 'The king did it' });
+      commands.setSiteHidden('m1', site.id, true);
+      const text = expect.objectContaining({ playerText: 'The king did it' });
+      expect(told()).toEqual([hides(true), ['map/m1/travel/site', text]]);
+      expect(now()).toMatchObject({ hidden: true, playerText: 'The king did it' });
+
+      commands.typeSite('m1', site.id, { playerText: 'A hole' });
+      commands.setSiteHidden('m1', site.id, false);
+      const clean = expect.objectContaining({ playerText: 'A hole' });
+      expect(told()).toEqual([['map/m1/travel/site', clean], hides(false)]);
+      expect(now()).toMatchObject({ hidden: false, playerText: 'A hole' });
+    });
+
+    it('changes a site as it is by then, with what was typed in it', async () => {
+      const { commands, sent, site, now } = await typing();
+      commands.typeSite('m1', site.id, { gmText: 'Wolves' });
+      commands.do('m1', { does: 'move', id: site.id, hex: 11, place: 0 });
+      commands.typeSite('m1', site.id, { playerText: 'A hole' });
+      sent.length = 0;
+      commands.editSite('m1', site.id, { name: 'Weiss' });
+      expect(now()).toMatchObject({
+        ...{ hex: 11, name: 'Weiss', gmText: 'Wolves', playerText: 'A hole' },
+      });
+      vi.advanceTimersByTime(400);
+      const last = sent.filter((c) => c.destination === 'map/m1/travel/site').at(-1)!;
+      expect(last.body).toMatchObject({ name: 'Weiss', gmText: 'Wolves', playerText: 'A hole' });
+    });
+
     it('keeps the text as the site is moved, hidden, or deleted and put back', async () => {
       const { commands, site, now } = await typing();
       commands.typeSite('m1', site.id, { gmText: 'Wolves' });
@@ -319,7 +338,7 @@ describe('TravelCommands', () => {
       expect(now()).toMatchObject({ hex: 12, gmText: 'Wolves' });
 
       commands.typeSite('m1', site.id, { playerText: 'A hole' });
-      commands.setSiteHidden('m1', site, true);
+      commands.setSiteHidden('m1', site.id, true);
       expect(now()).toMatchObject({ hex: 12, hidden: true, playerText: 'A hole' });
 
       commands.typeSite('m1', site.id, { name: 'Wolf cave' });

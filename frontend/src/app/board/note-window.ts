@@ -59,6 +59,7 @@ export interface NoteEdit {
           <label class="field">
             <span>Shown to players once revealed</span>
             <textarea
+              [attr.maxlength]="limits().noteTextLength"
               rows="5"
               [title]="formatting"
               [value]="playerText()"
@@ -68,6 +69,7 @@ export interface NoteEdit {
           <label class="field">
             <span>Only for you (GM)</span>
             <textarea
+              [attr.maxlength]="limits().noteTextLength"
               rows="5"
               [title]="formatting"
               [value]="gmText()"

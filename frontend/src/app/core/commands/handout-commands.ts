@@ -8,6 +8,9 @@ const HANDOUT_THROTTLE_MS = 400;
 /** What of a handout is typed. */
 export type HandoutTexts = Partial<Pick<UpdateHandoutCommand, 'title' | 'playerText' | 'gmText'>>;
 
+/** What of a handout a change may have. */
+type HandoutChange = Partial<Omit<UpdateHandoutCommand, 'handoutId'>>;
+
 /**
  * GM: the campaign's handouts. What is typed in them is saved once the GM pauses or leaves the field. Only the GM sends these; the server
  * refuses them from players.
@@ -36,9 +39,7 @@ export class HandoutCommands {
 
   /** The GM types in a handout: saved after a pause, or by {@link leave} and {@link flush}. See {@link BoardStore.holdTyped}. */
   type(handoutId: string, texts: HandoutTexts): void {
-    this.store.holdTyped(`handout/update/${handoutId}`, texts, (typed) =>
-      this.update({ handoutId, ...typed }),
-    );
+    this.store.holdTyped(this.keyOf(handoutId), texts, this.editOf(handoutId));
   }
 
   /**
@@ -46,13 +47,25 @@ export class HandoutCommands {
    * what was typed in it. Shown here at once; sent at most every {@link HANDOUT_THROTTLE_MS}, always ending with the
    * last change.
    */
-  update(change: Pick<UpdateHandoutCommand, 'handoutId'> & Partial<UpdateHandoutCommand>): void {
-    this.store.saveTyped(`handout/update/${change.handoutId}`);
-    const handout = this.store.board()?.handouts?.find((h) => h.id === change.handoutId);
+  update(change: Pick<UpdateHandoutCommand, 'handoutId'> & HandoutChange): void {
+    const { handoutId, ...edit } = change;
+    this.store.saveEdit(this.keyOf(handoutId), edit, this.editOf(handoutId));
+  }
+
+  private keyOf(handoutId: string): string {
+    return `handout/update/${handoutId}`;
+  }
+
+  private editOf(handoutId: string) {
+    const now = () => this.store.board()?.handouts?.find((h) => h.id === handoutId);
+    return { now, save: (edit: HandoutChange) => this.save(now(), edit) };
+  }
+
+  private save(handout: Handout | undefined, edit: HandoutChange): void {
     if (!handout) {
       return;
     }
-    const command: UpdateHandoutCommand = {
+    const changed = {
       title: handout.title,
       playerText: handout.playerText,
       gmText: handout.gmText ?? '',
@@ -61,27 +74,12 @@ export class HandoutCommands {
       toAll: handout.toAll,
       players: handout.players ?? [],
       ...(handout.recapOf ? { discordPost: !!handout.discordPost } : {}),
-      ...change,
+      ...edit,
     };
-    this.updateHandouts((all) =>
-      all.map((h) =>
-        h.id === command.handoutId
-          ? {
-              ...h,
-              title: command.title,
-              playerText: command.playerText,
-              gmText: command.gmText,
-              imageId: command.imageId,
-              revealed: command.revealed,
-              toAll: command.toAll,
-              players: command.players,
-              ...(command.discordPost === undefined ? {} : { discordPost: command.discordPost }),
-            }
-          : h,
-      ),
-    );
+    this.updateHandouts((all) => all.map((h) => (h.id === handout.id ? { ...h, ...changed } : h)));
+    const command: UpdateHandoutCommand = { handoutId: handout.id, ...changed };
     this.store.sendThrottledToCampaign('handout/update', command, {
-      item: command.handoutId,
+      item: handout.id,
       ms: HANDOUT_THROTTLE_MS,
     });
   }
@@ -91,28 +89,34 @@ export class HandoutCommands {
    * left the field (on Revealed, say) is not undone for a moment by the text coming back without it.
    */
   leave(handoutId: string): void {
-    this.store.saveTyped(`handout/update/${handoutId}`);
+    this.store.saveTyped(this.keyOf(handoutId));
   }
 
   /** Saves what was typed in a handout, and sends its last change, at once if they still wait, e.g. when its window closes. */
   flush(handoutId: string): void {
-    this.store.flushThrottled((key) => key === `handout/update/${handoutId}`);
+    this.store.flushThrottled((key) => key === this.keyOf(handoutId));
   }
 
   /** Opens a handout on the screens of the players it is for, revealing it first if it is hidden. */
   open(handoutId: string): void {
     this.flush(handoutId); // what they see is what was typed last
-    this.updateHandouts((all) =>
-      all.map((h) => (h.id === handoutId ? { ...h, revealed: true } : h)),
-    );
-    this.store.send('handout/open', { handoutId });
+    this.store.whenSaved(this.keyOf(handoutId), () => {
+      this.flush(handoutId);
+      this.updateHandouts((all) =>
+        all.map((h) => (h.id === handoutId ? { ...h, revealed: true } : h)),
+      );
+      this.store.send('handout/open', { handoutId });
+    });
   }
 
   /** Deletes a handout; with an {@code undoId} the GM can put it back (see {@code UndoHistory}). */
   remove(handoutId: string, undoId: string | null = null): void {
     this.flush(handoutId); // so it is not sent after the handout is gone, and comes back with it on undo
-    this.updateHandouts((all) => all.filter((h) => h.id !== handoutId));
-    this.store.send('handout/remove', { handoutId, undoId });
+    this.store.whenSaved(this.keyOf(handoutId), () => {
+      this.flush(handoutId);
+      this.updateHandouts((all) => all.filter((h) => h.id !== handoutId));
+      this.store.send('handout/remove', { handoutId, undoId });
+    });
   }
 
   private updateHandouts(change: (handouts: Handout[]) => Handout[]): void {

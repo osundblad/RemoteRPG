@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
+import { Observable, of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { boardSession } from '../../../testing/board-session';
-import { Handout, UpdateHandoutCommand } from '../models';
+import { boardSession, campaignSnapshot } from '../../../testing/board-session';
+import { BoardSnapshot, Handout, UpdateHandoutCommand } from '../models';
 import { HandoutCommands } from './handout-commands';
 
 /** A change of handout {@code handoutId} to {@code title}, revealed to every player. */
@@ -141,6 +142,33 @@ describe('HandoutCommands', () => {
     expect(sent.map((c) => c.body)).toEqual([
       expect.objectContaining({ gmText: 'Forged', revealed: false }),
       expect.objectContaining({ gmText: 'Forged', revealed: true }),
+    ]);
+  });
+
+  it('opens a handout for the players after the text that waits for the board, never before', async () => {
+    const letter = { ...campaignSnapshot(), handouts: [handout({ playerText: 'The duke lies' })] };
+    let load: Observable<BoardSnapshot> = of(letter);
+    const { sent, lose, reconnect } = await boardSession({ api: { board: () => load } });
+    const handouts = TestBed.inject(HandoutCommands);
+    const loading = new Subject<BoardSnapshot>();
+    load = loading;
+    lose();
+    await reconnect();
+    sent.length = 0;
+
+    handouts.type('h1', { playerText: 'Dear Sir' });
+    handouts.open('h1');
+    expect(sent.filter((c) => c.destination.startsWith('handout'))).toEqual([]);
+    loading.next(letter);
+    loading.complete();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(sent.filter((c) => c.destination.startsWith('handout'))).toEqual([
+      {
+        destination: 'handout/update',
+        body: expect.objectContaining({ playerText: 'Dear Sir' }) as unknown,
+      },
+      { destination: 'handout/open', body: { handoutId: 'h1' } },
     ]);
   });
 
