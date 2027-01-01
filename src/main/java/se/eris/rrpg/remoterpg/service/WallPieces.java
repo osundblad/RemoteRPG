@@ -25,6 +25,15 @@ final class WallPieces {
     /** How far (in board pixels) a door's ends may be off a wall's line for the door to lie along it. */
     static final double ALONG_TOLERANCE = 2;
 
+    /**
+     * How many times as long as a door the wall between its ends may be for the door to take that stretch's place. Of a
+     * wall that goes farther round, as a cave's from one side of a passage to the other, the door only joins two sides.
+     */
+    private static final double MOST_ROUND = 1.5;
+
+    /** How near each other (in board pixels) two points are the same one, whatever rounding made of them. */
+    private static final double SAME_POINT = 0.05;
+
     private WallPieces() {
     }
 
@@ -114,7 +123,8 @@ final class WallPieces {
 
     /**
      * What is left of {@code wall} without the stretches in {@code erased}, each {@code [from, to]} as fractions along
-     * it, in any order and overlapping or not. Pieces too short to be a wall go too.
+     * it, in any order and overlapping or not. Pieces too short to be a wall go too. What is left of a ring runs on over
+     * the point it starts from, which nobody sees, unless it would bend more than a wall may.
      */
     static List<Polyline> left(Polyline wall, List<double[]> erased) {
         List<Polyline> pieces = new ArrayList<>();
@@ -124,7 +134,32 @@ final class WallPieces {
             at = Math.max(at, span[1]);
         }
         addPiece(pieces, wall, at, 1);
+        if (pieces.size() > 1 && isRing(wall)) {
+            Segment start = wall.lines().getFirst();
+            Polyline first = pieces.getFirst();
+            Polyline last = pieces.getLast();
+            // Worked out along the wall, the last one's end may be off in its last decimal
+            boolean meet = Math.hypot(first.lines().getFirst().x1() - start.x1(),
+                    first.lines().getFirst().y1() - start.y1()) < SAME_POINT
+                    && Math.hypot(last.lines().getLast().x2() - start.x1(),
+                    last.lines().getLast().y2() - start.y1()) < SAME_POINT;
+            if (meet && first.lines().size() + last.lines().size() <= BoardValidation.MAX_BENDS + 1) {
+                List<Segment> lines = new ArrayList<>(last.lines());
+                Segment end = lines.removeLast();
+                lines.add(new Segment(end.x1(), end.y1(), start.x1(), start.y1()));
+                lines.addAll(first.lines());
+                pieces.removeLast();
+                pieces.set(0, new Polyline(lines));
+            }
+        }
         return pieces;
+    }
+
+    /** Whether the wall ends where it starts. */
+    private static boolean isRing(Polyline wall) {
+        Segment first = wall.lines().getFirst();
+        Segment last = wall.lines().getLast();
+        return wall.lines().size() > 1 && first.x1() == last.x2() && first.y1() == last.y2();
     }
 
     private static void addPiece(List<Polyline> pieces, Polyline wall, double from, double to) {
@@ -138,11 +173,19 @@ final class WallPieces {
     }
 
     /**
-     * The stretches of a wall that may bend which a door or window lies along, as fractions along the whole wall: on
-     * each of its lines as {@link #stretchUnder(Segment, Segment)} has it; none when it lies along none.
+     * The stretches of a wall that may bend which a door or window takes the place of, as fractions along the whole
+     * wall: the one between the door's ends when both are on the wall (see {@link #stretchBetween}), or else on each of
+     * its lines as {@link #stretchUnder(Segment, Segment)} has it; none when it lies along none. The frontend's
+     * {@code stretchesUnderDoor} mirrors this to mark them.
      */
     static @NonNull List<double[]> stretchesUnder(Polyline wall, Segment door) {
         double whole = wall.length();
+        if (wall.lines().size() > 1) {
+            List<double[]> between = stretchBetween(wall, door, whole);
+            if (!between.isEmpty()) {
+                return between;
+            }
+        }
         List<double[]> stretches = new ArrayList<>();
         double start = 0;
         for (Segment line : wall.lines()) {
@@ -155,6 +198,69 @@ final class WallPieces {
             start += length;
         }
         return stretches;
+    }
+
+    /**
+     * The stretch of a wall that bends between the two ends of a door, both on the wall (within
+     * {@link #ALONG_TOLERANCE}), unless the wall goes much farther round than the door ({@link #MOST_ROUND}). Of a ring
+     * it is the shorter way round, in two parts when that runs over the point the ring starts from.
+     */
+    private static @NonNull List<double[]> stretchBetween(Polyline wall, Segment door, double whole) {
+        double a = placeOn(wall, door.x1(), door.y1(), whole);
+        double b = placeOn(wall, door.x2(), door.y2(), whole);
+        if (Double.isNaN(a) || Double.isNaN(b)) {
+            return List.of();
+        }
+        double from = Math.min(a, b);
+        double to = Math.max(a, b);
+        boolean overStart = isRing(wall) && to - from > 0.5;
+        double length = (overStart ? 1 - (to - from) : to - from) * whole;
+        if (length < MIN_LENGTH || length > MOST_ROUND * door.length()) {
+            return List.of();
+        }
+        return overStart ? List.of(new double[]{0, from}, new double[]{to, 1})
+                : List.<double[]>of(new double[]{from, to});
+    }
+
+    /** Where along the wall (0 to 1) the point is nearest to it; not a number when it is not on the wall. */
+    private static double placeOn(Polyline wall, double x, double y, double whole) {
+        double nearest = ALONG_TOLERANCE;
+        double place = Double.NaN;
+        double start = 0;
+        for (Segment line : wall.lines()) {
+            double distance = line.distanceTo(x, y);
+            if (distance <= nearest && (Double.isNaN(place) || distance < nearest)) {
+                nearest = distance;
+                place = (start + line.along(x, y) * line.length()) / whole;
+            }
+            start += line.length();
+        }
+        return place;
+    }
+
+    /**
+     * What is left of a wall with a door in the place of {@code stretches}. The pieces of one that bends end right
+     * where the door does, which rounding would else put a hair beside it.
+     */
+    static List<Polyline> leftBeside(Segment door, Polyline wall, List<double[]> stretches) {
+        List<Polyline> left = left(wall, stretches);
+        if (wall.lines().size() == 1) {
+            return left;
+        }
+        return left.stream().map(piece -> {
+            double[] start = atDoor(door, piece.lines().getFirst().x1(), piece.lines().getFirst().y1());
+            double[] end = atDoor(door, piece.lines().getLast().x2(), piece.lines().getLast().y2());
+            return Polyline.of(start[0], start[1], piece.bends(), end[0], end[1]);
+        }).toList();
+    }
+
+    /** The end of the door that is right at the point, or else the point. */
+    private static double @NonNull [] atDoor(Segment door, double x, double y) {
+        if (Math.hypot(door.x1() - x, door.y1() - y) <= SAME_POINT) {
+            return new double[]{door.x1(), door.y1()};
+        }
+        return Math.hypot(door.x2() - x, door.y2() - y) <= SAME_POINT ? new double[]{door.x2(), door.y2()}
+                : new double[]{x, y};
     }
 
     /**

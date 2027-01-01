@@ -14,6 +14,7 @@ import {
   snapObjectCenter,
   snapToHalfSquares,
   snapToSquareCenters,
+  stretchesUnderDoor,
   stretchUnder,
   turnedAround,
   offsetTo,
@@ -530,5 +531,40 @@ describe('geometry', () => {
       expect(insideObject(tree, 75, 75, square)).toBe(false);
       expect(insideObject(tree, 106, 0, square)).toBe(false);
     });
+  });
+});
+
+// The same cases as the server's WallPiecesTests, whose rule this mirrors
+describe('stretchesUnderDoor', () => {
+  const along = (...points: number[]) =>
+    points
+      .slice(2)
+      .flatMap((_, i) =>
+        i % 2 ? [] : [{ x1: points[i], y1: points[i + 1], x2: points[i + 2], y2: points[i + 3] }],
+      );
+  const door = (x1: number, y1: number, x2: number, y2: number) => ({ x1, y1, x2, y2 });
+  const bent = along(0, 0, 100, 0, 100, 100, 300, 100);
+
+  it('is what is between the door’s ends, round the bends, either way it was drawn', () => {
+    expect(stretchesUnderDoor(bent, door(60, 0, 100, 30))).toEqual([[0.15, 0.325]]);
+    expect(stretchesUnderDoor(bent, door(100, 30, 60, 0))).toEqual([[0.15, 0.325]]);
+    expect(stretchesUnderDoor(bent, door(60, 1.5, 98.5, 30))).toHaveLength(1);
+    expect(stretchesUnderDoor(bent, door(60, 3, 100, 30))).toEqual([]);
+  });
+
+  it('is nothing for a door across a passage', () => {
+    const passage = along(0, 0, 0, 200, 70, 200, 70, 0);
+    expect(stretchesUnderDoor(passage, door(0, 50, 70, 50))).toEqual([]);
+    expect(stretchesUnderDoor(passage, door(0, 190, 70, 190))).toHaveLength(1);
+  });
+
+  it('is the shorter way round a ring, in two parts over where it starts', () => {
+    const ring = along(50, 0, 100, 0, 100, 100, 0, 100, 0, 0, 50, 0);
+    expect(stretchesUnderDoor(ring, door(20, 0, 80, 0))).toEqual([
+      [0, 0.075],
+      [0.925, 1],
+    ]);
+    const [[from, to]] = stretchesUnderDoor(ring, door(100, 80, 80, 100));
+    expect((to - from) * 400).toBeCloseTo(40);
   });
 });

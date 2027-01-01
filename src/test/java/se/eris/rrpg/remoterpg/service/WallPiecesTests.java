@@ -100,6 +100,82 @@ class WallPiecesTests {
     }
 
     @Test
+    void aDoorWithBothEndsOnABentWallCoversWhatIsBetweenThem_roundItsBends() {
+        // From 40 before the first bend to 30 after it: 70 of the wall, and 50 straight across
+        assertThat(WallPieces.stretchesUnder(BENT, new Segment(60, 0, 100, 30)))
+                .singleElement().isEqualTo(new double[]{0.15, 0.325});
+        assertThat(WallPieces.stretchesUnder(BENT, new Segment(100, 30, 60, 0)))
+                .singleElement().isEqualTo(new double[]{0.15, 0.325});
+        // A little beside the wall, as a hand puts it
+        assertThat(WallPieces.stretchesUnder(BENT, new Segment(60, 1.5, 98.5, 30))).hasSize(1);
+        assertThat(WallPieces.stretchesUnder(BENT, new Segment(60, 3, 100, 30))).isEmpty();
+    }
+
+    @Test
+    void aDoorAcrossAPassageOfABentWallLeavesItsSidesAlone() {
+        // Down one side of a passage, round its end and up the other
+        Polyline passage = Polyline.of(0, 0, new double[]{0, 200, 70, 200}, 70, 0);
+        assertThat(WallPieces.stretchesUnder(passage, new Segment(0, 50, 70, 50))).isEmpty();
+        assertThat(WallPieces.stretchesUnder(passage, new Segment(0, 190, 70, 190))).hasSize(1); // its very end
+    }
+
+    @Test
+    void aDoorInARingCoversTheShorterWayRound_overWhereItStartsToo() {
+        Polyline ring = Polyline.of(50, 0, new double[]{100, 0, 100, 100, 0, 100, 0, 0}, 50, 0);
+
+        List<double[]> overStart = WallPieces.stretchesUnder(ring, new Segment(20, 0, 80, 0));
+        assertThat(overStart).hasSize(2);
+        assertThat(WallPieces.left(ring, overStart)).singleElement().satisfies(left -> {
+            assertThat(left.length()).isCloseTo(340, within(1e-9));
+            assertThat(left.bends()).containsExactly(100, 0, 100, 100, 0, 100, 0, 0);
+        });
+        assertThat(WallPieces.stretchesUnder(ring, new Segment(100, 80, 80, 100))).singleElement()
+                .satisfies(s -> assertThat((s[1] - s[0]) * 400).isCloseTo(40, within(1e-9)));
+    }
+
+    @Test
+    void whatIsLeftOfARingRunsOnOverItsStart_unlessItWouldBendTooMuch() {
+        Polyline ring = Polyline.of(50, 0, new double[]{100, 0, 100, 100, 0, 100, 0, 0}, 50, 0);
+        assertThat(WallPieces.left(ring, List.<double[]>of(new double[]{0.425, 0.575}))).singleElement()
+                .satisfies(left -> {
+                    assertThat(left.lines().getFirst().x1()).isCloseTo(20, within(1e-9));
+                    assertThat(left.bends()).containsExactly(0, 100, 0, 0, 50, 0, 100, 0, 100, 100);
+                    assertThat(left.lines().getLast().x2()).isCloseTo(80, within(1e-9));
+                });
+
+        // Caves of many lines, whose lengths do not add up to the last decimal
+        for (int lines = 20; lines < 60; lines++) {
+            double[] bends = new double[2 * (lines - 1)];
+            for (int i = 1; i < lines; i++) {
+                bends[2 * i - 2] = Math.round(30000 + 10317 * Math.cos(2 * Math.PI * i / lines)) / 100.0;
+                bends[2 * i - 1] = Math.round(30000 + 10317 * Math.sin(2 * Math.PI * i / lines)) / 100.0;
+            }
+            assertThat(WallPieces.left(Polyline.of(403.17, 300, bends, 403.17, 300),
+                    List.<double[]>of(new double[]{0.31, 0.37}))).as("%d lines", lines).singleElement()
+                    .satisfies(left -> assertThat(left.bends()).contains(403.17, 300));
+        }
+
+        double[] most = new double[2 * BoardValidation.MAX_BENDS];
+        for (int i = 0; i < BoardValidation.MAX_BENDS; i++) {
+            double angle = 2 * Math.PI * (i + 1) / (BoardValidation.MAX_BENDS + 1);
+            most[2 * i] = 1000 * Math.cos(angle);
+            most[2 * i + 1] = 1000 * Math.sin(angle);
+        }
+        // Cut within one of its lines, it keeps every bend, and its start would be one more
+        double line = 1.0 / (BoardValidation.MAX_BENDS + 1);
+        assertThat(WallPieces.left(Polyline.of(1000, 0, most, 1000, 0),
+                List.<double[]>of(new double[]{100.3 * line, 100.7 * line}))).hasSize(2);
+    }
+
+    @Test
+    void whatIsLeftOfABentWallEndsRightWhereTheDoorDoes() {
+        Segment door = new Segment(60.02, 0.01, 99.99, 30.03);
+        assertThat(WallPieces.leftBeside(door, BENT, WallPieces.stretchesUnder(BENT, door))).satisfiesExactly(
+                before -> assertThat(before.lines().getLast()).isEqualTo(new Segment(0, 0, 60.02, 0.01)),
+                after -> assertThat(after.lines().getFirst()).isEqualTo(new Segment(99.99, 30.03, 100, 100)));
+    }
+
+    @Test
     void aDoorCoversTheLineOfABentWallItLiesAlong() {
         assertThat(WallPieces.stretchesUnder(BENT, new Segment(150, 100, 200, 100)))
                 .singleElement().isEqualTo(new double[]{0.625, 0.75});

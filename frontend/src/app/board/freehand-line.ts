@@ -301,12 +301,27 @@ export function wallsOfLine(line: readonly Point[], walls: readonly Wall[]): Wal
 }
 
 /** The point of the line a-b nearest to {@code p}. */
-export function nearestOn(a: Point, b: Point, p: Point): Point {
+function nearestOn(a: Point, b: Point, p: Point): Point {
   const [dx, dy] = [b.x - a.x, b.y - a.y];
   const squared = dx * dx + dy * dy;
   const t = squared ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / squared : 0;
   const along = Math.min(1, Math.max(0, t));
   return { x: a.x + dx * along, y: a.y + dy * along };
+}
+
+/** The point on a wall nearest to {@code p}, within {@code reach} of it; null when there is none. */
+export function nearestOnWall(walls: readonly Wall[], p: Point, reach: number): Point | null {
+  let nearest: Point | null = null;
+  let away = reach;
+  for (const w of straightWalls(walls)) {
+    const point = nearestOn({ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }, p);
+    const d = distance(point, p);
+    if (d <= away) {
+      nearest = point;
+      away = d;
+    }
+  }
+  return nearest;
 }
 
 /** How near a wall (board pixels) another's end is taken to be on it. */

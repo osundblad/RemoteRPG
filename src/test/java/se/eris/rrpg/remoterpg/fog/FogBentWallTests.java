@@ -190,6 +190,19 @@ class FogBentWallTests {
     }
 
     @Test
+    void aSecretDoorInACurveLooksLikeTheWallItIsIn_thoughInLineWithNone() {
+        WallDto wall = new WallDto(UUID.randomUUID(), 0, 0, 100, 100, WallKind.WALL, false, false, "#123456", null,
+                null, List.of(100.0, 0.0), null);
+        WallDto secret = new WallDto(UUID.randomUUID(), 100, 100, 60, 150, WallKind.SECRET_DOOR, false, false,
+                "#ff0000");
+        WallDto apart = new WallDto(UUID.randomUUID(), 400, 100, 460, 150, WallKind.SECRET_DOOR, false, false,
+                "#ff0000");
+
+        assertThat(secret.asPlainWallAmong(List.of(secret, wall)).color()).isEqualTo("#123456");
+        assertThat(apart.asPlainWallAmong(List.of(apart, wall)).color()).isEqualTo("#ff0000");
+    }
+
+    @Test
     void aSecretDoorInLineWithOneOfItsLinesLooksLikeIt() {
         WallDto wall = new WallDto(UUID.randomUUID(), 0, 0, 200, 200, WallKind.WALL, false, false, "#123456", null,
                 null, List.of(200.0, 0.0), null);

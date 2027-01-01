@@ -1,13 +1,12 @@
 import { FederatedPointerEvent, Graphics } from 'pixi.js';
 import type { Wall } from '../../core/models';
 import type { Point } from '../../core/point';
-import { straightWalls } from '../../core/walls';
 import {
   Anchor,
   finishedLine,
   lengthOf,
   looseEnds,
-  nearestOn,
+  nearestOnWall,
   wallsOfLine,
 } from '../freehand-line';
 import { BoardContext, GRID_SIZE } from './board-context';
@@ -211,17 +210,8 @@ export class FreehandTool {
     if (end) {
       return { point: end, along: false, reach };
     }
-    let nearest: Anchor | null = null;
-    let away = reach;
-    for (const w of straightWalls(walls)) {
-      const point = nearestOn({ x: w.x1, y: w.y1 }, { x: w.x2, y: w.y2 }, p);
-      const d = Math.hypot(point.x - p.x, point.y - p.y);
-      if (d <= away) {
-        nearest = { point, along: true, reach };
-        away = d;
-      }
-    }
-    return nearest;
+    const point = nearestOnWall(walls, p, reach);
+    return point && { point, along: true, reach };
   }
 
   private looseEnds(): readonly Point[] {

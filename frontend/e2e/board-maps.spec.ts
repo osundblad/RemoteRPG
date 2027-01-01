@@ -1249,7 +1249,28 @@ test('the GM draws a cave freehand: one wall, closed and without its loops, that
     passage.bends,
   );
 
-  // The cave is closed: a click fills it with a floor.
+  // A door in its curve, at the bottom: one Undo puts the cave back whole.
+  const lines = async () =>
+    (await walls()).filter((w: { kind: string }) => w.kind === 'WALL') as { id: string }[];
+  await page.getByRole('button', { name: 'Door', exact: true }).click();
+  await page.mouse.move(middle.x + 20, middle.y + 100);
+  await page.waitForTimeout(300); // the tool is taken up as the board is drawn again
+  await page.mouse.click(middle.x + 20, middle.y + 100, { delay: 80 });
+  await page.mouse.move(middle.x - 20, middle.y + 100, { steps: 4 });
+  await page.mouse.click(middle.x - 20, middle.y + 100, { delay: 80 });
+  await expect.poll(async () => (await walls()).length).toBe(3);
+  const open = (await lines()).find((w) => w.id !== passage.id) as unknown as typeof cave;
+  const door = (await walls()).find((w: { kind: string }) => w.kind === 'DOOR');
+  const ends = (w: typeof cave) => [`${w.x1},${w.y1}`, `${w.x2},${w.y2}`].sort();
+  expect(ends(open)).toEqual(ends(door));
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect
+    .poll(async () => (await walls()).find((w: { id: string }) => w.id === cave.id)?.bends)
+    .toEqual(cave.bends);
+  await page.keyboard.press('ControlOrMeta+Shift+z');
+  await expect.poll(async () => (await walls()).length).toBe(3);
+
+  // The cave is closed, its door too: a click fills it with a floor.
   await show(page, 'Floors');
   await page.getByRole('button', { name: 'Fill a room', exact: true }).click();
   await page.mouse.move(middle.x - 10, middle.y);

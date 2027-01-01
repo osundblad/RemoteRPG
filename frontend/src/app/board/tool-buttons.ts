@@ -1,6 +1,7 @@
 import { TokenSnap } from '../core/models';
 import { IconName } from '../ui/icons';
 import { SegmentOption } from '../ui/segmented-control';
+import { isDoorTool } from './pixi/tools';
 import { catchesWallEnds, ctrlSnapTarget, snapsToGridByDefault, Tool } from './pixi-board';
 
 /**
@@ -23,7 +24,10 @@ export interface ToolButton<T extends string = Tool> {
 export function modifierHint(tool: Tool, plural: string): string {
   const angle = `horizontal, vertical and 45° ${plural}`;
   const ctrl = `Ctrl to snap to the end of a ${ctrlSnapTarget(tool)}`;
-  const catches = catchesWallEnds(tool) ? 'an end catches on the end of a wall nearby; ' : '';
+  const where = isDoorTool(tool)
+    ? 'on the end of a wall nearby, or anywhere along one drawn freehand'
+    : 'on the end of a wall nearby';
+  const catches = catchesWallEnds(tool) ? `an end catches ${where}; ` : '';
   return snapsToGridByDefault(tool)
     ? `(${catches}hold Alt for free placement, Alt and Shift for free ${angle}, ${ctrl})`
     : `(hold Alt to snap to the grid, Shift for ${angle}, ${ctrl})`;

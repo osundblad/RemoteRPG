@@ -85,11 +85,12 @@ public class WallCommands {
         wall.bendAt(rounded(cmd.bends()));
         Map<Wall, List<Polyline>> cut = new LinkedHashMap<>();
         if (cmd.kind() != WallKind.WALL) {
+            Segment door = wall.segments().getFirst();
             for (Wall under : walls.findByMapIdOrderByCreatedAt(mapId)) {
                 List<double[]> stretches = under.getKind() == WallKind.WALL
-                        ? WallPieces.stretchesUnder(under.line(), wall.segments().getFirst()) : List.of();
+                        ? WallPieces.stretchesUnder(under.line(), door) : List.of();
                 if (!stretches.isEmpty()) {
-                    cut.put(under, WallPieces.left(under.line(), stretches));
+                    cut.put(under, WallPieces.leftBeside(door, under.line(), stretches));
                 }
             }
         }

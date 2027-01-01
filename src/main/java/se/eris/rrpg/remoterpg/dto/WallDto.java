@@ -78,15 +78,24 @@ public record WallDto(UUID id, double x1, double y1, double x2, double y2, WallK
     /**
      * This secret door as the players see it until they find it: a plain wall that looks like the plain wall it lies in
      * (one of {@code walls} in line with it that touches it or runs over it): its color, thickness and ends, so neither
-     * the wall nor the hatching along it tells it from the rest of that wall, whatever it was drawn in. Its own look
-     * when it lies in no wall.
+     * the wall nor the hatching along it tells it from the rest of that wall, whatever it was drawn in. In line with
+     * none, as in a wall that curves, it looks like one that ends where it does; its own look when it lies in no wall.
      */
     public @NonNull WallDto asPlainWallAmong(Collection<WallDto> walls) {
         WallDto look = walls.stream()
                 .filter(w -> w.kind() == WallKind.WALL && !w.id().equals(id)
                         && w.segments().stream().anyMatch(this::inLineWith))
-                .findFirst().orElse(this);
+                .findFirst().or(() -> walls.stream()
+                        .filter(w -> w.kind() == WallKind.WALL && !w.id().equals(id)
+                                && (endsAt(w.x1, w.y1) || endsAt(w.x2, w.y2)))
+                        .findFirst())
+                .orElse(this);
         return new WallDto(id, x1, y1, x2, y2, WallKind.WALL, false, false, look.color, look.thickness, look.cap, bends, gaps);
+    }
+
+    /** Whether either end of this wall is at the point (within a pixel). */
+    private boolean endsAt(double x, double y) {
+        return Math.hypot(x1 - x, y1 - y) <= IN_LINE || Math.hypot(x2 - x, y2 - y) <= IN_LINE;
     }
 
     /** Whether the line lies on this straight wall's (within a pixel) and touches or overlaps it along it. */

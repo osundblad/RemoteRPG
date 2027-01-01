@@ -154,6 +154,23 @@ class BentWallTests {
     }
 
     @Test
+    void aDoorRoundABendTakesItsPlace_andUndoPutsTheWallBackWhole() {
+        bent();
+        WallDto before = walls().getFirst();
+        UUID undoId = UUID.randomUUID();
+
+        wallCommands.addWall(gm, sessionId, mapId, command(WallKind.SECRET_DOOR, 60, 0, null, 100, 30, undoId));
+
+        assertThat(walls()).filteredOn(w -> w.kind() == WallKind.WALL)
+                .extracting(WallDto::x1, WallDto::y1, WallDto::x2, WallDto::y2, WallDto::bends)
+                .containsExactlyInAnyOrder(tuple(0.0, 0.0, 60.0, 0.0, null),
+                        tuple(100.0, 30.0, 300.0, 100.0, List.of(100.0, 100.0)));
+
+        undoService.restore(gm, sessionId, new RestoreCommand(undoId));
+        assertThat(walls()).contains(before).filteredOn(w -> w.kind() == WallKind.WALL).hasSize(1);
+    }
+
+    @Test
     void aRingIsAWall_butADoorThatBendsOrAPointTwiceOrTooManyAreRefused() {
         wallCommands.addWall(gm, sessionId, mapId,
                 command(WallKind.WALL, 0, 0, List.of(70.0, 0.0, 70.0, 70.0), 0, 0, null));

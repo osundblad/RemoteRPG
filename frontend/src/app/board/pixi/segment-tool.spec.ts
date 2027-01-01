@@ -194,6 +194,45 @@ describe('SegmentTool', () => {
     });
   });
 
+  describe('a door in a wall that bends', () => {
+    // A cave's wall round (300, 300), 100 from it, in 24 lines; it starts on its right
+    const points = Array.from({ length: 25 }, (_, i) => [
+      300 + Math.round(10000 * Math.cos((i * Math.PI) / 12)) / 100,
+      300 + Math.round(10000 * Math.sin((i * Math.PI) / 12)) / 100,
+    ]).flat();
+    const cave = wall({ id: 'c', x1: 400, y1: 300, x2: 400, y2: 300, bends: points.slice(2, -2) });
+    const fromMiddle = (p: { x: number; y: number }) => Math.hypot(p.x - 300, p.y - 300);
+
+    it('has both ends on the wall, and marks the stretch it takes', () => {
+      const { segments, preview } = tool({ tool: 'door' }, renderState({ walls: [cave] }));
+      const commit = vi.fn();
+      const strokes = () =>
+        preview.context.instructions.filter((i) => i.action === 'stroke').length;
+      segments.place(click(328, 404), 17, false, commit);
+      segments.follow(click(265, 400));
+      const marked = strokes();
+      segments.follow(click(265, 200)); // across the cave, to its other side
+      expect(strokes()).toBe(marked - 1);
+      segments.place(click(265, 400), 17, false, commit);
+
+      const [from, to] = commit.mock.calls[0] as { x: number; y: number }[];
+      for (const end of [from, to]) {
+        expect(fromMiddle(end)).toBeGreaterThan(99);
+        expect(fromMiddle(end)).toBeLessThan(100.1);
+      }
+    });
+
+    it('is not drawn to where a wall that goes all round starts, and is free with Alt', () => {
+      const { segments } = tool({ tool: 'door' }, renderState({ walls: [cave] }));
+      const commit = vi.fn();
+      segments.place(click(404, 308), 17, false, commit);
+      segments.place(click(390, 370, { altKey: true }), 17, false, commit);
+      const [from, to] = commit.mock.calls[0] as { x: number; y: number }[];
+      expect(from.y).toBeGreaterThan(306);
+      expect(to).toEqual({ x: 390, y: 370 });
+    });
+  });
+
   it('shows the walls being drawn ending as chosen, a room as one closed line with corners to match', () => {
     const drawnWith = (wallCap: 'BUTT' | 'ROUND' | 'SQUARE') => {
       const { segments, preview } = tool({ tool: 'room-wall', wallCap });

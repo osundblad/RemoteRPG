@@ -5,7 +5,8 @@ import { circleSegments, ellipseSegments, Segment } from '../geometry';
 import { pointsOf } from '../floor-geometry';
 import type { Point } from '../../core/point';
 import { BoardContext, GRID_SIZE } from './board-context';
-import { catchesWallEnds, snapsToGridByDefault } from './tools';
+import { catchesWallEnds, isDoorTool, snapsToGridByDefault } from './tools';
+import { nearestOnWall } from '../freehand-line';
 
 /** Walls snap to half squares so they line up with the grid and with each other. */
 export const WALL_SNAP = GRID_SIZE / 2;
@@ -45,7 +46,8 @@ export type SnapTarget = 'line' | 'wall' | 'floor';
  * Where a line's, wall's or floor's point lands, and what it snapped to other than the grid. Ctrl (Cmd on a Mac) puts
  * it exactly on the end of a nearby line (wall, floor's corner), before any other snapping. A straight wall's or a door's
  * point does so without a key, where the end is nearer than the grid's point ({@link catchesWallEnds}), so that walls
- * off the grid can be joined. Alt flips the tool's snapping to the half-square grid, and catches nothing. A point that is not snapped keeps the line from {@code anchor} horizontal, vertical or at 45° while Shift is held; snapping wins
+ * off the grid can be joined; a door's also anywhere along a wall that bends, which the grid has nothing to do with. Alt
+ * flips the tool's snapping to the half-square grid, and catches nothing. A point that is not snapped keeps the line from {@code anchor} horizontal, vertical or at 45° while Shift is held; snapping wins
  * when both apply.
  */
 export function placedPoint(
@@ -57,11 +59,13 @@ export function placedPoint(
   const { view, viewer } = board;
   const p = view.toBoard(e.global);
   const state = board.state();
+  // Nobody sees where a wall that goes all round starts
+  const walls = (state?.walls ?? []).filter((w) => w.x1 !== w.x2 || w.y1 !== w.y2);
   const endWithin = (radius: number) =>
     nearestLineEnd(
       target,
       {
-        walls: state?.walls ?? [],
+        walls,
         strokes: state?.strokes ?? [],
         floors: state?.floors ?? [],
       },
@@ -83,13 +87,30 @@ export function placedPoint(
       : snapToWallGrid(p, !toGrid, viewer.gridShape);
   const point = { x: view.clampX(placed.x), y: view.clampY(placed.y) };
   if (toGrid && catchesWallEnds(viewer.tool)) {
-    const end = endWithin(Math.min(reach, CATCH_REACH));
+    const near = Math.min(reach, CATCH_REACH);
+    const end = endWithin(near);
+    const bent = isDoorTool(viewer.tool)
+      ? nearestOnWall(
+          (state?.walls ?? []).filter((w) => w.kind === 'WALL' && w.bends?.length),
+          p,
+          near,
+        )
+      : null;
+    if (bent) {
+      const on = end ?? { x: hundredth(bent.x), y: hundredth(bent.y) };
+      return { point: on, snap: on };
+    }
     // An end on the grid's own point is as near as that point: nothing to catch, nor to ring
     if (end && Math.hypot(p.x - end.x, p.y - end.y) < Math.hypot(p.x - point.x, p.y - point.y)) {
       return { point: end, snap: end };
     }
   }
   return { point, snap: null };
+}
+
+/** Two decimals, as the server keeps a wall's points. */
+function hundredth(v: number): number {
+  return Math.round(v * 100) / 100;
 }
 
 /** Rings the point the next one will snap to, on top of whatever the preview shows; {@code unit} is a screen pixel. */
