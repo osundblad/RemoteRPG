@@ -3,13 +3,18 @@ package se.eris.rrpg.remoterpg.store;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentMatchers;
 import org.mockito.InOrder;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.PreparedStatementCallback;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import se.eris.rrpg.remoterpg.domain.GameMap;
 import se.eris.rrpg.remoterpg.domain.Token;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -33,7 +38,7 @@ import static org.mockito.Mockito.when;
 class RowWriterTests {
 
     private final JdbcTemplate jdbc = mock(JdbcTemplate.class);
-    private final RowWriter writer = new RowWriter(jdbc);
+    private final RowWriter writer = new RowWriter(jdbc, Duration.ofSeconds(2));
 
     @BeforeEach
     void inATransaction() {
@@ -43,6 +48,18 @@ class RowWriterTests {
     @AfterEach
     void done() {
         TransactionSynchronizationManager.setActualTransactionActive(false);
+    }
+
+    /** Whatever the server was told, or two seconds when it was told nothing, in milliseconds. */
+    @ParameterizedTest
+    @CsvSource(value = {"PT0.2S, 200", "PT3.999S, 3999", "null, 2000"}, nullValues = "null")
+    void aTransactionWaitsForALockedRowAsLongAsTheSettingSays(Duration lockWait, long milliseconds) {
+        JdbcTemplate database = mock(JdbcTemplate.class);
+
+        new RowWriter(database, new StoreProperties(null, null, null, lockWait)).waitBrieflyForLocks();
+
+        verify(database).execute(eq("set local lock_timeout = " + milliseconds),
+                ArgumentMatchers.<PreparedStatementCallback<Boolean>>any());
     }
 
     /** A token whose id another campaign has: its states, wounds and weapons are that campaign's, and stay. */

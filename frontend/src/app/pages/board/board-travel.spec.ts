@@ -44,6 +44,7 @@ function setup(
     flushSites: vi.fn(),
     typeSite: vi.fn(),
     unsavedOf: vi.fn(() => ({ gmText: 'Wolves' })),
+    heldOf: vi.fn(() => ({ gmText: 'Wolves' })),
     settleUnsaved: vi.fn(),
     allSaved: vi.fn(() => true),
     setSiteHidden: vi.fn(),
@@ -213,6 +214,8 @@ describe('BoardTravel', () => {
     expect(commands.typeSite).toHaveBeenCalledWith('m1', 'weis', { gmText: 'Wolves' });
     expect(travel.unsavedOf('weis')).toEqual({ gmText: 'Wolves' });
     expect(commands.unsavedOf).toHaveBeenCalledWith('m1', 'weis');
+    expect(travel.heldOf('weis')).toEqual({ gmText: 'Wolves' });
+    expect(commands.heldOf).toHaveBeenCalledWith('m1', 'weis');
     commands.allSaved.mockReturnValueOnce(false);
     travel.setSiteHidden('weis', false);
     expect(commands.setSiteHidden).not.toHaveBeenCalled();

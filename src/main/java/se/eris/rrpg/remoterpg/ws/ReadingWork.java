@@ -193,7 +193,13 @@ public final class ReadingWork {
             long beyondLittle = rest - little.takeUpTo(rest);
             boolean plays = plays(beyondLittle > 0);
             if (plays) {
-                rest -= ordinary.takeUpTo(campaign.ordinary.takeUpTo(own.takeUpTo(rest)));
+                long mine = own.takeUpTo(rest);
+                long ofTheCampaigns = campaign.ordinary.takeUpTo(mine);
+                long had = ordinary.takeUpTo(ofTheCampaigns);
+                // What the others had used up is not taken from what is theirs
+                own.giveBack(mine - had);
+                campaign.ordinary.giveBack(ofTheCampaigns - had);
+                rest -= had;
             } else {
                 goesPast(beyondLittle); // so that who only plays from now on counts as such again in time
             }
@@ -290,6 +296,11 @@ public final class ReadingWork {
             long taken = Math.min(work, left);
             left -= taken;
             return taken;
+        }
+
+        /** Gives back work that was taken and not done. */
+        synchronized void giveBack(long work) {
+            left = Math.min(atOnce, left + work);
         }
 
         /** Takes the work, ahead of its time when there is less; how long until its time has come. */

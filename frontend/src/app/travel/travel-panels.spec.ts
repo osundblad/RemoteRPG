@@ -90,6 +90,8 @@ function setup(
     editSite: vi.fn(),
     typeSite: vi.fn(),
     unsavedOf: () => ({ gmText: 'Four bears' }),
+    heldOf: () => null,
+    unsavedWhy: () => 'away',
     settleUnsaved: vi.fn(),
     setSiteHidden: vi.fn(),
     deleteSite: vi.fn(),
@@ -130,6 +132,7 @@ function setup(
   };
   const store = {
     maySaveTexts: () => true,
+    unsavedIds: () => new Set(['cave']),
     boardOfGm: signal(true),
     isGm: signal(true),
     me: signal({ participantId: 'p1', sessionId: 's1' }),
@@ -266,6 +269,7 @@ describe('SiteList', () => {
     const { host, button } = show(SiteList);
     const rows = [...host.querySelectorAll('li')];
     expect(rows.map((r) => r.querySelector('.name')!.textContent)).toEqual(['Bear cave', 'Weis']);
+    expect(rows.map((r) => !!r.querySelector('app-unsaved-mark'))).toEqual([true, false]);
     rows[0].dispatchEvent(new MouseEvent('dblclick'));
     expect(travel.open).toHaveBeenCalledExactlyOnceWith('cave');
     button('Stop hiding Bear cave')!.click();
@@ -370,9 +374,36 @@ describe('SiteWindow', () => {
     const name = host.querySelector<HTMLInputElement>('input[type=text]')!;
     name.value = 'Wolf';
     name.dispatchEvent(new Event('input'));
+    fixture.componentRef.setInput('held', { name: 'Wolf' });
     fixture.componentRef.setInput('site', { ...cave, name: 'Wo' });
     fixture.detectChanges();
     expect(name.value).toBe('Wolf');
+  });
+
+  it('keeps the name another GM gave it after this one emptied it, as its kind is changed', () => {
+    const { fixture, host } = open(true);
+    const name = host.querySelector<HTMLInputElement>('input[type=text]')!;
+    const changed = vi.fn();
+    fixture.componentInstance.changed.subscribe(changed);
+    name.value = '';
+    name.dispatchEvent(new Event('input'));
+    fixture.componentRef.setInput('site', { ...cave, name: 'Theirs' });
+    fixture.detectChanges();
+    expect(name.value).toBe('Theirs');
+    host.querySelector<HTMLButtonElement>('.kinds button[aria-pressed=false]')!.click();
+    expect(changed).toHaveBeenCalledExactlyOnceWith({ type: expect.any(String) });
+  });
+
+  it('keeps the name another GM gave it while the emptied one is not saved, as its kind is changed', () => {
+    const { fixture, host } = open(true);
+    const changed = vi.fn();
+    fixture.componentInstance.changed.subscribe(changed);
+    fixture.componentRef.setInput('unsaved', { name: '' });
+    fixture.componentRef.setInput('site', { ...cave, name: 'Theirs' });
+    fixture.detectChanges();
+    expect(host.querySelector<HTMLInputElement>('input[type=text]')!.value).toBe('');
+    host.querySelector<HTMLButtonElement>('.kinds button[aria-pressed=false]')!.click();
+    expect(changed).toHaveBeenCalledExactlyOnceWith({ type: expect.any(String) });
   });
 
   it('goes to the site’s own map, once it has one', () => {

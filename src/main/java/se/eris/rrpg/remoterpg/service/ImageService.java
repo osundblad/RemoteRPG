@@ -141,7 +141,7 @@ public class ImageService {
                 : readImage(file, size -> limits.requirePictureSize(Limit.PLAYER_PICTURE_BYTES, size));
         String name = shortened(nameFromFilename(file.getOriginalFilename()), limits.of(Limit.PICTURE_NAME_LENGTH));
         if (!actor.isGm()) {
-            requirePlayerRoom(sessionId, upload.data(),
+            requirePlayerRoom(sessionId, upload.data().length,
                     "The campaign's images are full; ask the game master to upload the picture");
         }
         StoredImage image = new StoredImage(sessionId, name, actor.isGm() ? type : ImageType.TOKEN, upload.contentType());
@@ -246,17 +246,14 @@ public class ImageService {
     }
 
     /**
-     * Refuses a player's picture of {@code data} that would take the campaign's images past what players may fill;
-     * bytes the campaign has already take no more room. The transaction takes the campaign's turn (reading it, see
-     * {@code CampaignStore}) until it ends, so uploads at the same time are counted one after the other rather than
-     * each against the same total.
+     * Refuses a player's picture of so many bytes when it would take the campaign's images past what players may fill,
+     * also one the campaign has already: that it has is not for them to know. The transaction takes the campaign's turn
+     * (reading it, see {@code CampaignStore}) until it ends, so uploads at the same time are counted one after the
+     * other rather than each against the same total.
      */
-    void requirePlayerRoom(UUID sessionId, byte[] data, String message) {
+    void requirePlayerRoom(UUID sessionId, int bytes, String message) {
         sessions.require(sessionId);
-        if (imageData.findIdBySessionIdAndSha256(sessionId, ImageData.sha256(data)).isPresent()) {
-            return;
-        }
-        if (imageData.totalSizeBySessionId(sessionId) + data.length > playerCampaignLimitBytes) {
+        if (imageData.totalSizeBySessionId(sessionId) + bytes > playerCampaignLimitBytes) {
             throw Errors.badRequest(message);
         }
     }

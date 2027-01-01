@@ -7,16 +7,19 @@ import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 import se.eris.rrpg.remoterpg.domain.ImageType;
+import se.eris.rrpg.remoterpg.domain.LibraryImage;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.ImageImportResult;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
+import se.eris.rrpg.remoterpg.repository.LibraryImageRepository;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.service.ArchiveService;
 import se.eris.rrpg.remoterpg.service.CampaignMembers;
 import se.eris.rrpg.remoterpg.service.ImageService;
+import se.eris.rrpg.remoterpg.service.LibraryService;
 import se.eris.rrpg.remoterpg.service.SessionService;
 
 import java.io.ByteArrayInputStream;
@@ -51,6 +54,10 @@ class ImageLibraryTests {
     ImageService images;
     @Autowired
     ArchiveService archives;
+    @Autowired
+    LibraryImageRepository libraryImages;
+    @Autowired
+    LibraryService library;
 
     ParticipantPrincipal gm;
     ParticipantPrincipal player;
@@ -109,19 +116,36 @@ class ImageLibraryTests {
         assertThat(images.store(gm, sessionId, upload(picture(9, 3)), ImageType.BACKGROUND)).isNotNull();
     }
 
-    /** Bytes the campaign has already take no more room: a full campaign's picture can be uploaded again. */
+    /** The same bytes are stored once. A full campaign refuses a player's picture whether it has the same or not. */
     @Test
-    void aPictureTheCampaignHasCountsOnce_andCanBeUploadedAgainWhenFull() {
+    void aPictureTheCampaignHasCountsOnce_butIsRefusedAPlayerWhenFull() {
         byte[] first = picture(9, 1);
-        UUID stored = images.store(player, sessionId, upload(first), ImageType.TOKEN);
+        images.store(player, sessionId, upload(first), ImageType.TOKEN);
         images.store(player, sessionId, upload(picture(9, 2)), ImageType.TOKEN);
-        images.store(player, sessionId, new MockMultipartFile("file", "again.png", "image/png", first),
+        images.store(gm, sessionId, new MockMultipartFile("file", "again.png", "image/png", first),
                 ImageType.TOKEN); // the same 9 MB, under another name: 18 MB of the 25 MB still
         images.store(player, sessionId, upload(picture(6, 3)), ImageType.TOKEN); // 24 MB
 
         refused(() -> images.store(player, sessionId, upload(picture(2, 4)), ImageType.TOKEN),
                 HttpStatus.BAD_REQUEST, "images are full");
-        assertThat(images.store(player, sessionId, upload(first), ImageType.TOKEN)).isEqualTo(stored);
+        refused(() -> images.store(player, sessionId, upload(first), ImageType.TOKEN),
+                HttpStatus.BAD_REQUEST, "images are full");
+    }
+
+    /** As an upload is. */
+    @Test
+    void whenFull_aLibraryPictureIsRefusedAPlayerWhetherTheCampaignHasACopyOrNot() {
+        UUID copied = libraryImages.save(new LibraryImage("Lion", "image/png", picture(9, 1), 1, 1, null)).getId();
+        UUID other = libraryImages.save(new LibraryImage("Bear", "image/png", picture(9, 2), 1, 1, null)).getId();
+        UUID copy = library.copyToCampaign(gm, sessionId, copied, ImageType.TOKEN);
+        assertThat(library.copyToCampaign(player, sessionId, copied, ImageType.TOKEN)).isEqualTo(copy);
+        images.store(gm, sessionId, upload(picture(9, 3)), ImageType.TOKEN); // 18 MB of the 25 MB
+
+        for (UUID picture : List.of(copied, other)) {
+            refused(() -> library.copyToCampaign(player, sessionId, picture, ImageType.TOKEN),
+                    HttpStatus.BAD_REQUEST, "images are full");
+        }
+        assertThat(library.copyToCampaign(gm, sessionId, copied, ImageType.TOKEN)).isEqualTo(copy);
     }
 
     private static MockMultipartFile upload(byte[] data) {

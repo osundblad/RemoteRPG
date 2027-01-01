@@ -298,7 +298,7 @@ public class InboundGuard implements ExecutorChannelInterceptor {
     boolean stillHolds(Message<?> command) {
         StompHeaderAccessor accessor = MessageHeaderAccessor.getAccessor(command, StompHeaderAccessor.class);
         return accessor == null || accessor.getUser() == null || Principals.find(accessor.getUser()).isEmpty()
-                || check.forCommand(accessor.getUser()) == ConnectionCheck.Verdict.HOLDS;
+                || check.inTurn(accessor.getUser()) == ConnectionCheck.Verdict.HOLDS;
     }
 
     /**

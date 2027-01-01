@@ -2,6 +2,7 @@ package se.eris.rrpg.remoterpg.service;
 
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -95,6 +96,11 @@ public class LightService {
      * dark.
      */
     private static final Duration MOST_SHINING = Duration.ofSeconds(1);
+    /**
+     * How many more times in a row it is worked out in the background when that was not enough. What was worked out is
+     * kept with the walls, so that each time comes further.
+     */
+    static final int MOST_AGAIN = 3;
 
     /** What the light of a map is worked out from: the map, and the walls, objects and tokens on it. */
     private static final Set<Kind<?>> SHINE = Set.of(Kinds.GAME_MAP, Kinds.WALL, Kinds.MAP_OBJECT, Kinds.TOKEN);
@@ -108,14 +114,27 @@ public class LightService {
     /** The changes to send, one map at a time and merged. */
     private final CoalescingRunner<UUID> updates;
     private final ConcurrentHashMap<UUID, Sent> sent = new ConcurrentHashMap<>();
+    /** {@link #MOST_SHINING}. */
+    private final Duration mostShining;
+    /** How many times the time was not enough for a map, since it last was; no more than one past the most there are. */
+    private final ConcurrentHashMap<UUID, Integer> cutShort = new ConcurrentHashMap<>();
 
     /*
      * The runner is handed this service's method before the constructor ends, but calls it only once a run is asked
      * for, which no one can do before the service is made: the "this" escape javac warns of does no harm.
      */
+    @Autowired
     @SuppressWarnings("this-escape")
     public LightService(GameMapRepository maps, FogService fog, BoardCaches caches, ApplicationEventPublisher events,
                         PlatformTransactionManager transactions, FogThreads threads, PlayState state) {
+        this(maps, fog, caches, events, transactions, threads, state, MOST_SHINING);
+    }
+
+    /** {@code mostShining}: how long the light of a heavy map is worked out. */
+    @SuppressWarnings("this-escape")
+    LightService(GameMapRepository maps, FogService fog, BoardCaches caches, ApplicationEventPublisher events,
+                 PlatformTransactionManager transactions, FogThreads threads, PlayState state, Duration mostShining) {
+        this.mostShining = mostShining;
         this.threads = threads;
         this.maps = maps;
         this.fog = fog;
@@ -170,11 +189,12 @@ public class LightService {
      * The lights that are lit on a map, the cells of its board each shines on, and whether each stands open: with
      * nothing between it and the middle of its own cell. That is asked only of those that walls do not stop, and said
      * of no other. All in the same order. The cells are kept, not the outlines they are from: among very many walls
-     * those have thousands of corners each, and take far longer to draw than the cells to go through.
+     * those have thousands of corners each, and take far longer to draw than the cells to go through. Not {@code whole}
+     * when the time was not enough: then some are left dark.
      */
-    record Shone(List<Shining> lit, List<FogGrid.Patch> cells, List<Boolean> open) {
+    record Shone(List<Shining> lit, List<FogGrid.Patch> cells, List<Boolean> open, boolean whole) {
 
-        private static final Shone NONE = new Shone(List.of(), List.of(), List.of());
+        private static final Shone NONE = new Shone(List.of(), List.of(), List.of(), true);
     }
 
     /**
@@ -198,8 +218,38 @@ public class LightService {
             return shine(map, inBackground, new KeptShone());
         }
         KeptShone kept = rows.view(new ShoneView(map.getId()), KeptShone::new);
-        Shone made = kept.get();
-        return made != null ? made : shine(map, inBackground, kept);
+        Shone made = kept.get(inBackground && goesOn(map.getId()));
+        if (made == null) {
+            made = shine(map, inBackground, kept);
+        }
+        if (!made.whole() && !inBackground && goesOn(map.getId())) {
+            updates.request(map.getId()); // the rest is worked out there, and everybody told
+        }
+        return made;
+    }
+
+    /** Whether the light of a map that the time was not enough for is still worked out further. */
+    private boolean goesOn(UUID mapId) {
+        return cutShort.getOrDefault(mapId, 0) <= MOST_AGAIN;
+    }
+
+    /**
+     * Has the light of a map that the time was not enough for worked out further. A few times in all until the time is
+     * enough: on a map it never is, each change would otherwise cost as many.
+     */
+    private void againIfCutShort(UUID mapId, Shone shone) {
+        if (shone.whole()) {
+            if (!shone.lit().isEmpty()) { // that nothing shines says nothing of the time it takes
+                cutShort.remove(mapId);
+            }
+            return;
+        }
+        int times = cutShort.merge(mapId, 1, (before, _) -> Math.min(before + 1, MOST_AGAIN + 2));
+        if (times <= MOST_AGAIN) {
+            updates.request(mapId);
+        } else if (times == MOST_AGAIN + 1) {
+            log.info("Where the lights of map {} shine takes too long to work out; the rest are left dark", mapId);
+        }
     }
 
     /**
@@ -210,8 +260,10 @@ public class LightService {
 
         private volatile SoftReference<Shone> made = new SoftReference<>(null);
 
-        @Nullable Shone get() {
-            return made.get();
+        /** {@code onlyWhole}: nothing when the time was not enough for it. */
+        @Nullable Shone get(boolean onlyWhole) {
+            Shone shone = made.get();
+            return shone == null || onlyWhole && !shone.whole() ? null : shone;
         }
 
         void keep(Shone shone) {
@@ -246,15 +298,17 @@ public class LightService {
             // A light that stays where it is shines where it did, whatever else moved: kept with the walls.
             List<FogGrid.Patch> cells = FogCalculator.lit(walls, objects, lamps, board, most, memo);
             boolean whole = System.nanoTime() - began <= most.toNanos();
-            Shone shone = new Shone(lit, cells, open);
-            // What is not whole is all there will be once it had the longest time there is.
-            if (whole || most.equals(MOST_SHINING)) {
+            Shone shone = new Shone(lit, cells, open, whole);
+            // What is not whole is all there is for now once it had the longest time there is.
+            if (whole || most.equals(mostShining)) {
                 kept.keep(shone);
             }
             return new FogThreads.Result<>(shone, whole);
         };
-        return inBackground ? threads.inBackground(sessionId, heavy, MOST_SHINING, work, kept::get)
-                : threads.onRequest(sessionId, heavy, MOST_SHINING, work, kept::get);
+        boolean onlyWhole = inBackground && goesOn(map.getId());
+        Supplier<@Nullable Shone> made = () -> kept.get(onlyWhole);
+        return inBackground ? threads.inBackground(sessionId, heavy, mostShining, work, made)
+                : threads.onRequest(sessionId, heavy, mostShining, work, made);
     }
 
     /** Whether the fog is of the map's board as it was read: the board may have been given another size since. */
@@ -341,9 +395,11 @@ public class LightService {
         return updates.idle();
     }
 
-    /** Forgets what was last sent about the maps, which are gone: deleted, or with their campaign. */
+    /** Forgets what is kept of the maps' light and fog, which are gone: deleted, or with their campaign. */
     public void forget(Collection<UUID> mapIds) {
         mapIds.forEach(sent::remove);
+        mapIds.forEach(cutShort::remove);
+        fog.forget(mapIds);
     }
 
     /** Whether what was last sent about the map is kept, to tell what changed when it is next worked out. */
@@ -355,10 +411,12 @@ public class LightService {
         GameMap map = maps.findById(mapId).orElse(null);
         if (map == null) {
             sent.remove(mapId);
+            cutShort.remove(mapId);
             return;
         }
         // The light is worked out once; only the players' is cut to what they know.
         Shone shone = shone(map, true);
+        againIfCutShort(mapId, shone);
         FogContext known = fog.context(mapId);
         List<GlowDto> gm = glows(map, shone, FogContext.disabled(), true);
         List<GlowDto> players = glows(map, shone, known, true);

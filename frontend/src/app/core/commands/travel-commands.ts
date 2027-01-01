@@ -11,8 +11,9 @@ import {
   partyOf,
   firstParty,
 } from '../../travel/parties';
+import { siteKind, siteName } from '../../travel/site-kinds';
 import { BoardState, withTravel } from '../board-state';
-import { BoardStore, EditOf } from '../board.store';
+import { BoardStore, EditOf, siteKey, UnsavedWhy } from '../board.store';
 import { isHexes } from '../hexes';
 import {
   NewTravelMap,
@@ -59,8 +60,13 @@ export type TravelStep =
   | { readonly does: 'join'; readonly characterId: string; readonly partyId: string }
   /** How many seconds a party is behind the in-game time: none once it has waited for it. */
   | { readonly does: 'behind'; readonly partyId: string; readonly behind: number }
-  /** A site as it is to be; null for none. */
-  | { readonly does: 'site'; readonly id: string; readonly site: TravelSite | null }
+  /** A site as it is to be; null for none. With {@code isNew}, one that was never there: others are put back. */
+  | {
+      readonly does: 'site';
+      readonly id: string;
+      readonly site: TravelSite | null;
+      readonly isNew?: true;
+    }
   /**
    * A site put in another hex, or at another place in its own, the rest of it as it is by then; with {@code shows},
    * taking back a move that hid it.
@@ -196,7 +202,10 @@ export class TravelCommands {
         if (!before && !step.site) {
           return null;
         }
-        if (step.site) {
+        if (step.site && step.isNew) {
+          this.change(mapId, { sites: [step.site] });
+          this.store.sendToMap('travel/site/add', step.site, mapId);
+        } else if (step.site) {
           this.saveSite(mapId, step.site);
         }
         this.flushSite(step.id); // so that what waits is not sent after the site is gone
@@ -226,7 +235,7 @@ export class TravelCommands {
   }
 
   /**
-   * Adds a site, or changes what the one with its id is, says and leads to (where it is and whether it is hidden have
+   * Changes what a site is, says and leads to, or puts one back (where it is and whether it is hidden have
    * commands of their own): shown here at once.
    */
   saveSite(mapId: string, site: TravelSite): void {
@@ -249,6 +258,15 @@ export class TravelCommands {
     return this.store.unsavedOf(this.siteKey(mapId, id));
   }
 
+  /** What was typed in it that is not saved yet (see {@link BoardStore.heldOf}). */
+  heldOf(mapId: string, id: string): SiteTexts | null {
+    return this.store.heldOf(this.siteKey(mapId, id));
+  }
+
+  unsavedWhy(mapId: string, id: string): UnsavedWhy {
+    return this.store.unsavedWhy(this.siteKey(mapId, id));
+  }
+
   /** Whether it may be shown to the players from a list: not while they would get another text than was typed. */
   allSaved(mapId: string, id: string): boolean {
     return this.store.allSaved(this.siteKey(mapId, id));
@@ -263,13 +281,16 @@ export class TravelCommands {
   }
 
   private siteKey(mapId: string, id: string): string {
-    return `map/${mapId}/travel/site/${id}`;
+    return siteKey(mapId, id);
   }
 
   private editOf(mapId: string, id: string): EditOf<SiteChange> {
     const on = (board: BoardState) =>
       board.maps.find((m) => m.id === mapId)?.travel?.sites.find((site) => site.id === id);
     return {
+      what: { kind: 'site', id, mapId },
+      name: (site) => siteName(site as TravelSite),
+      unnamed: (site) => siteKind((site as TravelSite).type).name,
       on,
       save: (edit) => {
         const board = this.store.board();

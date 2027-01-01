@@ -3,8 +3,9 @@ import { Observable, of, Subject, throwError } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { boardSession, campaignSnapshot, GM, SentCommand } from '../../../testing/board-session';
 import { NoticeService } from '../../ui/notices';
+import { withNotePosition } from '../board-state';
 import { BoardSnapshot, Note, UpdateNoteCommand } from '../models';
-import { NoteCommands } from './note-commands';
+import { NoteCommands, NoteTexts } from './note-commands';
 
 /** A change of note {@code noteId} to {@code title}. */
 const update = (noteId: string, title: string): UpdateNoteCommand => ({
@@ -337,15 +338,386 @@ describe('NoteCommands', () => {
       expect(updates(sent)).toEqual([expect.objectContaining({ title: 'Tomb' })]);
     });
 
-    it('sends nothing again that was sent before the connection was lost', async () => {
-      const { notes, sent, lose, reconnect } = await away();
-      notes.typeNote('n1', { title: 'Tomb' });
-      notes.leaveNote('n1');
-      lose();
-      sent.length = 0;
+    /** Types in note n1 and leaves it, as the connection is dead without the page knowing. */
+    async function typedInSilence(texts: NoteTexts = { playerText: 'The butler did it.' }) {
+      const table = await away(withNote({ playerText: 'A body.' }));
+      table.notes.typeNote('n1', texts);
+      table.notes.leaveNote('n1');
+      const lost = vi.fn();
+      table.store.lostTexts.subscribe(lost);
+      table.lose();
+      table.sent.length = 0;
+      return { ...table, lost };
+    }
+
+    it('has the GM save a text that the connection lost, and sends nothing of it before', async () => {
+      const { store, notes, sent, lost, reconnect } = await typedInSilence();
       await reconnect();
       vi.advanceTimersByTime(20_000);
       expect(updates(sent)).toEqual([]);
+      expect(notes.unsavedOf('n1')).toEqual({ playerText: 'The butler did it.' });
+      expect(notes.unsavedWhy('n1')).toBe('lost');
+      expect([...store.unsavedIds()]).toEqual(['n1']);
+      expect(lost).toHaveBeenCalledExactlyOnceWith([
+        { kind: 'note', id: 'n1', mapId: 'm1', name: 'Crypt' },
+      ]);
+      expect(asks()).toBe(true);
+
+      notes.settleUnsaved('n1', 'save');
+      expect(updates(sent)).toEqual([
+        expect.objectContaining({ playerText: 'The butler did it.' }),
+      ]);
+      expect(notes.unsavedOf('n1')).toBeNull();
+    });
+
+    it('says nothing of a text that arrived before the connection was lost', async () => {
+      const { notes, lost, serve, reconnect } = await typedInSilence({ title: ' Tomb ' });
+      serve(of(withNote({ title: 'Tomb' }))); // as the server tidies it
+      await reconnect();
+      expect(notes.unsavedOf('n1')).toBeNull();
+      expect(lost).not.toHaveBeenCalled();
+    });
+
+    it('says nothing of a text heard back, whatever another GM makes of it after that', async () => {
+      const { notes, event, lose, serve, reconnect } = await away();
+      notes.typeNote('n1', { title: 'Tomb' });
+      notes.leaveNote('n1');
+      const heard = withNote({ title: 'Tomb' }).maps[0].notes[0];
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: heard });
+      lose();
+      serve(of(withNote({ title: 'Vault' })));
+      await reconnect();
+      expect(notes.unsavedOf('n1')).toBeNull();
+    });
+
+    it('tells when another text took the place of the one before', async () => {
+      const { notes, serve, reconnect } = await typedInSilence();
+      serve(of(withNote({ playerText: 'Two bodies.' })));
+      await reconnect();
+      expect(notes.unsavedOf('n1')).toEqual({ playerText: 'The butler did it.' });
+      expect(notes.unsavedWhy('n1')).toBe('changed');
+    });
+
+    it('keeps what was typed last, over what was lost before it', async () => {
+      const { notes, reconnect } = await typedInSilence({ playerText: 'The', gmText: 'Lies' });
+      notes.typeNote('n1', { playerText: 'The butler' });
+      await reconnect();
+      expect(notes.unsavedOf('n1')).toEqual({ playerText: 'The butler', gmText: 'Lies' });
+    });
+
+    it('takes back that a text was lost when it was only late', async () => {
+      const { notes, event, reconnect } = await typedInSilence();
+      await reconnect();
+      const late = withNote({ playerText: 'The butler did it.' }).maps[0].notes[0];
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: late });
+      TestBed.tick();
+      expect(notes.unsavedOf('n1')).toBeNull();
+    });
+
+    it('keeps a late text as not saved until the board has it, as the window is filled from that', async () => {
+      const { store, notes, event, serve, refuse, reconnect } = await typedInSilence();
+      await reconnect();
+      const loading = new Subject<BoardSnapshot>();
+      serve(loading);
+      refuse('No'); // loads the board again
+      const late = withNote({ playerText: 'The butler did it.' });
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: late.maps[0].notes[0] });
+      TestBed.tick();
+      expect(notes.unsavedOf('n1')).not.toBeNull();
+      loading.next(late);
+      loading.complete();
+      await vi.advanceTimersByTimeAsync(0);
+      TestBed.tick();
+      expect(notes.unsavedOf('n1')).toBeNull();
+      expect(store.activeMap()!.notes[0].playerText).toBe('The butler did it.');
+    });
+
+    it.each([
+      ['lost', typedInSilence],
+      [
+        'typed while away',
+        async () => {
+          const table = await away(withNote({ playerText: 'A body.' }));
+          table.lose();
+          table.notes.typeNote('n1', { playerText: 'The butler did it.' });
+          return table;
+        },
+      ],
+    ])('tells when another GM changes the text after it was %s', async (_, begin) => {
+      const { notes, event, reconnect, serve } = await begin();
+      serve(of(withNote({ playerText: 'A body.' })));
+      await reconnect();
+      expect(notes.unsavedWhy('n1')).not.toBe('changed');
+      const theirs = withNote({ playerText: 'Two bodies.' }).maps[0].notes[0];
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: theirs });
+      expect(notes.unsavedWhy('n1')).toBe('changed');
+    });
+
+    it('tells when another GM changed the text while it was typed', async () => {
+      const { notes, event, lose, reconnect, serve } = await away(withNote({ gmText: 'A' }));
+      notes.typeNote('n1', { gmText: 'AB' });
+      const theirs = withNote({ gmText: 'Theirs' });
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: theirs.maps[0].notes[0] });
+      notes.leaveNote('n1');
+      lose();
+      serve(of(theirs));
+      await reconnect();
+      expect(notes.unsavedWhy('n1')).toBe('changed');
+    });
+
+    it('still has the GM save what is typed through the text that is saved', async () => {
+      const { store, notes, sent, serve, reconnect } = await typedInSilence();
+      serve(of(withNote({ playerText: '', revealed: true })));
+      await reconnect();
+      TestBed.tick();
+      for (const playerText of ['', 'Secret']) {
+        notes.typeNote('n1', { playerText });
+        store.updateBoard((board) => withNotePosition(board, 'm1', 'other', 1, 1)); // play goes on
+        TestBed.tick();
+      }
+      notes.leaveNote('n1');
+      vi.advanceTimersByTime(20_000);
+      expect(updates(sent)).toEqual([]);
+      expect(notes.unsavedOf('n1')).toEqual({ playerText: 'Secret' });
+    });
+
+    it('still has the GM save it when the note is moved as the text is like the saved one', async () => {
+      const { store, notes, serve, reconnect } = await typedInSilence();
+      serve(of(withNote({ playerText: '' })));
+      await reconnect();
+      TestBed.tick();
+      notes.typeNote('n1', { playerText: '' });
+      store.updateBoard((board) => withNotePosition(board, 'm1', 'n1', 1, 1));
+      TestBed.tick();
+      expect(notes.unsavedOf('n1')).toEqual({ playerText: '' });
+    });
+
+    it('says when a text the GM discarded was saved after all', async () => {
+      const { store, notes, event, reconnect } = await typedInSilence();
+      const said = vi.fn();
+      store.lateTexts.subscribe(said);
+      await reconnect();
+      notes.settleUnsaved('n1', 'discard');
+      const late = withNote({ playerText: 'The butler did it.' }).maps[0].notes[0];
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: late });
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: late });
+      const note = { kind: 'note', id: 'n1', mapId: 'm1', name: 'Crypt' };
+      expect(said).toHaveBeenCalledExactlyOnceWith(note);
+    });
+
+    it.each([{ gmText: 'Y' }, { playerText: 'XY' }])(
+      'says so too when the GM typed on before discarding: %j',
+      async (since) => {
+        const { store, notes, event, refuse } = await away(withNote({ playerText: 'A body.' }));
+        const said = vi.fn();
+        store.lateTexts.subscribe(said);
+        notes.typeNote('n1', { playerText: 'X' });
+        notes.leaveNote('n1');
+        notes.typeNote('n1', since);
+        refuse('A token cannot go there');
+        await vi.advanceTimersByTimeAsync(0);
+        notes.settleUnsaved('n1', 'discard');
+        const late = withNote({ playerText: 'X' }).maps[0].notes[0];
+        event({ type: 'NOTE_UPDATED', mapId: 'm1', note: late });
+        expect(said).toHaveBeenCalledOnce();
+      },
+    );
+
+    it('lets go of a name that was only late, as the server tidied it', async () => {
+      const { notes, event, refuse } = await away();
+      notes.typeNote('n1', { title: '' });
+      notes.leaveNote('n1');
+      refuse('A token cannot go there');
+      await vi.advanceTimersByTimeAsync(0);
+      TestBed.tick();
+      expect(notes.unsavedOf('n1')).toEqual({ title: '' });
+      const [note] = withNote({ title: 'Note' }).maps[0].notes;
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note });
+      TestBed.tick();
+      expect(notes.unsavedOf('n1')).toBeNull();
+    });
+
+    it('says when what a refused text was in is gone', async () => {
+      const { notes, refuse, serve, told } = await away();
+      notes.typeNote('n1', { playerText: 'X' });
+      notes.leaveNote('n1');
+      const board = withNote({});
+      serve(of({ ...board, maps: [{ ...board.maps[0], notes: [] }, board.maps[1]] }));
+      refuse('Note not found');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(told).toHaveBeenCalledWith(expect.stringContaining('no longer there'));
+    });
+
+    it('gives way to the name another GM gave it while this one had it empty', async () => {
+      const { notes, sent, event } = await away(withNote({ title: 'Crypt' }));
+      notes.typeNote('n1', { title: '', gmText: 'A ghoul.' });
+      const [note] = withNote({ title: 'Theirs' }).maps[0].notes;
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note });
+      sent.length = 0;
+      notes.leaveNote('n1');
+      expect(updates(sent)).toEqual([
+        expect.objectContaining({ title: 'Theirs', gmText: 'A ghoul.' }),
+      ]);
+      vi.advanceTimersByTime(1000);
+      sent.length = 0;
+      notes.typeNote('n1', { title: '' }); // nobody named it since: it is to have none
+      notes.leaveNote('n1');
+      expect(updates(sent)).toEqual([expect.objectContaining({ title: '' })]);
+    });
+
+    it('stays empty when only an older name of this GM came back', async () => {
+      const { notes, sent, event } = await away(withNote({ title: 'Crypt' }));
+      for (const title of ['A', 'B', '']) {
+        notes.typeNote('n1', { title });
+        if (title) {
+          notes.leaveNote('n1');
+          vi.advanceTimersByTime(1000);
+        }
+      }
+      const [note] = withNote({ title: 'A' }).maps[0].notes;
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note });
+      sent.length = 0;
+      notes.leaveNote('n1');
+      expect(updates(sent)).toEqual([expect.objectContaining({ title: '' })]);
+    });
+
+    it('tells of the text of a note whose deletion was lost too, and of none that is deleted', async () => {
+      const { notes, reconnect, lose, serve, told } = await away(withNote({ playerText: 'A' }));
+      notes.typeNote('n1', { playerText: 'The butler did it.' });
+      notes.removeNote('n1'); // neither arrives
+      lose();
+      await reconnect();
+      expect(notes.unsavedOf('n1')).toEqual({ playerText: 'The butler did it.' });
+      notes.removeNote('n1');
+      told.mockClear();
+      const without = withNote({});
+      serve(of({ ...without, maps: [{ ...without.maps[0], notes: [] }, without.maps[1]] }));
+      lose();
+      await reconnect();
+      TestBed.tick();
+      expect(notes.unsavedOf('n1')).toBeNull();
+      expect(told).not.toHaveBeenCalled();
+    });
+
+    it('takes no click on a board from before the connection dropped', async () => {
+      const { notes, sent, lose, reconnect, serve } = await away(withNote({ playerText: 'Old' }));
+      lose();
+      const loading = new Subject<BoardSnapshot>();
+      serve(loading);
+      await reconnect();
+      sent.length = 0;
+      notes.updateNote({ noteId: 'n1', revealed: true });
+      expect(updates(sent)).toEqual([]);
+      loading.next(withNote({ playerText: 'Theirs' }));
+      loading.complete();
+      await vi.advanceTimersByTimeAsync(0);
+      notes.updateNote({ noteId: 'n1', revealed: true });
+      expect(updates(sent)).toEqual([
+        expect.objectContaining({ playerText: 'Theirs', revealed: true }),
+      ]);
+    });
+
+    it('says that a text may be lost as the GM leaves before the board of the GM was here', async () => {
+      const { store, told, reconnect } = await typedInSilence();
+      store.setViewAsPlayers(true);
+      await reconnect();
+      told.mockClear();
+      store.goHome();
+      expect(told).toHaveBeenCalledWith(expect.stringContaining('was not saved'));
+    });
+
+    it('holds what is typed until the server has it', async () => {
+      const { notes, event } = await away();
+      const gmText = 'A ghoul.';
+      notes.typeNote('n1', { gmText });
+      expect(notes.heldOf('n1')).toEqual({ gmText });
+      notes.leaveNote('n1');
+      expect(notes.heldOf('n1')).toEqual({ gmText });
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: withNote({ gmText }).maps[0].notes[0] });
+      expect(notes.heldOf('n1')).toBeNull();
+    });
+
+    it('tells when another GM changes what was being typed as another text was refused', async () => {
+      const { notes, event, refuse } = await away(withNote({ gmText: 'A' }));
+      notes.typeNote('n1', { playerText: 'Too long' });
+      notes.leaveNote('n1');
+      notes.typeNote('n1', { gmText: 'AB' });
+      refuse('Note text is too long');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(notes.unsavedOf('n1')).toEqual({ playerText: 'Too long', gmText: 'AB' });
+      expect(notes.unsavedWhy('n1')).toBe('refused');
+      const [theirs] = withNote({ gmText: 'Theirs' }).maps[0].notes;
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: theirs });
+      expect(notes.unsavedWhy('n1')).toBe('changed');
+    });
+
+    it('takes back that a text was refused when something else was, and the text only late', async () => {
+      const { notes, event, refuse } = await away(withNote({ playerText: 'A body.' }));
+      const playerText = 'The butler did it.';
+      notes.typeNote('n1', { playerText });
+      notes.leaveNote('n1');
+      refuse('A token cannot go there');
+      await vi.advanceTimersByTimeAsync(0);
+      TestBed.tick();
+      expect(notes.unsavedWhy('n1')).toBe('refused');
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note: withNote({ playerText }).maps[0].notes[0] });
+      TestBed.tick();
+      expect(notes.unsavedOf('n1')).toBeNull();
+      expect(notes.heldOf('n1')).toBeNull();
+    });
+
+    it('finds a lost text though something was refused just before the connection dropped', async () => {
+      const { notes, refuse, lose, reconnect, serve } = await away();
+      notes.typeNote('n1', { playerText: 'The butler did it.' });
+      notes.leaveNote('n1');
+      serve(new Subject<BoardSnapshot>());
+      refuse('No');
+      lose();
+      serve(of(withNote({})));
+      await reconnect();
+      expect(notes.unsavedOf('n1')).toEqual({ playerText: 'The butler did it.' });
+    });
+
+    it('finds a lost text though a command was refused before the board of the GM was here', async () => {
+      const { store, notes, refuse, reconnect } = await typedInSilence();
+      store.setViewAsPlayers(true);
+      await reconnect();
+      refuse('No');
+      await vi.advanceTimersByTimeAsync(0);
+      store.setViewAsPlayers(false);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(notes.unsavedWhy('n1')).toBe('lost');
+    });
+
+    it('has the GM save or discard a text the server refused, and does not tell it is lost when the connection drops later', async () => {
+      const { notes, refuse, lose, reconnect } = await away();
+      notes.typeNote('n1', { playerText: 'Too long' });
+      notes.leaveNote('n1');
+      refuse('Note text is too long');
+      await vi.advanceTimersByTimeAsync(0);
+      lose();
+      await reconnect();
+      expect(notes.unsavedOf('n1')).toEqual({ playerText: 'Too long' });
+      expect(notes.unsavedWhy('n1')).toBe('refused');
+    });
+
+    it('finds a lost text once the GM is back from the Player view', async () => {
+      const { store, notes, reconnect } = await typedInSilence();
+      store.setViewAsPlayers(true);
+      await reconnect();
+      expect(notes.unsavedOf('n1')).toBeNull();
+      store.setViewAsPlayers(false);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(notes.unsavedWhy('n1')).toBe('lost');
+    });
+
+    it('tells when the note of a text that may be lost is gone', async () => {
+      const { notes, told, serve, lost, reconnect } = await typedInSilence();
+      const board = campaignSnapshot();
+      serve(of({ ...board, maps: board.maps.map((m) => ({ ...m, notes: [] })) }));
+      await reconnect();
+      expect(told).toHaveBeenLastCalledWith(expect.stringContaining('no longer there'));
+      expect(lost).not.toHaveBeenCalled();
       expect(notes.unsavedOf('n1')).toBeNull();
     });
 

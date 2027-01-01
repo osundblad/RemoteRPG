@@ -19,7 +19,8 @@ import java.util.concurrent.ConcurrentMap;
  * The ids of the sites taken off the travel maps lately, by map. A GM puts a site back by saving it again with its id,
  * so until it is too late for that no other map may take the id: the players know it, and one of them may be the GM of
  * another campaign. How long its texts were is kept too, as it may come back with them when less is taken by then
- * ({@link Limits}), whether it was hidden from the players, and whether they knew of it. Kept in this server's memory only (see "One instance" in CLAUDE.md).
+ * ({@link Limits}), whether it was hidden from the players, and whether they knew of it. Kept in this server's memory
+ * only (see "One instance" in CLAUDE.md).
  */
 @Component
 class RemovedSites {
@@ -66,16 +67,14 @@ class RemovedSites {
         return site == null ? SiteLengths.NONE : site.lengths();
     }
 
-    /** Whether the site was hidden from the players when it was taken off this map. */
-    boolean wasHidden(UUID mapId, UUID siteId) {
+    /**
+     * Whether the site, taken off this map and now put back in a hex the players have explored or not, is theirs to know
+     * of again: it was not hidden, and where they would see it at once they knew it. Never one taken off long ago, as
+     * nobody here knows any more whether it was hidden.
+     */
+    boolean mayBeShownAgain(UUID mapId, UUID siteId, boolean explored) {
         Removed site = byMap.getOrDefault(mapId, Map.of()).get(siteId);
-        return site != null && site.hidden();
-    }
-
-    /** Whether the players knew of the site when it was taken off this map. */
-    boolean wasKnown(UUID mapId, UUID siteId) {
-        Removed site = byMap.getOrDefault(mapId, Map.of()).get(siteId);
-        return site != null && site.known();
+        return site != null && !site.hidden() && (site.known() || !explored);
     }
 
     /** Whether the site was taken off this map, and can be put back. */

@@ -7,7 +7,7 @@ import {
   signal,
   untracked,
 } from '@angular/core';
-import { BoardStore } from '../../core/board.store';
+import { BoardStore, UnsavedWhy } from '../../core/board.store';
 import { CampaignImages } from '../../core/commands/campaign-images';
 import { durationText } from '../../core/game-time';
 import { imageSize, imageSizeFromUrl } from '../../core/commands/map-commands';
@@ -458,6 +458,7 @@ export class BoardTravel {
         hidden: Land.of(travel).isExplored(hex),
         localMapId: null,
       },
+      isNew: true,
     });
     this.newSiteId.set(id);
     this.open(id);
@@ -500,6 +501,10 @@ export class BoardTravel {
     this.bringToFront(id);
   }
 
+  isOpen(id: string): boolean {
+    return this.openIds().includes(id);
+  }
+
   close(id: string): void {
     this.commands.flushSite(id);
     this.openIds.update((ids) => ids.filter((open) => open !== id));
@@ -526,6 +531,16 @@ export class BoardTravel {
   unsavedOf(id: string): SiteTexts | null {
     const mapId = this.store.activeMapId();
     return mapId ? this.commands.unsavedOf(mapId, id) : null;
+  }
+
+  /** What was typed in it that is not saved yet (see {@link BoardStore.heldOf}). */
+  heldOf(id: string): SiteTexts | null {
+    const mapId = this.store.activeMapId();
+    return mapId ? this.commands.heldOf(mapId, id) : null;
+  }
+
+  unsavedWhy(id: string): UnsavedWhy {
+    return this.commands.unsavedWhy(this.store.activeMapId() ?? '', id);
   }
 
   settleUnsaved(id: string, settled: Settled): void {

@@ -368,6 +368,8 @@ class StompRoutesTests {
                     error("That can only be done on a travel map")),
             new Command(MAP + "/travel/site", "{\"id\":\"{new}\",\"hex\":0,\"type\":\"CAVE\",\"hidden\":true}",
                     error("That can only be done on a travel map")),
+            new Command(MAP + "/travel/site/add", "{\"id\":\"{new}\",\"hex\":0,\"type\":\"CAVE\",\"hidden\":true}",
+                    error("That can only be done on a travel map")),
             new Command(MAP + "/travel/site/move", "{\"siteId\":\"{new}\",\"hex\":1,\"place\":2,\"unhide\":false}",
                     error("That can only be done on a travel map")),
             new Command(MAP + "/travel/site/hidden", "{\"siteId\":\"{new}\",\"hidden\":true}",
@@ -410,7 +412,8 @@ class StompRoutesTests {
             "combat/previous", "combat/new-round", "combat/move", "combat/add", "combat/remove", "combat/group",
             "combat/split", "combat/card", "template/clear", "safety/got", "travel/paint", "travel/explore", "travel/party",
             "travel/party-look", "travel/party/add", "travel/party/remove", "travel/party/member",
-            "travel/party/hidden", "travel/party/behind", "travel/picture", "travel/rules", "travel/site", "travel/site/move",
+            "travel/party/hidden", "travel/party/behind", "travel/picture", "travel/rules", "travel/site",
+            "travel/site/add", "travel/site/move",
             "travel/site/hidden", "travel/site/remove");
 
     private static final String GM_ONLY_REFUSAL = "Only the game master can do that";
@@ -510,7 +513,7 @@ class StompRoutesTests {
     void everyDestinationIsKnown_noneLost() {
         assertThat(destinations()).containsExactlyInAnyOrderElementsOf(COMMANDS.stream()
                 .map(Command::destination).toList());
-        assertThat(COMMANDS).hasSize(141);
+        assertThat(COMMANDS).hasSize(142);
         assertThat(GM_ONLY).allSatisfy(command -> assertThat(COMMANDS).map(StompRoutesTests::shortName)
                 .contains(command));
     }
@@ -659,7 +662,8 @@ class StompRoutesTests {
 
     /**
      * Commands that wait for the campaign's turn while their senders are removed, or made a player from a game master:
-     * neither is carried out once the turn is free, and the campaign goes on.
+     * neither is carried out once the turn is free, and the campaign goes on. Nor do those behind them wait on for ever,
+     * or the connections stayed counted.
      */
     @Test
     void aCommandWaitingWhileItsSenderIsRemovedOrDemotedIsDropped() {
@@ -679,7 +683,9 @@ class StompRoutesTests {
         order.lock(board.campaign);
         try {
             player.send(board.command("roll"), "{\"notation\":\"1d6\",\"hidden\":false}");
+            player.send(board.command("roll"), "{\"notation\":\"1d6\",\"hidden\":false}");
             coGm.send(board.mapCommand("rename"), "{\"name\":\"Never renamed\"}");
+            coGm.send(board.mapCommand("rename"), "{\"name\":\"Nor to this\"}");
             members.removeParticipant(board.gmLogin, null, board.campaign, pat.participantId());
             sockets.close(pat.participantId());
             members.setRole(board.gmLogin, null, board.campaign, kim.participantId(), Role.PLAYER);
@@ -691,6 +697,8 @@ class StompRoutesTests {
         }
 
         await().atMost(WAIT).until(() -> playersWaiting.waiting() == 0 && coGmsWaiting.waiting() == 0);
+        await().atMost(WAIT).until(() -> !guard.keepsSubscriptionsOf(coGm.getId())
+                && !guard.keepsSubscriptionsOf(player.getId()));
         assertThat(board.gm.sync()).map(Frame::eventType).doesNotContain("ROLLED", "MAP_UPDATED");
         assertThat(board.snapshot().maps().getFirst().name()).isEqualTo(name);
         board.gm.command(board.mapCommand("rename"), "{\"name\":\"Goes on\"}", "MAP_UPDATED");

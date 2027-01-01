@@ -1,7 +1,8 @@
 import { inject, Injectable } from '@angular/core';
 import { BoardState, withMap, withNotePosition } from '../board-state';
 import { AddNoteCommand, Note, UpdateNoteCommand } from '../models';
-import { BoardStore, EditOf } from '../board.store';
+import { UNNAMED_NOTE } from '../sent-texts';
+import { BoardStore, EditOf, noteKey, UnsavedWhy } from '../board.store';
 
 /** A note is sent at most this often, but always with the last change. */
 const NOTE_THROTTLE_MS = 400;
@@ -88,6 +89,15 @@ export class NoteCommands {
     return this.store.unsavedOf(this.keyOf(this.store.activeMap()?.id, noteId));
   }
 
+  /** What was typed in it that is not saved yet (see {@link BoardStore.heldOf}). */
+  heldOf(noteId: string): NoteTexts | null {
+    return this.store.heldOf(this.keyOf(this.store.activeMap()?.id, noteId));
+  }
+
+  unsavedWhy(noteId: string): UnsavedWhy {
+    return this.store.unsavedWhy(this.keyOf(this.store.activeMap()?.id, noteId));
+  }
+
   /** Whether it may be shown to the players from a list: not while they would get another text than was typed. */
   allSaved(noteId: string): boolean {
     return this.store.allSaved(this.keyOf(this.store.activeMap()?.id, noteId));
@@ -102,13 +112,16 @@ export class NoteCommands {
   }
 
   private keyOf(mapId: string | undefined, noteId: string): string {
-    return `map/${mapId}/note/update/${noteId}`;
+    return noteKey(mapId, noteId);
   }
 
   private editOf(mapId: string, noteId: string): EditOf<NoteChange> {
     const on = (board: BoardState) =>
       board.maps.find((m) => m.id === mapId)?.notes.find((n) => n.id === noteId);
     return {
+      what: { kind: 'note', id: noteId, mapId },
+      name: (note) => (note as Note).title.trim() || 'Untitled note',
+      unnamed: () => UNNAMED_NOTE,
       on,
       save: (edit) => {
         const board = this.store.board();

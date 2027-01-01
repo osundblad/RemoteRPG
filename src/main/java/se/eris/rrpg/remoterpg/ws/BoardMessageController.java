@@ -827,6 +827,12 @@ public class BoardMessageController {
         publisher.publish(sessionId, travelMaps.saveSite(actor, sessionId, mapId, site));
     }
 
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/site/add")
+    public void addSite(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                        @Payload TravelSiteDto site, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, travelMaps.addSite(actor, sessionId, mapId, site));
+    }
+
     @MessageMapping("/session/{sessionId}/map/{mapId}/travel/site/move")
     public void moveSite(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                          @Payload MoveSiteCommand cmd, ParticipantPrincipal actor) {
@@ -1396,6 +1402,11 @@ public class BoardMessageController {
     @MessageExceptionHandler(Exception.class)
     @SendToUser(destinations = "/queue/errors", broadcast = false)
     public @NonNull ErrorMessage onError(Exception e) {
+        return answerTo(e);
+    }
+
+    /** What the sender of a command that failed is told, also of one that failed before it came here. */
+    static @NonNull ErrorMessage answerTo(Exception e) {
         if (DatabaseAway.gaveNoConnection(e)) {
             log.debug("A board command needs the database, which is away"); // DatabaseWatch logs the outage
             return new ErrorMessage(503, DatabaseAway.CANNOT_SAVE);

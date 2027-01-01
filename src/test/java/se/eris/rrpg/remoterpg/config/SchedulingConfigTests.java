@@ -43,7 +43,7 @@ class SchedulingConfigTests {
         try (AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext()) {
             context.register(SchedulingConfig.class);
             context.registerBean(UnsavedCampaigns.class, () -> new UnsavedCampaigns(writes,
-                    mock(ApplicationEventPublisher.class), new StoreProperties(null, null, null)));
+                    mock(ApplicationEventPublisher.class), new StoreProperties(null, null, null, null)));
             context.registerBean(OutageNotices.class, () -> new OutageNotices(mock(DatabaseWatch.class),
                     mock(UnsavedCampaigns.class), mock(Users.class), telegram, ""));
             context.refresh();

@@ -105,7 +105,7 @@ public class DelayedWrites implements SmartLifecycle {
     static final int ISOLATE_AFTER = 3;
     /**
      * How long a commit waits for the campaign's changes that are being written just then, holding the campaign's turn;
-     * longer than their transaction waits for a row another has locked ({@link RowWriter#LOCK_WAITS_MS}), but not for
+     * longer than their transaction waits for a row another has locked ({@link StoreProperties#lockWait}), but not for
      * a database that does not answer: everybody's changes to the campaign wait meanwhile.
      */
     static final long COMMIT_WAITS_MS = 4_000;

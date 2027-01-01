@@ -468,6 +468,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
               }
               <app-note-list
                 [notes]="notes()"
+                [unsaved]="unsavedIds()"
                 [isGm]="isGm()"
                 (opened)="noteOpened.emit($event)"
                 (revealChange)="noteRevealChange.emit($event)"
@@ -480,6 +481,7 @@ export const TOOL_SECTIONS: Record<ToolSection, StripSection<ToolSection>> = {
                 [handouts]="handouts()"
                 [isGm]="isGm()"
                 [unread]="unreadHandouts()"
+                [unsaved]="unsavedIds()"
                 (opened)="handoutOpened.emit($event)"
                 (added)="handoutAdded.emit()"
                 (revealChange)="handoutRevealChange.emit($event)"
@@ -704,6 +706,8 @@ export class BoardToolbar {
   readonly handouts = input<readonly Handout[]>([]);
   /** Player: the handouts not read yet, counted on the Handouts icon. */
   readonly unreadHandouts = input<ReadonlySet<string>>(new Set());
+  /** GM: the ids of the notes and handouts with a text that is not saved. */
+  readonly unsavedIds = input<ReadonlySet<string>>(new Set());
   /** A handout of the list was clicked (or Enter pressed on it): open its window. */
   readonly handoutOpened = output<string>();
   /** GM: Add handout was pressed. */

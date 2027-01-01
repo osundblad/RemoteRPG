@@ -32,7 +32,7 @@ import static org.mockito.Mockito.when;
 class TableRefreshesTests {
 
     private final SimpleAsyncTaskExecutor executor = new SimpleAsyncTaskExecutor("test-refresh-");
-    private final TableRefreshes refreshes = new TableRefreshes(executor, Duration.ofMillis(1));
+    private final TableRefreshes refreshes = new TableRefreshes(executor, Duration.ofMillis(1), TableRefreshes.LONGEST_STOP);
     private final List<UUID> refreshed = new CopyOnWriteArrayList<>();
     private final UUID project = UUID.randomUUID();
 
@@ -107,7 +107,7 @@ class TableRefreshesTests {
     void whatCannotBeBegunIsForgotten() {
         TableRefreshes full = new TableRefreshes(_ -> {
             throw new TaskRejectedException("stopping");
-        }, Duration.ofMillis(1));
+        }, Duration.ofMillis(1), TableRefreshes.LONGEST_STOP);
 
         assertThatThrownBy(() -> full.changed(project, refreshed::add)).isInstanceOf(TaskRejectedException.class);
         assertThat(full.projects()).isZero();
@@ -115,7 +115,7 @@ class TableRefreshesTests {
 
     @Test
     void whatChangedWhileItRestedIsGoneThroughWhenTheServerStops() {
-        TableRefreshes resting = new TableRefreshes(executor, Duration.ofMinutes(1));
+        TableRefreshes resting = new TableRefreshes(executor, Duration.ofMinutes(1), TableRefreshes.LONGEST_STOP);
         resting.changed(project, refreshed::add);
         await().until(() -> refreshed.size() == 1);
 
@@ -129,21 +129,23 @@ class TableRefreshesTests {
     @Test
     void aStopDoesNotWaitLongForAProjectThatTakesLong() {
         CountDownLatch goOn = new CountDownLatch(1);
-        refreshes.changed(project, _ -> awaited(goOn));
+        Duration longest = Duration.ofMillis(300);
+        TableRefreshes stopped = new TableRefreshes(executor, Duration.ofMillis(1), longest);
+        stopped.changed(project, _ -> awaited(goOn));
         long from = System.nanoTime();
 
-        refreshes.stop();
+        stopped.stop();
 
         assertThat(Duration.ofNanos(System.nanoTime() - from))
-                .isBetween(TableRefreshes.LONGEST_STOP.minusMillis(100), TableRefreshes.LONGEST_STOP.plusSeconds(5));
+                .isBetween(longest.minusMillis(100), longest.plusSeconds(2));
         goOn.countDown();
-        await().until(() -> refreshes.projects() == 0);
+        await().until(() -> stopped.projects() == 0);
     }
 
     /** As a test's context does that is paused while another's is used. */
     @Test
     void projectsRestAgainAfterANewStart() throws Exception {
-        TableRefreshes resting = new TableRefreshes(executor, Duration.ofMinutes(1));
+        TableRefreshes resting = new TableRefreshes(executor, Duration.ofMinutes(1), TableRefreshes.LONGEST_STOP);
         resting.start();
         resting.stop();
         assertThat(resting.isRunning()).isFalse();
