@@ -66,6 +66,7 @@ import { CombatTracker } from './combat-tracker';
 import { KeptTokenListChoices, NONE_GAINED, NpcFilter } from './token-list-choices';
 import { valueOf } from '../../ui/dom-events';
 import { RetryingPicture } from '../../ui/retrying-picture';
+import { SteadyDoubleClick } from '../../ui/steady-double-click';
 import { NUMBERED_ORDER } from '../../core/name-order';
 
 let nextListId = 0;
@@ -114,6 +115,7 @@ const NPC_FILTER_TEXTS: Readonly<
 @Component({
   selector: 'app-token-list',
   imports: [
+    SteadyDoubleClick,
     ClickOnce,
     CombatStart,
     CombatTracker,
@@ -373,7 +375,7 @@ const NPC_FILTER_TEXTS: Readonly<
                       [title]="centerTitle(t.label, centerKey())"
                       [attr.aria-keyshortcuts]="centerKeys(centerKey())"
                       (click)="actions.pickToken(t)"
-                      (dblclick)="actions.centerToken(t)"
+                      (appSteadyDoubleClick)="actions.centerToken(t)"
                     >
                       @if (!shown) {
                         <span class="swatch-wrap">
