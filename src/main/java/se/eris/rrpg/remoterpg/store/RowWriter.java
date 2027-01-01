@@ -3,6 +3,7 @@ package se.eris.rrpg.remoterpg.store;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.PreparedStatementCallback;
@@ -12,6 +13,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.Savepoint;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -31,13 +33,18 @@ import java.util.UUID;
 @Component
 public class RowWriter {
 
-    /** How long a transaction that writes the play state waits for a row another transaction has locked. */
-    static final long LOCK_WAITS_MS = 2_000;
-
     private final JdbcTemplate jdbc;
+    /** How long a transaction that writes the play state waits for a row another transaction has locked. */
+    private final long lockWaitMs;
 
-    public RowWriter(JdbcTemplate jdbc) {
+    @Autowired
+    public RowWriter(JdbcTemplate jdbc, StoreProperties properties) {
+        this(jdbc, properties.lockWait());
+    }
+
+    RowWriter(JdbcTemplate jdbc, Duration lockWait) {
         this.jdbc = jdbc;
+        this.lockWaitMs = lockWait.toMillis();
     }
 
     /**
@@ -165,11 +172,12 @@ public class RowWriter {
     }
 
     /**
-     * From here on the transaction under way waits for a row another has locked only for {@link #LOCK_WAITS_MS}, then
-     * it fails: the caller holds up others meanwhile (its campaign's writing, or its turn).
+     * From here on the transaction under way waits for a row another has locked only for
+     * {@link StoreProperties#lockWait}, then it fails: the caller holds up others meanwhile (its campaign's writing, or
+     * its turn).
      */
     public void waitBrieflyForLocks() {
-        jdbc.execute("set local lock_timeout = " + LOCK_WAITS_MS,
+        jdbc.execute("set local lock_timeout = " + lockWaitMs,
                 (PreparedStatementCallback<Boolean>) PreparedStatement::execute);
     }
 

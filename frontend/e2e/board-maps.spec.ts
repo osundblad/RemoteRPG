@@ -3,6 +3,7 @@ import {
   pngOf,
   snapshotOf,
   addBlankMap,
+  closePlayerRules,
   pcMoves,
   personListed,
   show,
@@ -789,7 +790,7 @@ test('a player goes up the stairs the GM joined on the map, and takes it back wi
   const code = await joinCodeOf(gm);
   await gm.keyboard.press('Escape');
   await pcMoves(gm, 'All PCs');
-  await gm.keyboard.press('Escape');
+  await closePlayerRules(gm);
   await show(gm, 'PCs/NPCs');
   await gm.getByRole('button', { name: 'New PC' }).click();
   await gm.getByLabel('Name', { exact: true }).fill('Alice');

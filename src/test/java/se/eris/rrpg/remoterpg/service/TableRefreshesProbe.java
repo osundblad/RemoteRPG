@@ -12,6 +12,6 @@ public final class TableRefreshesProbe {
 
     /** Goes through a project before the change is answered, and rests hardly at all. */
     public static TableRefreshes atOnce() {
-        return new TableRefreshes(new SyncTaskExecutor(), Duration.ofMillis(1));
+        return new TableRefreshes(new SyncTaskExecutor(), Duration.ofMillis(1), TableRefreshes.LONGEST_STOP);
     }
 }
