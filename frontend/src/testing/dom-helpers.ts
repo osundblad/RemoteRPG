@@ -2,9 +2,16 @@ import { ComponentFixture } from '@angular/core/testing';
 
 /** Picks a file in the first file input under {@code el}, as if the user had chosen it in the browser's dialog. */
 export function chooseFile(el: HTMLElement, filename: string): void {
-  const input = el.querySelector('input[type=file]') as HTMLInputElement;
+  chooseFiles(el, [new File(['x'], filename, { type: 'image/png' })]);
+}
+
+/** Chooses the files in the file input inside {@code el}, of that name when one is given. */
+export function chooseFiles(el: HTMLElement, files: File[], name?: string): void {
+  const input = el.querySelector(
+    `input[type=file]${name ? `[name="${name}"]` : ''}`,
+  ) as HTMLInputElement;
   Object.defineProperty(input, 'files', {
-    value: [new File(['x'], filename, { type: 'image/png' })],
+    value: files,
     configurable: true,
   });
   input.dispatchEvent(new Event('change'));

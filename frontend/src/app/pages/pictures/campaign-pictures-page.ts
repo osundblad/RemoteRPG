@@ -5,9 +5,12 @@ import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../../board/confirm-dialog';
 import { AdminApiService } from '../../core/admin-api.service';
 import { apiError, errorText } from '../../core/api-error';
+import { BoardStore } from '../../core/board.store';
 import { THUMBNAIL_SIZE } from '../../core/api-urls';
 import { CampaignPicture, ImageType } from '../../core/models';
 import { readString, write } from '../../core/storage';
+import { tellTokensAdded } from '../../core/token-maker-tab';
+import { uploadFailure } from '../../core/upload-failure';
 import { ConfirmService } from '../../ui/confirm';
 import { checkedOf, valueOf } from '../../ui/dom-events';
 import { FileButton } from '../../ui/file-button';
@@ -17,6 +20,8 @@ import { NoticeService } from '../../ui/notices';
 import { BackLink, PageHeader } from '../../ui/page-header';
 import { RetryingPicture } from '../../ui/retrying-picture';
 import { TabItem, TabPanel, Tabs } from '../../ui/tabs';
+import { UnsavedWork } from '../../ui/unsaved-work';
+import { PictureUploads } from '../../uploads/picture-uploads.service';
 import { PictureDetails } from './picture-details';
 import {
   byFolder,
@@ -39,6 +44,8 @@ const TAB_KEY = 'rrpg.picturesTab';
 const PREVIEW_SIZE = 512;
 /** Pictures shown in the question before deleting the unused ones; the rest are counted. */
 const CONFIRM_THUMBNAILS = 24;
+/** Files named that could not be added; the rest are counted. */
+const NAMED_FILES = 10;
 
 /** Back to the Campaign page, when the page was opened from it. */
 const BACK_TO_CAMPAIGN: BackLink = {
@@ -57,12 +64,25 @@ function isImageType(value: string | null): value is ImageType {
   return PICTURE_TYPES.some((t) => t.type === value);
 }
 
+/** Which files could not be added, the first ones by name, and why when it is the same for all of them. */
+function notAdded(failed: readonly { name: string; why: string }[]): string {
+  if (failed.length === 0) {
+    return '';
+  }
+  const names = failed.slice(0, NAMED_FILES).map((f) => f.name);
+  const more = failed.length - names.length;
+  const why = new Set(failed.map((f) => f.why));
+  const reason = why.size === 1 ? ` ${failed[0].why.replace(/\.$/, '')}.` : '';
+  return `Not added: ${names.join(', ')}${more > 0 ? ` and ${more} more` : ''}.${reason}`;
+}
+
 /**
  * GM (or admin): the pictures of one campaign, for seeing what is there and clearing out what is not needed. A tab for
  * each kind (no tab of all of them, so deleting the unused never reaches into another kind by mistake); a search of
  * names and folders, Unused only, and an order; the pictures as cards in their folders, each with its size and an
  * Unused mark when nothing of the campaign shows it; and beside them the selected picture ({@link PictureDetails}).
- * With Unused only, the unused pictures shown can be deleted at once; the large ones in use can be made smaller. Opened from the Campaign page (Files) or the
+ * With Unused only, the unused pictures shown can be deleted at once; the large ones in use can be made smaller. The
+ * campaign's GM can add pictures of the tab's kind, several at once. Opened from the Campaign page (Files) or the
  * admins' All campaigns page, and back to where it came from; another campaign is another page.
  */
 @Component({
@@ -122,6 +142,26 @@ function isImageType(value: string | null): value is ImageType {
               </select>
             </label>
             <span class="spacer"></span>
+            @if (canAdd()) {
+              <button
+                type="button"
+                class="with-icon"
+                appFileButton
+                accept="image/*"
+                [multiple]="true"
+                fileInputName="pictures"
+                [disabled]="busy()"
+                [title]="
+                  'Add pictures from your computer to ' +
+                  label() +
+                  ', several at once. Large ones are made smaller'
+                "
+                (picked)="addPictures($event)"
+              >
+                <app-icon name="image" [size]="16" />
+                Add pictures
+              </button>
+            }
             @if (unusedOnly() && deletable().length > 0) {
               <button
                 type="button"
@@ -135,14 +175,17 @@ function isImageType(value: string | null): value is ImageType {
               </button>
             }
             @if (progress(); as at) {
-              <span role="status">Making smaller: {{ at.done + 1 }} of {{ at.of }}</span>
+              <span role="status"
+                >{{ adding() ? 'Adding' : 'Making smaller:' }} {{ at.done + 1 }} of
+                {{ at.of }}</span
+              >
               <button type="button" [disabled]="stopping()" (click)="stopping.set(true)">
                 {{ stopping() ? 'Stopping...' : 'Stop' }}
               </button>
             } @else if (large().length > 0) {
               <button
                 type="button"
-                [disabled]="shrinking()"
+                [disabled]="busy()"
                 title="Give the large pictures shown here that are in use smaller files, as new uploads get"
                 (click)="makeAllSmaller()"
               >
@@ -222,7 +265,7 @@ function isImageType(value: string | null): value is ImageType {
                   [saving]="renaming()"
                   [deleting]="deleting()"
                   [large]="canBeSmaller(picture)"
-                  [shrinking]="shrinking()"
+                  [shrinking]="busy()"
                   [error]="paneError()"
                   (renamed)="rename(picture, $event)"
                   (delete)="remove(picture)"
@@ -452,6 +495,8 @@ export class CampaignPicturesPage {
   /** What a merge, an import or a deletion of the unused did, or why it failed: told at the top of the page. */
   private readonly notices = inject(NoticeService);
   private readonly smaller = inject(SmallerPictures);
+  private readonly store = inject(BoardStore);
+  private readonly uploads = inject(PictureUploads);
 
   /** The campaign whose pictures these are, from the address: another campaign is another page. */
   protected readonly campaignId = this.route.snapshot.paramMap.get('campaignId') ?? '';
@@ -495,13 +540,27 @@ export class CampaignPicturesPage {
 
   /** Whether pictures are being made smaller, one or many. */
   protected readonly shrinking = signal(false);
-  /** How far making many smaller has come; null when that is not under way. */
+  /** Whether pictures are being added. */
+  protected readonly adding = signal(false);
+  /** Whether one or the other is, each of which takes the browser's memory and the campaign's turn. */
+  protected readonly busy = computed(() => this.shrinking() || this.adding());
+  /** How far adding pictures or making many smaller has come; null when neither is under way. */
   protected readonly progress = signal<{ done: number; of: number } | null>(null);
-  /** Whether making many smaller is to end with the one under way: Stop was pressed, or the page left. */
+  /** Whether that is to end with the one under way: Stop was pressed, or the page left. */
   protected readonly stopping = signal(false);
   private readonly tokenSize = signal(0);
   /** The pictures that would hardly get smaller, or cannot be read: not offered again while the page is open. */
   private readonly asSmallAsCanBe = signal<ReadonlySet<string>>(new Set());
+
+  /** Whether pictures can be added: an admin who is not the GM of the campaign, in this tab, only tidies up. */
+  protected readonly canAdd = computed(() => {
+    const me = this.store.me();
+    return me?.role === 'GM' && me.sessionId === this.campaignId;
+  });
+  /** What the tab shown is called. */
+  protected readonly label = computed(
+    () => PICTURE_TYPES.find((t) => t.type === this.type())?.label ?? 'the campaign',
+  );
 
   protected readonly confirmThumbnails = CONFIRM_THUMBNAILS;
   protected readonly valueOf = valueOf;
@@ -591,7 +650,12 @@ export class CampaignPicturesPage {
   });
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.stopping.set(true));
+    // The files still to be added are kept nowhere but here, so no new version may load by itself meanwhile.
+    const untrack = inject(UnsavedWork).trackOpen(this.adding);
+    inject(DestroyRef).onDestroy(() => {
+      this.stopping.set(true);
+      untrack();
+    });
     void this.load(true);
   }
 
@@ -783,7 +847,7 @@ export class CampaignPicturesPage {
 
   /** Gives the selected picture a smaller file, and offers to take that back. */
   protected async makeSmaller(picture: CampaignPicture): Promise<void> {
-    if (this.shrinking()) {
+    if (this.busy()) {
       return;
     }
     this.shrinking.set(true);
@@ -845,7 +909,7 @@ export class CampaignPicturesPage {
         `${one ? 'The original is' : 'The originals are'} kept as unused pictures until you delete them.`,
       confirmLabel: `Make ${going.length} smaller`,
     });
-    if (!confirmed || this.shrinking()) {
+    if (!confirmed || this.busy()) {
       return;
     }
     this.shrinking.set(true);
@@ -895,6 +959,95 @@ export class CampaignPicturesPage {
       .join(' ');
     if (failed > 0) {
       this.notices.warning(text);
+    } else {
+      this.notices.info(text);
+    }
+  }
+
+  /**
+   * Adds the files as pictures of the kind shown, one after the other, each made smaller first as any upload is: what
+   * has been added stays so when this is stopped or the page left.
+   */
+  protected async addPictures(files: readonly File[]): Promise<void> {
+    if (!this.canAdd() || this.busy()) {
+      return;
+    }
+    const [type, to] = [this.type(), this.label()];
+    const had = new Set(this.pictures().map((p) => p.id));
+    const added = new Set<string>();
+    const failed: { name: string; why: string }[] = [];
+    let [there, tried, failedInARow, shrunk, before, after] = [0, 0, 0, 0, 0, 0];
+    this.adding.set(true);
+    this.stopping.set(false);
+    for (const file of files) {
+      // Several in a row: the server is away, or the login has ended
+      if (this.stopping() || failedInARow === 3) {
+        break;
+      }
+      this.progress.set({ done: tried++, of: files.length });
+      try {
+        const { imageId, bytes } = await this.uploads.uploadQuietly(
+          file,
+          this.campaignId,
+          type,
+          this.tokenSize(),
+        );
+        failedInARow = 0;
+        // The server gives the picture the campaign has when it is the same one under the same name
+        if (had.has(imageId) || added.has(imageId)) {
+          there++;
+          continue;
+        }
+        added.add(imageId);
+        if (bytes !== null) {
+          shrunk++;
+          before += file.size;
+          after += bytes;
+        }
+      } catch (e) {
+        failed.push({ name: file.name, why: uploadFailure('picture', e) });
+        // The server's word on this file says nothing of the next one
+        failedInARow = [400, 413, 415].includes(apiError(e)?.status ?? 0) ? 0 : failedInARow + 1;
+      }
+    }
+    await this.load();
+    this.progress.set(null);
+    this.adding.set(false);
+    const fresh = this.pictures().filter((p) => added.has(p.id));
+    if (fresh.length > 0) {
+      tellTokensAdded(
+        this.campaignId,
+        fresh.map(({ id, name, folder, type, contentType, createdAt }) => ({
+          id,
+          name,
+          folder,
+          type,
+          contentType,
+          createdAt,
+        })),
+      );
+    }
+    const count = added.size;
+    const left = files.length - tried;
+    const text = [
+      count === 0
+        ? 'No picture was added.'
+        : count < files.length
+          ? `Added ${count} of ${files.length} pictures to ${to}.`
+          : `Added ${count} ${count === 1 ? 'picture' : 'pictures'} to ${to}.`,
+      shrunk > 0
+        ? `${shrunk} ${shrunk === 1 ? 'was' : 'were'} made smaller: ${fileSize(before)} to ${fileSize(after)}.`
+        : '',
+      there > 0 ? `${there} ${there === 1 ? 'was' : 'were'} there already.` : '',
+      notAdded(failed),
+      left > 0 ? `${left} ${left === 1 ? 'was' : 'were'} not tried.` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    if (failed.length > 0) {
+      this.notices.warning(text);
+    } else if (count > 0) {
+      this.notices.success(text);
     } else {
       this.notices.info(text);
     }

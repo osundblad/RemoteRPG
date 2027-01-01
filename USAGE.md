@@ -2388,6 +2388,13 @@ back. **Make N smaller...** does the same for all the large pictures shown that 
 **Stop** ends it after the one under way. Room is freed once the originals are deleted. Pictures that move stay as they
 are.
 
+**Add pictures** (the campaign's GM) adds pictures from your computer, several at once, as the kind the tab shows. Large
+ones are [made smaller](#large-pictures) as at any upload, without the picture tool asking; a picture the campaign has
+already, under the same name, is not added again. They go in one after the other: **Stop**, or leaving the page, ends it after the one
+under way, and those added stay. A message says how many were added, and which files were not. Until something shows
+them they are marked **Unused**, so **Delete N unused...** would take them too. To add a whole ZIP file, use **Import
+token images (zip)**, for tokens only.
+
 **Merge duplicates** joins the pictures that are the same picture more than once (the same file, name and kind, such as
 a token uploaded twice before files were kept once) into the oldest of them, and whatever showed the others shows it;
 it is there only when there are some, with how many would go. On the **Tokens** tab, **Import token images (zip)** adds
