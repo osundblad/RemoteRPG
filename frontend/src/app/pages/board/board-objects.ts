@@ -149,7 +149,7 @@ export class BoardObjects {
     try {
       // The whole object is sent, so the board has to be as the server has it, which this sees to.
       const imageId = await this.pictures.uploadFor(
-        pictureOf(objectId, overhead),
+        this.pictures.choose(pictureOf(objectId, overhead)),
         file,
         'OBJECT',
         (original, small) => this.swapPicture(small, original),

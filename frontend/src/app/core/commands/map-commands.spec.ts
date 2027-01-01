@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { stubPictureSizes } from '../../../testing/picture-sizes';
 import { boardSession, GM } from '../../../testing/board-session';
 import { BoardStore } from '../board.store';
 import { MapCommands } from './map-commands';
@@ -277,6 +278,20 @@ describe('MapCommands', () => {
 
     expect(api.setMapImage).toHaveBeenCalledWith('s1', 'm1', 'img-2', 700, 350, 'u1');
     expect(api.clearMapImage).toHaveBeenCalledWith('s1', 'm1', 'u2');
+  });
+
+  it('sets no picture the campaign has that is not wanted any more once loaded', async () => {
+    stubPictureSizes(() => ({ width: 700, height: 700 }));
+    const api = {
+      imageUrl: (_s: string, id: string) => id,
+      setMapImage: vi.fn(() => of(undefined)),
+    };
+    await boardSession({ api });
+    const maps = TestBed.inject(MapCommands);
+    expect(await maps.setMapImageFromExisting('img-2', 'u1', () => false)).toBe(false);
+    expect(api.setMapImage).not.toHaveBeenCalled();
+    expect(await maps.setMapImageFromExisting('img-2', 'u1')).toBe(true);
+    expect(api.setMapImage).toHaveBeenCalledOnce();
   });
 
   it('says so when a picture the campaign has does not load', async () => {

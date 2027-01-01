@@ -86,7 +86,7 @@ export class AddToMap {
    * Adds them all as {@link add} does, after copying into the campaign the hit location tables their sheets name that
    * it lacks and a table project of the campaign has (see {@link CreatureBodies.bring}), so that they get them: with
    * {@code projectId}, the project they were rolled from, also when the campaign does not link it. At once when there
-   * is nothing to copy; null while no map is loaded, without copying anything.
+   * is nothing to copy; null while no map is loaded, without copying anything, and when the campaign was left meanwhile.
    */
   addBringing(texts: readonly MadeText[], projectId?: string, record?: RecordAdding): Adding {
     const map = this.store.activeMap();
@@ -108,7 +108,11 @@ export class AddToMap {
     projectId: string | undefined,
     record: RecordAdding | undefined,
   ): Promise<AddedToMap | null> {
+    const campaign = this.store.me()?.sessionId;
     const brought = await this.bodies.bring(names, projectId);
+    if (this.store.me()?.sessionId !== campaign) {
+      return null; // they were for the campaign left since
+    }
     const added = this.add(texts, record);
     return !added || brought === NOTHING_BROUGHT
       ? added

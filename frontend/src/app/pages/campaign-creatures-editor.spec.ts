@@ -605,7 +605,9 @@ describe('CampaignCreaturesEditor', () => {
     ]);
     await upload([new File([archive.slice().buffer as ArrayBuffer], 'pets.zip')]);
     expect(uploadImage).toHaveBeenCalledTimes(1);
-    expect(told()).toContain('no longer open');
+    expect(told()).toBe(
+      'warning: No creatures were added: the campaign they are for is no longer open.',
+    );
   });
 
   it('uploads none of it when the campaign was left while the files were read', async () => {
@@ -1173,6 +1175,21 @@ describe('CampaignCreaturesEditor', () => {
       expect(made.library.loadProjects).toHaveBeenCalled();
       const changes: CreatureChanges = made.library.save.mock.calls[0][0];
       expect(changes.hitLocationTables?.map((t) => t.name)).toEqual(['Kentaurer']);
+    });
+
+    it('are not saved when the campaign was left while the table projects were read', async () => {
+      const made = await inCampaign([], hitPointsWith('Humanoid'));
+      await made.upload([new File(['name: Kentaur\nhp:\n  table: kentaurer\n'], 'kentaur.yaml')]);
+      const me = TestBed.inject(BoardStore).me as unknown as WritableSignal<{ sessionId: string }>;
+      made.library.projectsLoaded.set(false);
+      made.library.loadProjects.mockImplementation(async () => {
+        me.set({ sessionId: 's2' });
+        return [];
+      });
+      made.button('Save')!.click();
+      await made.settle();
+      expect(made.library.save).not.toHaveBeenCalled();
+      expect(made.problem()).toContain('Could not save');
     });
 
     it('come along with creatures uploaded that name them', async () => {

@@ -11,7 +11,11 @@ import { NoticeService } from '../../ui/notices';
 import { BoardTool, mapContentTools } from '../../core/board-tools';
 import { ToolSwitch } from '../../core/tool-switch';
 import { mapIsBlank } from '../../core/board-state';
-import { LARGE_MAP_BYTES, PictureUploads } from '../../uploads/picture-uploads.service';
+import {
+  LARGE_MAP_BYTES,
+  pictureOfMap,
+  PictureUploads,
+} from '../../uploads/picture-uploads.service';
 
 /** Said when a RemoteRPG map took the place of the empty map that was shown. */
 export const REPLACED_BLANK = 'The imported map took the place of the empty one.';
@@ -50,7 +54,7 @@ export class BoardMapFiles {
 
   /** Notes a choice of a picture for the map, or of none; what it gives tells whether it is still the latest. */
   private choose(mapId: string | undefined): () => boolean {
-    return this.pictures.choose(`map ${mapId}`);
+    return this.pictures.choose(pictureOfMap(mapId));
   }
 
   /** Uploads a picture as the shown map's background, in a smaller file when its own is large, with Undo. */
@@ -237,10 +241,12 @@ export class BoardMapFiles {
   /** Makes a picture the campaign has the shown map's background, with Undo. */
   async chooseBackground(imageId: string): Promise<void> {
     const map = this.store.activeMap();
-    this.choose(map?.id);
+    const isLatest = this.choose(map?.id);
     const undoId = crypto.randomUUID();
     try {
-      await this.mapCommands.setMapImageFromExisting(imageId, undoId);
+      if (!(await this.mapCommands.setMapImageFromExisting(imageId, undoId, isLatest))) {
+        return; // another was chosen while this one was loaded
+      }
     } catch {
       this.store.showError('Could not set the background from the chosen image.');
       return;

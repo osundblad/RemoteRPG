@@ -295,6 +295,7 @@ describe('AddToMap', () => {
     function bringing(map: MapState | null = town) {
       const board = signal({ hitPoints: hitPointsWith('Humanoid'), tablesProjectIds: ['dod'] });
       const store = {
+        me: signal({ sessionId: 's1' }),
         activeMap: signal(map),
         board,
         isGm: signal(true),
@@ -336,6 +337,14 @@ describe('AddToMap', () => {
       expect(addedText(added)).toBe(
         'Added 1 PC, 1 NPC and 1 object to Town, with the hit location table Kentaurer (from Drakar & Demoner).',
       );
+    });
+
+    it('adds nothing when the campaign was left while they were copied', async () => {
+      const { adder, store } = bringing();
+      const adding = adder.addBringing([made('NPC', kentaur)]);
+      store.me.set({ sessionId: 's2' });
+      expect(await adding).toBeNull();
+      expect(store.addToken).not.toHaveBeenCalled();
     });
 
     it('adds at once, as before, when none is named or the campaign has those named', () => {

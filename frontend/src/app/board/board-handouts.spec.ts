@@ -346,6 +346,35 @@ describe('BoardHandouts', () => {
       expect(told).toBe(!given);
     });
 
+    it('takes a file chosen while the original of the one before is uploaded', async () => {
+      const { store, manager, windows, images, commands, settle } = setup([
+        { ...handout('a', 'Altar'), imageId: 'img9' },
+      ]);
+      const lighter = vi.spyOn(TestBed.inject(PictureUploads), 'lighter');
+      lighter.mockResolvedValueOnce(new File(['x'], 'a.jpg')).mockResolvedValue(null);
+      manager.open('a');
+      windows()[0].fileChosen.emit(new File(['xxx'], 'a.png'));
+      await settle();
+      expect(store.board().handouts[0].imageId).toBe('img9');
+
+      const uploaded: ((id: string) => void)[] = [];
+      images.uploadImage.mockImplementation(() => new Promise((resolve) => uploaded.push(resolve)));
+      const notices = TestBed.inject(NoticeService);
+      notices.act(notices.notices()[0].id);
+      windows()[0].fileChosen.emit(new File(['x'], 'b.png'));
+      await settle();
+      uploaded[0]('original of a');
+      await settle();
+      uploaded[1]('b');
+      await settle();
+      expect(commands.update.mock.calls.map(([c]) => c.imageId)).toEqual([
+        'img9',
+        'original of a',
+        'b',
+      ]);
+      expect(notices.notices().map((n) => n.text)).toEqual([]);
+    });
+
     it('leaves a picture taken away while another was uploaded', async () => {
       const { manager, windows, images, commands, settle } = setup([handout('a', 'Altar')]);
       let uploaded!: (id: string) => void;

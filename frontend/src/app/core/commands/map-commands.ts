@@ -212,13 +212,21 @@ export class MapCommands {
    * Reuses an already stored background image as the shown map's background (no re-upload); with an undo id, as
    * {@link setMapImage}.
    */
-  async setMapImageFromExisting(imageId: string, undoId?: string): Promise<void> {
+  async setMapImageFromExisting(
+    imageId: string,
+    undoId?: string,
+    stillWanted = () => true,
+  ): Promise<boolean> {
     const sessionId = this.store.requireSessionId();
     const mapId = this.store.requireMapId();
     const { width, height } = await imageSizeFromUrl(this.store.imageUrl(imageId));
+    if (!stillWanted()) {
+      return false;
+    }
     await firstValueFrom(
       this.campaignApi.setMapImage(sessionId, mapId, imageId, width, height, undoId),
     );
+    return true;
   }
 
   /**

@@ -35,7 +35,7 @@ function setup(
     me,
     requireSessionId: () => me().sessionId,
     viewAsPlayers: signal(false),
-    boardIsCurrent: () => true,
+    boardIsCurrent: signal(true),
     showError: vi.fn(),
     imageUrl: (id: string) => id,
   };
@@ -440,6 +440,37 @@ describe('BoardTravel', () => {
         );
       },
     );
+
+    it('gives way to a later choice at every step', async () => {
+      const { travel, commands, images } = setup({ picture });
+      const first = travel.uploadPicture(new File([], 'land.png'));
+      travel.removePicture(); // while the file's size is read
+      await first;
+      const slow = travel.choosePicture('other');
+      travel.removePicture(); // while that picture is loaded
+      await slow;
+      expect(images.uploadImage).not.toHaveBeenCalled();
+      expect(commands.setPicture.mock.calls.map(([, p]) => p.imageId)).toEqual([null, null]);
+    });
+
+    it('lies where the one before was placed meanwhile, and waits for a board being loaded', async () => {
+      const { travel, commands, change, store } = setup({ picture });
+      const sizes = travel.choosePicture('as-large');
+      change({ picture: { ...picture, x: 77 } });
+      await sizes;
+      expect(commands.setPicture).toHaveBeenLastCalledWith('m1', {
+        ...picture,
+        x: 77,
+        imageId: 'as-large',
+      });
+      commands.setPicture.mockClear();
+      store.boardIsCurrent.set(false);
+      await travel.choosePicture('as-large');
+      expect(commands.setPicture).not.toHaveBeenCalled();
+      expect(store.showError).toHaveBeenCalledWith(
+        expect.stringContaining('Choose the picture again'),
+      );
+    });
 
     it('is not uploaded once the campaign it was chosen in has been left', async () => {
       const { travel, images, store } = setup();

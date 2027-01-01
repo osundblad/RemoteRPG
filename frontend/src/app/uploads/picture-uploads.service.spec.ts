@@ -148,7 +148,9 @@ describe('PictureUploads', () => {
       } else {
         lighten.mockImplementationOnce(async () => (choose(), small));
       }
-      expect(await uploads.uploadFor('handout a', original, 'HANDOUT', useOriginal)).toBeNull();
+      expect(
+        await uploads.uploadFor(uploads.choose('handout a'), original, 'HANDOUT', useOriginal),
+      ).toBeNull();
       expect(uploadImage).toHaveBeenCalledTimes(when === 'uploaded' ? 1 : 0);
       expect(notices.notices().map((n) => n.text)).toEqual([
         'cave.png was not used, as something else was chosen after it.',
@@ -171,13 +173,19 @@ describe('PictureUploads', () => {
   it('offers no original of a picture the board could not take', async () => {
     const { uploads, notices, boardIsCurrent, useOriginal } = setup();
     boardIsCurrent.set(false);
-    await expect(uploads.uploadFor('object o', original, 'OBJECT', useOriginal)).rejects.toThrow(
-      'Choose the picture again',
-    );
+    await expect(
+      uploads.uploadFor(uploads.choose('object o'), original, 'OBJECT', useOriginal),
+    ).rejects.toThrow('Choose the picture again');
     expect(notices.notices()).toEqual([]);
     const elsewhere = { onBoard: false };
     expect(
-      await uploads.uploadFor('campaign', original, 'BACKGROUND', useOriginal, elsewhere),
+      await uploads.uploadFor(
+        uploads.choose('campaign'),
+        original,
+        'BACKGROUND',
+        useOriginal,
+        elsewhere,
+      ),
     ).toBe('id of cave.jpg');
   });
 

@@ -161,7 +161,7 @@ export class CampaignPictureEditor {
   protected async upload(file: File): Promise<void> {
     await this.saveRun.run(async () => {
       const imageId = await this.pictures.uploadFor(
-        CAMPAIGN_PICTURE,
+        this.pictures.choose(CAMPAIGN_PICTURE),
         file,
         'BACKGROUND',
         async (original, small) => {

@@ -320,7 +320,7 @@ export class BoardHandouts {
   protected async upload(id: string, file: File): Promise<void> {
     try {
       const imageId = await this.pictures.uploadFor(
-        `handout ${id}`,
+        this.pictures.choose(`handout ${id}`),
         file,
         'HANDOUT',
         (original, small) => {
@@ -328,7 +328,8 @@ export class BoardHandouts {
           const handouts = this.store.board()?.handouts;
           const still = handouts?.find((h) => h.id === id)?.imageId === small;
           if (still) {
-            this.save(id, { imageId: original });
+            // Not by save: that is a choice, which one made since the button was pressed would give way to.
+            this.commands.update({ handoutId: id, imageId: original });
           }
           return still;
         },

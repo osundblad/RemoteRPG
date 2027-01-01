@@ -343,17 +343,18 @@ export class BoardTravel {
   async uploadPicture(file: File): Promise<void> {
     const mapId = this.store.activeMap()?.id;
     const campaign = this.store.requireSessionId();
+    const isLatest = this.pictures.choose(`travel ${mapId}`);
     try {
       const size = await imageSize(file);
       const imageId = await this.pictures.uploadFor(
-        `travel ${mapId}`,
+        isLatest,
         file,
         'BACKGROUND',
         (original, small) => this.commands.swapPicture(small, original),
         { large: LARGE_MAP_BYTES, campaign },
       );
       if (imageId) {
-        await this.paintOver(mapId, imageId, size);
+        await this.paintOver(mapId, imageId, size, isLatest);
       }
     } catch (e) {
       this.store.showError(uploadFailure('picture', e));
@@ -363,31 +364,43 @@ export class BoardTravel {
   /** GM: paints the map shown over one of the campaign's pictures. */
   async choosePicture(imageId: string): Promise<void> {
     const mapId = this.store.activeMap()?.id;
-    this.pictures.choose(`travel ${mapId}`); // counts over one still being uploaded
+    const isLatest = this.pictures.choose(`travel ${mapId}`);
     try {
       const size = await imageSizeFromUrl(this.store.imageUrl(imageId));
-      await this.paintOver(mapId, imageId, size);
+      await this.paintOver(mapId, imageId, size, isLatest);
     } catch (e) {
       this.store.showError(failure('use the picture', e));
     }
   }
 
-  /** Puts a picture on the map while it is still shown: where the one before lay when it is as large, else fitted. */
+  /**
+   * Puts a picture on the map while that is still shown and the picture the latest choice for it: where the one before
+   * lies when it is as large, else fitted.
+   */
   private async paintOver(
     mapId: string | undefined,
     imageId: string,
     size: PictureSize,
+    isLatest: () => boolean,
   ): Promise<void> {
     const before = this.travel()?.picture;
     const old = before?.imageId
       ? await imageSizeFromUrl(this.store.imageUrl(before.imageId)).catch(() => null)
       : null;
     const grid = this.grid();
-    if (mapId && grid && mapId === this.store.activeMap()?.id) {
-      const same = before && old?.width === size.width && old.height === size.height;
+    if (isLatest() && mapId && grid && mapId === this.store.activeMap()?.id) {
+      if (!this.store.boardIsCurrent()) {
+        throw new Error('the board was not loaded just then. Choose the picture again');
+      }
+      const now = this.travel()?.picture; // it may have been placed anew since
+      const same =
+        now &&
+        now.imageId === before?.imageId &&
+        old?.width === size.width &&
+        old.height === size.height;
       this.commands.setPicture(
         mapId,
-        same ? { ...before, imageId } : pictureOver(grid, imageId, size),
+        same ? { ...now, imageId } : pictureOver(grid, imageId, size),
       );
     }
   }

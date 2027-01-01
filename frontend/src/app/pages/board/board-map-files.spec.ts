@@ -203,7 +203,7 @@ describe('BoardMapFiles', () => {
       const made = setup();
       const pictures = {
         setMapImage: vi.fn(async () => 'img-new'),
-        setMapImageFromExisting: vi.fn(async () => undefined),
+        setMapImageFromExisting: vi.fn(async () => true),
         clearMapImage: vi.fn(async () => undefined),
       };
       Object.assign(made.store, pictures);
@@ -265,6 +265,16 @@ describe('BoardMapFiles', () => {
       );
       undo.deleted.mock.calls[0][2]('again'); // redone
       expect(pictures.setMapImageFromExisting).toHaveBeenLastCalledWith('img-2', 'again');
+    });
+
+    it('offers no Undo for one that gave way to a later choice while it was loaded', async () => {
+      const { mapFiles, pictures, undo } = withPictures();
+      pictures.setMapImageFromExisting.mockImplementationOnce((async (...args: unknown[]) => {
+        await mapFiles.clearBackground();
+        return (args[2] as () => boolean)();
+      }) as never);
+      await mapFiles.chooseBackground('img-2');
+      expect(undo.deleted.mock.calls.map(([, what]) => what)).toEqual(['Map picture removed']);
     });
 
     it('removes it, with Undo', async () => {

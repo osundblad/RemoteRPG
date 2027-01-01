@@ -90,17 +90,17 @@ export class PictureUploads {
   }
 
   /**
-   * As {@link upload}, for a thing that is there already ({@code place}, as for {@link choose}): null when another
-   * picture, or none, was chosen for it meanwhile. Fails when the thing is on a board that is not as the server has it.
+   * As {@link upload}, for a thing that is there already, while the choice ({@link choose}, made before anything was
+   * waited for) is the latest: null when another picture, or none, was chosen for it meanwhile. Fails when the thing is on a board that is not as the server has it.
    */
   async uploadFor(
-    place: string,
+    isLatest: () => boolean,
     file: File,
     type: ImageType,
     useOriginal: UseOriginal,
     options: UploadOptions = {},
   ): Promise<string | null> {
-    return this.uploadWhile(this.choose(place), file, type, useOriginal, options, () => {
+    return this.uploadWhile(isLatest, file, type, useOriginal, options, () => {
       if ((options.onBoard ?? true) && !this.store.boardIsCurrent()) {
         throw new Error('the board was not loaded just then. Choose the picture again');
       }
@@ -236,4 +236,9 @@ export class PictureUploads {
       throw new Error('the campaign it was chosen in is no longer open');
     }
   }
+}
+
+/** What a map's picture is chosen for (see {@link PictureUploads.choose}). */
+export function pictureOfMap(mapId: string | undefined): string {
+  return `map ${mapId}`;
 }

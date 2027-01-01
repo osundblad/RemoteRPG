@@ -1170,6 +1170,7 @@ export class AddTokenPanel {
     const source = npc ? this.source() : null;
     const count = npc ? (this.rangeCount() ?? this.count()) : 1;
     const campaign = this.store.me()?.sessionId;
+    const left = () => this.store.me()?.sessionId !== campaign;
     let rolled: RolledNpc[] | undefined;
     let brought: Brought | undefined;
     if (source) {
@@ -1181,13 +1182,16 @@ export class AddTokenPanel {
           this.rollProblem.set(made.problem);
           return;
         }
+        if (left()) {
+          return; // they were for that campaign, and so are the tables they name
+        }
         rolled = made.npcs;
         brought = await this.bodies.bring(rolled.map((r) => r.sheet.hp.table ?? ''));
       } finally {
         this.adding.set(false);
       }
-      if (this.store.me()?.sessionId !== campaign) {
-        return; // they were for the campaign left since
+      if (left()) {
+        return;
       }
     }
     const creature = source && 'creature' in source ? source.creature : null;

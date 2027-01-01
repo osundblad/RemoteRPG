@@ -1502,10 +1502,14 @@ export class CampaignCreaturesEditor {
     const names = clean.map((c) => formTableName(c.form));
     const hitPoints = this.context().hitPoints;
     let plan = this.bodies.plan(names);
+    const campaign = this.store.me()?.sessionId;
     const done = await this.saveRun.run(async () => {
       // A Save before the table projects were read would bring nothing.
       if (names.some((n) => n) && !this.library.projectsLoaded()) {
         await this.library.loadProjects().catch(() => undefined);
+        if (this.store.me()?.sessionId !== campaign) {
+          throw new Error('The campaign they are for is no longer open.');
+        }
         plan = this.bodies.plan(names);
       }
       const hitLocationTables = this.bodies.copies(plan.bring);
@@ -1614,6 +1618,10 @@ export class CampaignCreaturesEditor {
           ignored.push(`${file.name}: ${uploadFailure('picture', e)}`);
         }
       }
+    }
+    if (this.store.me()?.sessionId !== campaign) {
+      this.notices.warning('No creatures were added: the campaign they are for is no longer open.');
+      return;
     }
     let added = 0;
     let replaced = 0;

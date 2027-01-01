@@ -37,6 +37,7 @@ describe('CreatureBodies', () => {
       tablesProjectIds: options.linked ?? ['dod'],
     });
     const addHitLocationTables = addingTables(board);
+    const me = signal({ sessionId: 's1' });
     const bodies = signal(options.bodies ?? dod);
     const projectsLoaded = signal(options.loaded ?? true);
     const library = {
@@ -54,13 +55,19 @@ describe('CreatureBodies', () => {
     };
     TestBed.configureTestingModule({
       providers: [
-        ...provideBoardStore({ board, isGm: signal(options.isGm ?? true), addHitLocationTables }),
+        ...provideBoardStore({
+          me,
+          board,
+          isGm: signal(options.isGm ?? true),
+          addHitLocationTables,
+        }),
         { provide: CreatureLibrary, useValue: library },
         { provide: GeneratorApiService, useValue: generatorApi },
       ],
     });
     return {
       bodies: TestBed.inject(CreatureBodies),
+      me,
       board,
       addHitLocationTables,
       library,
@@ -83,6 +90,14 @@ describe('CreatureBodies', () => {
         totalBox: { x: 0, y: 0, w: 2, h: 2 },
       }),
     ]);
+  });
+
+  it('copies none when the campaign was left while the table projects were read', async () => {
+    const { bodies, me, addHitLocationTables } = setup({ bodies: [], loaded: false });
+    const bringing = bodies.bring(['Kentaurer']);
+    me.set({ sessionId: 's2' });
+    expect(await bringing).toBe(NOTHING_BROUGHT);
+    expect(addHitLocationTables).not.toHaveBeenCalled();
   });
 
   it('copies them into the campaign at once, and says which', async () => {
