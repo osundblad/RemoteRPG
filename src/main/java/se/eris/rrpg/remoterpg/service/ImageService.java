@@ -247,13 +247,14 @@ public class ImageService {
 
     /**
      * Refuses a player's picture of so many bytes when it would take the campaign's images past what players may fill,
-     * also one the campaign has already: that it has is not for them to know. The transaction takes the campaign's turn
+     * also one the campaign has already: that it has is not for them to know. Each picture counts whole here, also one
+     * whose bytes are stored once with another's. The transaction takes the campaign's turn
      * (reading it, see {@code CampaignStore}) until it ends, so uploads at the same time are counted one after the
      * other rather than each against the same total.
      */
     void requirePlayerRoom(UUID sessionId, int bytes, String message) {
         sessions.require(sessionId);
-        if (imageData.totalSizeBySessionId(sessionId) + bytes > playerCampaignLimitBytes) {
+        if (imageData.sizeOfEachPicture(sessionId) + bytes > playerCampaignLimitBytes) {
             throw Errors.badRequest(message);
         }
     }
