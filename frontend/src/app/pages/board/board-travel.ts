@@ -342,15 +342,19 @@ export class BoardTravel {
   /** GM: uploads a picture file to paint the map shown over. */
   async uploadPicture(file: File): Promise<void> {
     const mapId = this.store.activeMap()?.id;
+    const campaign = this.store.requireSessionId();
     try {
       const size = await imageSize(file);
-      const imageId = await this.pictures.upload(
+      const imageId = await this.pictures.uploadFor(
+        `travel ${mapId}`,
         file,
         'BACKGROUND',
         (original, small) => this.commands.swapPicture(small, original),
-        { large: LARGE_MAP_BYTES },
+        { large: LARGE_MAP_BYTES, campaign },
       );
-      await this.paintOver(mapId, imageId, size);
+      if (imageId) {
+        await this.paintOver(mapId, imageId, size);
+      }
     } catch (e) {
       this.store.showError(uploadFailure('picture', e));
     }
@@ -359,6 +363,7 @@ export class BoardTravel {
   /** GM: paints the map shown over one of the campaign's pictures. */
   async choosePicture(imageId: string): Promise<void> {
     const mapId = this.store.activeMap()?.id;
+    this.pictures.choose(`travel ${mapId}`); // counts over one still being uploaded
     try {
       const size = await imageSizeFromUrl(this.store.imageUrl(imageId));
       await this.paintOver(mapId, imageId, size);
@@ -400,10 +405,14 @@ export class BoardTravel {
     const picture = this.travel()?.picture;
     if (picture) {
       this.withMap((mapId) => {
+        this.pictures.choose(`travel ${mapId}`);
         this.commands.setPicture(mapId, { ...picture, imageId: null });
         this.notices.info('The picture is gone from under the hexes.', {
           label: 'Undo',
-          run: () => this.commands.setPicture(mapId, picture),
+          run: () => {
+            this.pictures.choose(`travel ${mapId}`);
+            this.commands.setPicture(mapId, picture);
+          },
         });
       });
     }

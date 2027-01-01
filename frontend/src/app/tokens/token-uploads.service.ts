@@ -37,6 +37,7 @@ export class TokenUploads {
       this.pictures.tell(
         file,
         bytes,
+        campaign,
         () =>
           this.pictures.putBack(file, 'TOKEN', campaign, (original) =>
             useOriginal(original, imageId),

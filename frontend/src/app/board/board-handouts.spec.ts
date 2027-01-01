@@ -73,6 +73,7 @@ describe('BoardHandouts', () => {
       imageUrl: (id: string) => `/img/${id}`,
       openedHandouts: new Subject<Handout>(),
       maySaveTexts: () => true,
+      boardIsCurrent: () => true,
       boardOfGm: signal(isGm),
       ...boardErrors(),
     };
@@ -343,6 +344,19 @@ describe('BoardHandouts', () => {
       (given ? update : update.not).toHaveBeenCalledWith({ handoutId: 'a', imageId: 'original' });
       const told = notices.notices().some((n) => n.text === PICTURE_CHANGED_SINCE);
       expect(told).toBe(!given);
+    });
+
+    it('leaves a picture taken away while another was uploaded', async () => {
+      const { manager, windows, images, commands, settle } = setup([handout('a', 'Altar')]);
+      let uploaded!: (id: string) => void;
+      images.uploadImage.mockReturnValueOnce(new Promise((resolve) => (uploaded = resolve)));
+      manager.open('a');
+      windows()[0].fileChosen.emit(new File(['x'], 'letter.png'));
+      await settle();
+      windows()[0].changed.emit({ imageId: null });
+      uploaded('late');
+      await settle();
+      expect(commands.update.mock.calls).toEqual([[{ handoutId: 'a', imageId: null }]]);
     });
 
     it('tells when the picture could not be uploaded', async () => {

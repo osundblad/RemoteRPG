@@ -32,6 +32,15 @@ const notes = (little: boolean) => {
 const MARKS = Array.from({ length: 50 }, () => [0xff, 0xda, 0, 2]).flat();
 
 describe('firstPicture', () => {
+  it.each([
+    ['kept', jpegPart(0xdb, [0])],
+    ['passed over', jpegPart(0xfe, [])],
+  ])('reads no picture of very many parts, %s ones', (_what, part) => {
+    const before = (count: number) => Array.from({ length: count }, () => part).flat();
+    expect(jpegReading(jpegOf({ ...SIZE, passes: 1, before: before(1000) }))).not.toBeNull();
+    expect(jpegReading(jpegOf({ ...SIZE, passes: 1, before: before(5000) }))).toBeNull();
+  });
+
   it('gives the size and the passes of the picture', () => {
     expect(jpegReading(jpegOf({ ...SIZE, passes: 10 }))).toEqual({ ...SIZE, passes: 10 });
   });

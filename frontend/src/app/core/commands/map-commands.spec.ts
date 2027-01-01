@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { boardSession } from '../../../testing/board-session';
+import { boardSession, GM } from '../../../testing/board-session';
 import { BoardStore } from '../board.store';
 import { MapCommands } from './map-commands';
 
@@ -161,6 +161,38 @@ describe('MapCommands', () => {
     expect(api.uploadImage).toHaveBeenCalledWith('s1', file, 'BACKGROUND');
     expect(api.setMapImage).toHaveBeenCalledWith('s1', 'm1', 'img-1', 1400, 1050, undefined);
     expect(api.setMapImage).toHaveBeenLastCalledWith('s1', 'm1', 'img-1', 1400, 1050, 'u1');
+  });
+
+  it('uploads no picture once the campaign it was chosen in has been left', async () => {
+    const api = {
+      uploadImage: vi.fn(() => of({ imageId: 'img-1' })),
+      setMapImage: vi.fn(() => of(undefined)),
+    };
+    const { store } = await boardSession({ api });
+    vi.stubGlobal('createImageBitmap', async () => {
+      store.enter({ ...GM, sessionId: 's2' });
+      return { width: 700, height: 700, close: vi.fn() };
+    });
+    const setting = TestBed.inject(MapCommands).setMapImage(new File(['png'], 'a.png'), 'm1');
+    await expect(setting).rejects.toThrow('no longer open');
+    expect(api.uploadImage).not.toHaveBeenCalled();
+  });
+
+  it('sets no uploaded picture that is not wanted any more', async () => {
+    let wanted = true;
+    const api = {
+      uploadImage: vi.fn(() => {
+        wanted = false;
+        return of({ imageId: 'img-1' });
+      }),
+      setMapImage: vi.fn(() => of(undefined)),
+    };
+    vi.stubGlobal('createImageBitmap', async () => ({ width: 700, height: 700, close: vi.fn() }));
+    await boardSession({ api });
+    const file = new File(['png'], 'a.png');
+    const maps = TestBed.inject(MapCommands);
+    expect(await maps.setMapImage(file, 'm1', 'u1', () => wanted)).toBeNull();
+    expect(api.setMapImage).not.toHaveBeenCalled();
   });
 
   it('puts a stored picture in place of one of the same size', async () => {

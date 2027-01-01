@@ -608,6 +608,23 @@ describe('CampaignCreaturesEditor', () => {
     expect(told()).toContain('no longer open');
   });
 
+  it('uploads none of it when the campaign was left while the files were read', async () => {
+    const { fixture, uploadImage, names } = await create();
+    const before = names();
+    const me = TestBed.inject(BoardStore).me as unknown as WritableSignal<{ sessionId: string }>;
+    const archive = zip([
+      { path: 'Bat.yaml', data: utf8.encode('name: Bat\npicture: Bat.png\n') },
+      { path: 'Bat.png', data: new Uint8Array([0x89, 0x50, 0x4e, 0x47]) },
+    ]);
+    const file = new File([archive.slice().buffer as ArrayBuffer], 'bats.zip');
+    const uploading = fixture.componentInstance['upload']([file]);
+    me.set({ sessionId: 's2' });
+    await uploading;
+    fixture.detectChanges();
+    expect(uploadImage).not.toHaveBeenCalled();
+    expect(names()).toEqual(before);
+  });
+
   it('gives a creature its original picture when asked', async () => {
     const { fixture, open, uploadImage, shrink, settle, button, library } = await create();
     await open('Wolf');

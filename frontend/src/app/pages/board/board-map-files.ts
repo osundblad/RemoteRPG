@@ -48,17 +48,9 @@ export class BoardMapFiles {
     });
   }
 
-  /** The latest choice of a picture for each map, or of none: one that takes long to make smaller gives way to it. */
-  private readonly latestChoice = new Map<string | undefined, symbol>();
-
-  /**
-   * Notes a choice of a picture for the map, or of none; what it gives tells whether it is still the latest. One that
-   * fails does not bring back the one before: the GM gave that up, and the server may have done what failed here.
-   */
+  /** Notes a choice of a picture for the map, or of none; what it gives tells whether it is still the latest. */
   private choose(mapId: string | undefined): () => boolean {
-    const choice = Symbol();
-    this.latestChoice.set(mapId, choice);
-    return () => this.latestChoice.get(mapId) === choice;
+    return this.pictures.choose(`map ${mapId}`);
   }
 
   /** Uploads a picture as the shown map's background, in a smaller file when its own is large, with Undo. */
@@ -68,27 +60,36 @@ export class BoardMapFiles {
     const isLatest = this.choose(map?.id);
     const undoId = crypto.randomUUID();
     let small: File | null;
-    let imageId: string;
+    let imageId: string | null;
     try {
-      small = await this.pictures.lighter(file, LARGE_MAP_BYTES);
+      small = await this.pictures.lighter(file, LARGE_MAP_BYTES, campaign);
       if (!isLatest()) {
-        return; // another was chosen while this one was made smaller
+        this.pictures.tellGivenUp(file); // another was chosen while this one was made smaller
+        return;
       }
       const tooLarge = this.limits.sizeProblem('uploadBytes', (small ?? file).size);
       if (tooLarge) {
         throw new Error(tooLarge);
       }
-      imageId = await this.mapCommands.setMapImage(small ?? file, map?.id, undoId);
+      imageId = await this.mapCommands.setMapImage(small ?? file, map?.id, undoId, isLatest);
     } catch (e) {
       this.store.showError(uploadFailure('map', e));
+      return;
+    }
+    if (!imageId) {
+      this.pictures.tellGivenUp(file); // or while it was uploaded
       return;
     }
     this.undo.deleted(undoId, pictureChanged(map), this.pictureAgain(imageId), map?.id);
     if (small && map) {
       const made = { file: small, imageId };
-      this.pictures.tell(file, small.size, () => this.useOriginal(file, made, map.id, campaign), {
-        onBoard: true,
-      });
+      this.pictures.tell(
+        file,
+        small.size,
+        campaign,
+        () => this.useOriginal(file, made, map.id, campaign),
+        { onBoard: true },
+      );
     }
   }
 

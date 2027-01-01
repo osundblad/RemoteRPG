@@ -1,3 +1,4 @@
+import { EnvironmentInjector, runInInjectionContext } from '@angular/core';
 import { LimitsService } from '../../core/limits';
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
@@ -5,6 +6,7 @@ import { MapExportOptions, MapState } from '../../core/models';
 import { MAP_CHANGED_SINCE, REPLACED_BLANK, vttTools } from './board-map-files';
 import { setupBoardCommands as setup } from '../../../testing/board-commands';
 import { NoticeService } from '../../ui/notices';
+import { BoardMapFiles } from './board-map-files';
 
 describe('BoardMapFiles', () => {
   const done = { walls: 3, obstacles: 1, doors: 1, windows: 0, lights: 0, lightsLeftOut: 0 };
@@ -307,7 +309,12 @@ describe('BoardMapFiles', () => {
       await mapFiles.uploadMap(file);
 
       expect(lighten).toHaveBeenCalledWith(file, 5 * 1024 * 1024);
-      expect(pictures.setMapImage).toHaveBeenCalledWith(small, 'm1', expect.any(String));
+      expect(pictures.setMapImage).toHaveBeenCalledWith(
+        small,
+        'm1',
+        expect.any(String),
+        expect.any(Function),
+      );
       expect(store.latestError()).toBeFalsy();
       // The server would not take the original.
       const [notice] = TestBed.inject(NoticeService).notices();
@@ -334,6 +341,50 @@ describe('BoardMapFiles', () => {
       ).toEqual([
         [second, 'm1'],
         [small, 'm2'],
+      ]);
+    });
+
+    it('is not put on the map, and said so, when another was chosen while it was uploaded', async () => {
+      const { mapFiles, pictures, undo } = withPictures();
+      // As the real one: null when it is not wanted once uploaded.
+      pictures.setMapImage.mockImplementationOnce((async (...args: unknown[]) => {
+        await mapFiles.clearBackground();
+        return (args[3] as () => boolean)() ? 'img-new' : null;
+      }) as never);
+      await mapFiles.uploadMap(new File(['x'], 'cave.png'));
+      expect(undo.deleted.mock.calls.map(([, what]) => what)).toEqual(['Map picture removed']);
+      const told = TestBed.inject(NoticeService).notices();
+      expect(told.map((n) => n.text)).toEqual([
+        'cave.png was not used, as something else was chosen after it.',
+      ]);
+    });
+
+    it('stays given up when the board page was left and opened again', async () => {
+      const { mapFiles, pictures, lighten } = withPictures();
+      let finish!: (small: File) => void;
+      lighten.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+      const first = mapFiles.uploadMap(new File(['x'], 'large.png'));
+      const reopened = runInInjectionContext(
+        TestBed.inject(EnvironmentInjector),
+        () => new BoardMapFiles(),
+      );
+      await reopened.clearBackground();
+      finish(new File(['x'], 'small.jpg'));
+      await first;
+      expect(pictures.setMapImage).not.toHaveBeenCalled();
+    });
+
+    it('says that the campaign was left, not that the map was changed, when asked for the original then', async () => {
+      const { mapFiles, lighten, store, maps } = withPictures();
+      lighten.mockResolvedValueOnce(new File(['x'], 'cave.jpg'));
+      await mapFiles.uploadMap(new File(['xxx'], 'cave.png'));
+      store.me.set({ sessionId: 's2' });
+      maps.set([]);
+      const notices = TestBed.inject(NoticeService);
+      notices.act(notices.notices()[0].id);
+      await new Promise((resolve) => setTimeout(resolve));
+      expect(notices.notices().map((n) => n.text)).toEqual([
+        expect.stringContaining('no longer open'),
       ]);
     });
 

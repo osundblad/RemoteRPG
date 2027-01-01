@@ -1169,6 +1169,7 @@ export class AddTokenPanel {
     const npc = gm && this.type() === 'NPC';
     const source = npc ? this.source() : null;
     const count = npc ? (this.rangeCount() ?? this.count()) : 1;
+    const campaign = this.store.me()?.sessionId;
     let rolled: RolledNpc[] | undefined;
     let brought: Brought | undefined;
     if (source) {
@@ -1184,6 +1185,9 @@ export class AddTokenPanel {
         brought = await this.bodies.bring(rolled.map((r) => r.sheet.hp.table ?? ''));
       } finally {
         this.adding.set(false);
+      }
+      if (this.store.me()?.sessionId !== campaign) {
+        return; // they were for the campaign left since
       }
     }
     const creature = source && 'creature' in source ? source.creature : null;

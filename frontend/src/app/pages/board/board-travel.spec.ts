@@ -25,15 +25,17 @@ function setup(
   const maps = signal([map('m1'), map('m2')]);
   const activeMapId = signal('m1');
   const seesAsGm = signal(gm);
+  const me = signal({ participantId: 'p1', sessionId: 's1' });
   const store = {
     activeMapId,
     activeMap: computed(() => maps().find((m) => m.id === activeMapId())),
     board: computed(() => ({ maps: [...maps(), { id: 'm3', tokens }] })),
     seesAsGm,
     isGm: seesAsGm,
-    me: signal({ participantId: 'p1', sessionId: 's1' }),
-    requireSessionId: () => 's1',
+    me,
+    requireSessionId: () => me().sessionId,
     viewAsPlayers: signal(false),
+    boardIsCurrent: () => true,
     showError: vi.fn(),
     imageUrl: (id: string) => id,
   };
@@ -410,6 +412,42 @@ describe('BoardTravel', () => {
       const [, fitted] = commands.setPicture.mock.lastCall!;
       expect(fitted).toMatchObject({ imageId: 'other', y: 0 });
       expect(fitted.x).toBeGreaterThan(0);
+    });
+
+    it.each(['chosen', 'removed', 'brought back'])(
+      'leaves what was %s while another was uploaded',
+      async (what) => {
+        const { travel, commands, images } = setup({ picture });
+        const notices = TestBed.inject(NoticeService);
+        if (what === 'brought back') {
+          travel.removePicture();
+        }
+        let uploaded!: (id: string) => void;
+        images.uploadImage.mockReturnValueOnce(new Promise((resolve) => (uploaded = resolve)));
+        const first = travel.uploadPicture(new File([], 'land.png'));
+        await vi.waitFor(() => expect(images.uploadImage).toHaveBeenCalled());
+        if (what === 'chosen') {
+          await travel.choosePicture('other');
+        } else if (what === 'removed') {
+          travel.removePicture();
+        } else {
+          notices.act(notices.notices()[0].id);
+        }
+        uploaded('late');
+        await first;
+        expect(commands.setPicture.mock.lastCall![1].imageId).toBe(
+          { chosen: 'other', removed: null, 'brought back': picture.imageId }[what],
+        );
+      },
+    );
+
+    it('is not uploaded once the campaign it was chosen in has been left', async () => {
+      const { travel, images, store } = setup();
+      const uploading = travel.uploadPicture(new File([], 'land.png'));
+      store.me.set({ participantId: 'p1', sessionId: 's2' });
+      await uploading;
+      expect(images.uploadImage).not.toHaveBeenCalled();
+      expect(store.showError).toHaveBeenCalledWith(expect.stringContaining('no longer open'));
     });
 
     it('takes the place of one as large, and is fitted anew after another', async () => {

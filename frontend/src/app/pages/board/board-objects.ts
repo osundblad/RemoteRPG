@@ -13,7 +13,7 @@ import { BoardStore } from '../../core/board.store';
 import { isHexes } from '../../core/hexes';
 import { gridSnap } from '../../board/grid-snap';
 import { ObjectCommands } from '../../core/commands/object-commands';
-import { MapObject } from '../../core/models';
+import { MapObject, UpdateObjectCommand } from '../../core/models';
 import { expandRange } from '../../core/range-names';
 import { uploadFailure } from '../../core/upload-failure';
 import { PictureUploads } from '../../uploads/picture-uploads.service';
@@ -130,15 +130,32 @@ export class BoardObjects {
     }
   }
 
+  /** Changes an object; a picture chosen for it, or taken away, counts over one still being uploaded. */
+  updateObject(command: UpdateObjectCommand): void {
+    const { objectId, imageId, overheadImageId } = command;
+    const before = this.store.activeMap()?.objects.find((o) => o.id === objectId);
+    if (before && imageId !== before.imageId) {
+      this.pictures.choose(pictureOf(objectId));
+    }
+    if (before && overheadImageId !== before.overheadImageId) {
+      this.pictures.choose(pictureOf(objectId, true));
+    }
+    this.objectCommands.updateObject(command);
+  }
+
+  /** Uploads a picture file and makes it the object's, beneath the tokens or over them. */
   async setObjectPicture({ objectId, file, overhead }: ObjectPictureFile): Promise<void> {
     const mapId = this.store.activeMap()?.id; // another may be shown once the picture is there
     try {
-      const imageId = await this.pictures.upload(file, 'OBJECT', (original, small) =>
-        this.swapPicture(small, original),
+      // The whole object is sent, so the board has to be as the server has it, which this sees to.
+      const imageId = await this.pictures.uploadFor(
+        pictureOf(objectId, overhead),
+        file,
+        'OBJECT',
+        (original, small) => this.swapPicture(small, original),
       );
-      if (!this.store.maySaveTexts()) {
-        // The whole object is sent, which the board here may lack or have as it was.
-        throw new Error('the board was not loaded just then. Choose the picture again');
+      if (!imageId) {
+        return; // another was chosen since
       }
       const map = this.store.board()?.maps.find((m) => m.id === mapId);
       const object = map?.objects.find((o) => o.id === objectId);
@@ -351,4 +368,9 @@ export class BoardObjects {
       );
     }
   }
+}
+
+/** What a picture of the object is chosen for: beneath the tokens, or over them. */
+function pictureOf(objectId: string, overhead = false): string {
+  return `object ${objectId}${overhead ? ' over the tokens' : ''}`;
 }

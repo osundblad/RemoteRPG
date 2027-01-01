@@ -39,6 +39,8 @@ export const BOARD_NOT_LOADED =
 export interface UploadOptions {
   large?: number;
   onBoard?: boolean;
+  /** The campaign it was chosen in; the one open now unless something was waited for since. */
+  campaign?: string;
 }
 
 /**
@@ -55,6 +57,26 @@ export class PictureUploads {
   private readonly lighten = inject(PICTURE_LIGHTENER);
 
   /**
+   * The latest choice of a picture for each thing that has one, by campaign. Kept here, as an upload goes on when its
+   * page is left.
+   */
+  private readonly latestChoice = new Map<string, symbol>();
+  /** The originals uploaded but not put in place yet, as the board was not loaded: where each was sent, and its id. */
+  private readonly waiting = new WeakMap<File, { to: string; imageId: string }>();
+
+  /**
+   * Notes a choice of a picture, or of none, for a thing ({@code place}); what it gives tells whether it is still the
+   * latest. One that fails does not bring back the one before: the user gave that up, and the server may have done what
+   * failed here.
+   */
+  choose(place: string): () => boolean {
+    const key = `${this.store.me()?.sessionId} ${place}`;
+    const choice = Symbol();
+    this.latestChoice.set(key, choice);
+    return () => this.latestChoice.get(key) === choice;
+  }
+
+  /**
    * Uploads the picture and gives its id. When a file larger than {@code large} was made smaller, a notice says so, with
    * a button for the original: it is uploaded then, and {@code useOriginal} puts it in place.
    */
@@ -62,15 +84,57 @@ export class PictureUploads {
     file: File,
     type: ImageType,
     useOriginal: UseOriginal,
-    { large = LARGE_BYTES, onBoard = true }: UploadOptions = {},
+    options: UploadOptions = {},
   ): Promise<string> {
-    const campaign = this.store.requireSessionId();
-    const small = await this.lighter(file, large);
+    return (await this.uploadWhile(() => true, file, type, useOriginal, options))!;
+  }
+
+  /**
+   * As {@link upload}, for a thing that is there already ({@code place}, as for {@link choose}): null when another
+   * picture, or none, was chosen for it meanwhile. Fails when the thing is on a board that is not as the server has it.
+   */
+  async uploadFor(
+    place: string,
+    file: File,
+    type: ImageType,
+    useOriginal: UseOriginal,
+    options: UploadOptions = {},
+  ): Promise<string | null> {
+    return this.uploadWhile(this.choose(place), file, type, useOriginal, options, () => {
+      if ((options.onBoard ?? true) && !this.store.boardIsCurrent()) {
+        throw new Error('the board was not loaded just then. Choose the picture again');
+      }
+    });
+  }
+
+  private async uploadWhile(
+    isLatest: () => boolean,
+    file: File,
+    type: ImageType,
+    useOriginal: UseOriginal,
+    {
+      large = LARGE_BYTES,
+      onBoard = true,
+      campaign = this.store.requireSessionId(),
+    }: UploadOptions,
+    check: () => void = () => undefined,
+  ): Promise<string | null> {
+    const small = await this.lighter(file, large, campaign);
+    if (!isLatest()) {
+      this.tellGivenUp(file);
+      return null;
+    }
     const imageId = await this.send(small ?? file, type, campaign);
+    if (!isLatest()) {
+      this.tellGivenUp(file);
+      return null;
+    }
+    check();
     if (small) {
       this.tell(
         file,
         small.size,
+        campaign,
         () =>
           this.putBack(file, type, campaign, (original) => useOriginal(original, imageId), onBoard),
         { onBoard },
@@ -81,23 +145,29 @@ export class PictureUploads {
 
   /**
    * The picture as a smaller file, when its own is larger than {@code large} and can be; null when it is to be sent as
-   * it is. It is for the campaign open now: this fails when that has been left meanwhile.
+   * it is. It is for the {@code campaign} it was chosen in: this fails when that has been left meanwhile.
    */
-  async lighter(file: File, large: number): Promise<File | null> {
-    const campaign = this.store.requireSessionId();
+  async lighter(file: File, large: number, campaign: string): Promise<File | null> {
+    this.requireStillIn(campaign);
     const small = await this.lighten(file, large);
     this.requireStillIn(campaign);
     return small;
   }
 
+  /** Says that an upload was not used for a later choice: that one may have failed, and nothing else would tell. */
+  tellGivenUp(file: File): void {
+    this.notices.info(`${file.name} was not used, as something else was chosen after it.`);
+  }
+
   /**
    * Says that the picture was made smaller, with a button that puts the original back ({@code putBack}), unless that is
-   * larger than {@code most} or than the server takes. The button stays while the original cannot be put on the board
-   * ({@code onBoard}).
+   * larger than {@code most} or than the server takes. Once the {@code campaign} it was chosen in has been left, the
+   * button says that instead. It stays while the original cannot be put on the board ({@code onBoard}).
    */
   tell(
     file: File,
     bytes: number,
+    campaign: string,
     putBack: () => Promise<boolean>,
     { most = Infinity, onBoard = false } = {},
   ): void {
@@ -107,11 +177,14 @@ export class PictureUploads {
         text,
         offered ? { label: 'Use the original', run: () => void run() } : undefined,
       );
-    const campaign = this.store.me()?.sessionId;
     const run = async () => {
-      // Once the campaign has been left there is no board to wait for: putBack says so.
-      const inCampaign = this.store.me()?.sessionId === campaign;
-      if ((onBoard && inCampaign && !this.store.maySaveTexts()) || !(await putBack())) {
+      try {
+        this.requireStillIn(campaign);
+      } catch (e) {
+        this.notices.error(uploadFailure('picture', e));
+        return;
+      }
+      if ((onBoard && !this.store.boardIsCurrent()) || !(await putBack())) {
         say(this.store.viewAsPlayers() ? LEAVE_PLAYER_VIEW : BOARD_NOT_LOADED);
       }
     };
@@ -132,10 +205,14 @@ export class PictureUploads {
     onBoard = false,
   ): Promise<boolean> {
     try {
-      const original = await this.send(file, type, campaign);
-      if (onBoard && !this.store.maySaveTexts()) {
+      const to = `${campaign} ${type}`;
+      const before = this.waiting.get(file);
+      const original = before?.to === to ? before.imageId : await this.send(file, type, campaign);
+      if (onBoard && !this.store.boardIsCurrent()) {
+        this.waiting.set(file, { to, imageId: original });
         return false;
       }
+      this.waiting.delete(file);
       if ((await use(original)) === false) {
         this.notices.info(PICTURE_CHANGED_SINCE);
       }

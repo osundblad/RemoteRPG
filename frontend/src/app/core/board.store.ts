@@ -305,6 +305,14 @@ export class BoardStore {
     () => this.connection() === 'connected' && this.seesAsGm() && this.boardFresh(),
   );
 
+  /**
+   * Whether the board here is the GM's as the server has it, with no load of it under way, during which what others
+   * change waits. Asked before a whole thing of the board is sent back after a wait: what has changed since would be undone.
+   */
+  boardIsCurrent(): boolean {
+    return this.maySaveTexts() && !this.syncing;
+  }
+
   /** The real role: decides the join code, admin and the answers to players' requests. */
   readonly isGm = computed(() => this.me()?.role === 'GM');
 

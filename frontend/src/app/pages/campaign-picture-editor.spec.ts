@@ -42,7 +42,7 @@ describe('CampaignPictureEditor', () => {
           requireSessionId: () => 's1',
           // As when the GM comes here from Player view: this picture does not depend on the board.
           viewAsPlayers: signal(true),
-          maySaveTexts: () => false,
+          boardIsCurrent: () => false,
           board,
           setCampaignPicture,
           uploadImage,
@@ -126,6 +126,19 @@ describe('CampaignPictureEditor', () => {
     await settle();
     expect(setCampaignPicture).not.toHaveBeenCalled();
     expect(notices.notices().map((n) => n.text)).toContain(PICTURE_CHANGED_SINCE);
+  });
+
+  it('leaves a picture taken away while another was uploaded', async () => {
+    const { fixture, settle } = create();
+    let uploaded!: (id: string) => void;
+    uploadImage.mockReturnValueOnce(new Promise((resolve) => (uploaded = resolve)));
+    const editor = fixture.componentInstance;
+    const first = editor['upload'](new File(['x'], 'castle.png'));
+    await editor['choose'](null);
+    uploaded('late');
+    await first;
+    await settle();
+    expect(setCampaignPicture).not.toHaveBeenCalledWith('late');
   });
 
   it('does nothing for the empty choice, and offers no maps when none has a picture', async () => {

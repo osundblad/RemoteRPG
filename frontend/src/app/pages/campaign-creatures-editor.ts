@@ -1538,8 +1538,10 @@ export class CampaignCreaturesEditor {
     if (!files.length) {
       return;
     }
+    const campaign = this.store.requireSessionId();
     const read = await readCreatureFiles(await fileData(files));
     await this.merge(
+      campaign,
       read.creatures,
       [...read.ignored, ...read.problems],
       'replace',
@@ -1554,8 +1556,9 @@ export class CampaignCreaturesEditor {
       name: f.name,
       bytes: encoder.encode(f.text),
     }));
+    const campaign = this.store.requireSessionId();
     const read = await readCreatureFiles(data);
-    await this.merge(read.creatures, [...read.ignored, ...read.problems], 'keep', [
+    await this.merge(campaign, read.creatures, [...read.ignored, ...read.problems], 'keep', [
       `${DRAGONBANE_CREATURES.system} creatures`,
     ]);
   }
@@ -1573,17 +1576,21 @@ export class CampaignCreaturesEditor {
    * Puts creatures read from files in the list, uploading their pictures: one with a name the list has replaces its
    * form and look ({@code 'replace'}) or is passed over ({@code 'keep'}); the rest are added while there is room. A
    * file of before that named a table project's form gets a copy of it. The pictures go up first and the list is
-   * changed after, as it is then, so what the GM changes meanwhile stays.
+   * changed after, as it is then, so what the GM changes meanwhile stays. They are for the {@code campaign} they were
+   * chosen in.
    */
   private async merge(
+    campaign: string,
     incoming: readonly CreatureFile[],
     ignored: string[],
     same: 'replace' | 'keep',
     from: string[],
   ): Promise<void> {
+    if (this.store.me()?.sessionId !== campaign) {
+      return; // left while the files were read
+    }
     const key = (name: string) => name.trim().toLowerCase();
     const imageIds = new Map<CreatureFile, string>();
-    const campaign = this.store.requireSessionId();
     let smaller = 0;
     // The names the list will have, so pictures go up only for the creatures that will be added or replaced.
     const planned = new Set(this.draft().map((r) => key(r.creature.name)));
