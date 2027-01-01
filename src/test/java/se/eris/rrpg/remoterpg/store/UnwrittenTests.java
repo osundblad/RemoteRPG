@@ -11,14 +11,17 @@ import se.eris.rrpg.remoterpg.store.Unwritten.Attempt;
 import se.eris.rrpg.remoterpg.store.Unwritten.OfCampaign;
 
 import java.time.Instant;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -121,6 +124,33 @@ class UnwrittenTests {
         assertThat(writtenBefore).hasSize(3);
         assertThat(writtenBefore.get(1)).isGreaterThan(30_000);
         assertThat(writtenBefore.get(2)).isGreaterThan(80_000);
+    }
+
+    /** As JSON all of them would take many times the memory that they do once read. */
+    @Test
+    void itIsReadACampaignAtATime() throws IOException {
+        List<OfCampaign> many = Stream.generate(() -> new OfCampaign(UUID.randomUUID(), UUID.randomUUID(), List.of(),
+                UUID.randomUUID(), List.of(), List.of())).limit(200).toList();
+        byte[] text = UnwrittenText.toJson(new Unwritten("134", many)).getBytes(StandardCharsets.UTF_8);
+        String bad = new String(text, StandardCharsets.UTF_8).replaceFirst("\"maybe\"", "\"other\"");
+        InputStream in = new ByteArrayInputStream(bad.getBytes(StandardCharsets.UTF_8));
+
+        assertThatIllegalArgumentException().isThrownBy(() -> Unwritten.readFrom(in));
+
+        assertThat(in.available()).as("the rest, after the first that is wrong").isGreaterThan(text.length / 2);
+        assertThat(Unwritten.readFrom(new ByteArrayInputStream(text)).campaigns()).isEqualTo(many);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "{}", "[]", "{\"format\":2}", "{\"format\":2,\"schema\":\"1\"}",
+            "{\"format\":2,\"schema\":7,\"campaigns\":[]}", "{\"format\":2,\"schema\":\"1\",\"campaigns\":{}}",
+            "{\"format\":2,\"schema\":\"1\",\"campaigns\":[]", "{\"format\":2,\"schema\":\"1\",\"campaigns\":[",
+            "{\"format\":2,\"schema\":\"1\",\"campaigns\":[]}[]",
+            "{\"format\":2,\"schema\":\"1\",\"campaigns\":[],\"more\":1}"})
+    void aFileThatIsNotWholeOrHasMoreIsRefused(String text) {
+        assertThatIllegalArgumentException().isThrownBy(() -> UnwrittenText.fromJson(text));
+        assertThat(UnwrittenText.fromJson("{\"format\":2,\"schema\":null,\"campaigns\":[]}"))
+                .isEqualTo(new Unwritten(null, List.of()));
     }
 
     /** A disk that fails is not a file of another version. */

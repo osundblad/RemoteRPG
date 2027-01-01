@@ -4,6 +4,8 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.store.DelayedWrites.Key;
 import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.JsonParser;
+import tools.jackson.core.JsonToken;
 import tools.jackson.core.exc.JacksonIOException;
 import tools.jackson.core.json.JsonWriteFeature;
 import tools.jackson.databind.DeserializationFeature;
@@ -17,7 +19,6 @@ import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
-import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -137,12 +138,15 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
     Unwritten withLogsWithin(long most) {
         Set<UUID> within = new HashSet<>();
         long room = most;
-        for (OfCampaign of : campaigns.stream().sorted(Comparator.comparingLong(OfCampaign::logsInFile)).toList()) {
-            room -= of.logsInFile();
+        // Each is counted once: all of them may be hundreds of millions of characters
+        List<Map.Entry<UUID, Long>> sizes = campaigns.stream().map(of -> Map.entry(of.next(), of.logsInFile()))
+                .sorted(Map.Entry.comparingByValue()).toList();
+        for (Map.Entry<UUID, Long> size : sizes) {
+            room -= size.getValue();
             if (room < 0) {
                 break;
             }
-            within.add(of.next());
+            within.add(size.getKey());
         }
         return new Unwritten(schema, campaigns.stream().map(of -> within.contains(of.next()) ? of : of.withoutLogs())
                 .filter(of -> of.size() > 0 || of.goesOnFromASave()).toList());
@@ -242,22 +246,29 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
     }
 
     /**
-     * What a file holds.
+     * What a file holds, read a campaign at a time: as JSON each takes many times the memory that it does once read.
      *
      * @throws IllegalArgumentException when it is not all as this version of the app writes it
      * @throws IOException              when the file itself cannot be read
      */
     static @NonNull Unwritten readFrom(InputStream in) throws IOException {
-        try {
-            JsonNode all = JSON.readTree(in);
-            if (!all.isObject() || all.path("format").asInt(0) != FORMAT) {
+        try (JsonParser json = JSON.createParser(in)) {
+            // The format comes first, as the rest is only known to be readable by it
+            if (json.nextToken() != JsonToken.START_OBJECT || !"format".equals(json.nextName())
+                    || json.nextIntValue(0) != FORMAT) {
                 throw new IllegalArgumentException("It is from another version of the app");
             }
+            require("schema".equals(json.nextName()));
+            require(json.nextToken() == JsonToken.VALUE_STRING || json.currentToken() == JsonToken.VALUE_NULL);
+            String schema = json.getValueAsString(null);
+            require("campaigns".equals(json.nextName()) && json.nextToken() == JsonToken.START_ARRAY);
             List<OfCampaign> campaigns = new ArrayList<>();
-            for (JsonNode of : all.required("campaigns")) {
+            while (json.nextToken() != JsonToken.END_ARRAY) {
+                JsonNode of = json.readValueAsTree();
                 campaigns.add(campaign(of));
             }
-            return new Unwritten(all.required("schema").asString(null), campaigns);
+            require(json.nextToken() == JsonToken.END_OBJECT && json.nextToken() == null);
+            return new Unwritten(schema, campaigns);
         } catch (IllegalArgumentException e) {
             throw e;
         } catch (JacksonIOException e) {
@@ -265,6 +276,12 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
         } catch (RuntimeException e) {
             // Without what it says, which may quote the players' texts
             throw new IllegalArgumentException("It cannot be read (" + e.getClass().getSimpleName() + ")");
+        }
+    }
+
+    private static void require(boolean asWritten) {
+        if (!asWritten) {
+            throw new IllegalArgumentException("It is not as the app writes it");
         }
     }
 
