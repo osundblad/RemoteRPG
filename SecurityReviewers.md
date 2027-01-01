@@ -111,25 +111,34 @@ lets them.
   when that command fails, a new one of the owner's is opened as a draft (`gh pr create --draft`), so that one at a
   time is on its way into `main`; once the open one is merged, closed or made a draft again, the owner's next draft
   whose code is done and that no advisory holds back gets `main` (Update branch) and is made ready (`gh pr ready N`),
-  and its review starts. The fix of a hole already deployed (below) waits only for the fix of another such hole that
-  is already pushed and that nothing holds back (no advisory, no open critical or high finding, no check failing
-  because of it), which is merged and deployed first, and for a pull request that puts `main`'s checks right (below);
-  it stays unpushed meanwhile, never a draft, which would show the hole. Of several such fixes not pushed yet, the one
-  for the more severe hole goes first, then the one whose review finished first; when in doubt the owner decides in
-  the session. Another pull request the owner calls urgent in the session waits only for such a fix that is pushed, or
-  reviewed and about to be, and for another urgent one already open, and gives way to the fix of a hole. As the
-  owner's fix of a deployed hole, or the pull request they called urgent in the session, is pushed, never before (it
-  would point at the hole), the open one is made a draft (`gh pr ready N --undo`) and it is opened ready in its place,
-  without another review of the commit reviewed before it was pushed. A fix of Low holes only need not go first: it
-  waits for the owner's open pull request, which is not made a draft for it, and stays unpushed meanwhile; then it gets
-  `main`, what that brought in is reviewed with it, and it goes as the fix of any deployed hole does (below). When one
-  of its holes is medium or worse, the whole fix goes first. Anyone else's pull requests, Dependabot's too,
-  stand outside all this: they are reviewed once their checks pass, and no other waits for them. Anything changed
-  after the review, the fixes included, is reviewed again by fresh sub-agents: the changed part only, counted from the
-  last commit whose review both reviewers finished, never from one whose review a later push cut short; the whole
-  change when there is none, when whoever runs the review does not have both reports of it (`pending` does not tell a
-  finished review from one cut short), when the reviewed commit's status was withdrawn or when an advisory blocks the
-  pull request (both below). What an earlier review found stays open until it is dealt with.
+  and its review starts. The fix of a hole already deployed (below), unless all its holes are Low (further on here),
+  waits only for the fix of another such hole that is already pushed and that nothing holds back (no advisory, no open
+  critical or high finding, no check failing because of it), which is merged and deployed first, and for a pull
+  request that puts `main`'s checks right (below); it stays unpushed meanwhile, never a draft, which would show the
+  hole. Of several such fixes not pushed yet, the one for the more severe hole goes first, then the one whose review
+  finished first; when in doubt the owner decides in the session. Another pull request the owner calls urgent in the
+  session waits only for such a fix that is pushed, or reviewed and about to be, and for another urgent one already
+  open, and gives way to the fix of a hole. As the owner's fix of a deployed hole, or the pull request they called
+  urgent in the session, is pushed, never before (it would point at the hole), the open one is made a draft (`gh pr
+  ready N --undo`) and it is opened ready in its place, without another review of the commit reviewed before it was
+  pushed. A fix of Low holes only need not go first: it waits, unpushed, for the one pull request of the owner's that
+  is open and not a draft, which is not made a draft for it, and the owner is told in the session that it waits, and
+  decides there when it has waited a week. Once that one is merged, closed or made a draft again, the fix goes before
+  the owner's next draft, but after any fix of a worse hole, any urgent pull request and any that puts `main`'s checks
+  right, whether open or about to be pushed: it gets `main`, how the two meet is reviewed, and the whole fix too
+  unless its diff is the same as the one both reviewers finished, its holes are judged anew with what `main` has now,
+  and it goes as the fix of any deployed hole does (below). Of several that wait, the one whose review finished first
+  goes first. Low is what the fix's reviewers call each of its holes, and all of them together, never what a report
+  says; in doubt a hole is not Low. The whole fix goes first, at once, when one of its holes is or turns out medium or
+  worse, is being exploited or becomes public, or when the open pull request is held back by one of them or cannot be
+  merged without the fix. A pull request the owner calls urgent does not wait for a fix that waits so; once pushed,
+  the fix counts as any pushed fix of a deployed hole. Anyone else's pull requests, Dependabot's too, stand outside
+  all this: they are reviewed once their checks pass, and no other waits for them. Anything changed after the review,
+  the fixes included, is reviewed again by fresh sub-agents: the changed part only, counted from the last commit whose
+  review both reviewers finished, never from one whose review a later push cut short; the whole change when there is
+  none, when whoever runs the review does not have both reports of it (`pending` does not tell a finished review from
+  one cut short), when the reviewed commit's status was withdrawn or when an advisory blocks the pull request (both
+  below). What an earlier review found stays open until it is dealt with.
 - Which commit: one, its sha read once before the review starts (`gh pr view N --json headRefOid`) and fetched
   without being checked out (`git fetch origin`, then `git fetch origin pull/N/head`, after which
   `git rev-parse FETCH_HEAD`, read right after that fetch since every later `git fetch` writes FETCH_HEAD anew,
