@@ -163,6 +163,12 @@ function isImageType(value: string | null): value is ImageType {
                 >Token maker</a
               >
             }
+            <a
+              class="button"
+              routerLink="/picture-tool"
+              title="Crop a picture or make its file smaller, then upload it where it is used"
+              >Picture tool</a
+            >
           </div>
 
           <div class="layout">

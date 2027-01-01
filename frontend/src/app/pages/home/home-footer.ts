@@ -4,7 +4,7 @@ import { FEEDBACK_TITLE } from '../../ui/feedback-link';
 
 /**
  * The quiet links at the bottom of the home page, in three groups: help (with the step-by-step guides), the tools (the
- * generators, the token maker, the image library), and what is about the app and the server (about, the terms of use
+ * generators, the token maker, the picture tool, the image library), and what is about the app and the server (about, the terms of use
  * and what it keeps about you, feedback). What each is for shows as its title.
  */
 @Component({
@@ -39,6 +39,11 @@ import { FEEDBACK_TITLE } from '../../ui/feedback-link';
           <li>
             <a routerLink="/tokens" title="Round tokens with a border, cut out of your own pictures"
               >Token maker</a
+            >
+          </li>
+          <li>
+            <a routerLink="/picture-tool" title="Crop a picture or make its file smaller"
+              >Picture tool</a
             >
           </li>
           <li>

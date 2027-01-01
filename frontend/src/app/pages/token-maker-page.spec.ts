@@ -475,13 +475,13 @@ describe('TokenMakerPage', () => {
   it('says when a picture cannot be shown, or a token not made', async () => {
     const page = await render();
     page.pictures.source.mockRejectedValue(new Error('gone'));
-    page.pictures.token.mockRejectedValue(new Error('This browser cannot save the token.'));
+    page.pictures.token.mockRejectedValue(new Error('This browser cannot save the picture.'));
     page.pictures.thumbnail.mockRejectedValue(new Error('gone'));
     await page.add(file('orc.png'));
     await page.click('Download');
     expect(page.notices()).toEqual([
       'Could not show orc.',
-      'Could not make the token: This browser cannot save the token.',
+      'Could not make the token: This browser cannot save the picture.',
     ]);
     expect(page.fixture.componentInstance.hasUnsavedChanges()).toBe(true);
     expect(page.el.querySelector('.token')!.textContent!.trim()).toBe('1'); // no small picture

@@ -184,6 +184,12 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/token-maker-page').then((m) => m.TokenMakerPage),
     canDeactivate: [unsavedChangesGuard],
   },
+  // Open to everybody too: it crops pictures and makes their files smaller in the browser.
+  {
+    path: 'picture-tool',
+    loadComponent: () => import('./pages/picture-tool-page').then((m) => m.PictureToolPage),
+    canDeactivate: [unsavedChangesGuard],
+  },
   {
     path: 'library',
     loadComponent: () => import('./pages/library-page').then((m) => m.LibraryPage),

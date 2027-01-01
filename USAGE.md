@@ -210,8 +210,8 @@ When a new version of RemoteRPG is out, **Reload for new version** shows in the 
 and at the top of the other pages, and a notice says so once, after what you are typing. Reloading keeps the game:
 hit points typed and not yet saved are saved first, though open windows close; with changes not saved on the page
 (a sheet being edited, say) it asks you to save or revert them first. Opening another page brings the new version
-with it, and a page other than the board does so by itself when you come back to its tab (the Token maker not while it
-has pictures you added); the board only when its tab has been away for an hour, so a game under way is never reloaded
+with it, and a page other than the board does so by itself when you come back to its tab (the Token maker and the
+Picture tool not while they have pictures you added); the board only when its tab has been away for an hour, so a game under way is never reloaded
 under you.
 
 What was just done is told in a **notice** at the top of the page, on every page: green with a check when it worked, red
@@ -3436,6 +3436,34 @@ tokens somewhere.
   open there shows the tokens you add.
 
 The pictures are not kept: leaving the page with tokens you have not downloaded or added asks first.
+
+## Picture tool
+
+The **Picture tool** page (linked at the bottom of the front page, from the image library, the
+[Token maker](#token-maker) and a campaign's Pictures page) crops a picture and makes its file smaller. Anyone can use
+it, in a campaign or not; it works in the browser, and nothing reaches the server.
+
+- **Add a picture**, or drop one anywhere on the page: any kind your browser can show, up to 200 MB, 16,384 pixels wide
+  and high and 100 million in all. One at a time; another takes its place.
+- **Crop:** drag the frame to move it, and its corners and sides to resize it. What is dimmed is left out. The arrow
+  keys move it a pixel (ten with Shift), and **Left**, **Top**, **Width** and **Height** set it in pixels.
+  - **Free** takes any proportions, **Square** keeps it as wide as it is high.
+  - **Whole picture** keeps all of it again.
+- **Save as** is how large it becomes: type a width or a height, and the other follows, or pick a percentage. It is
+  never made larger than the crop. A map with fewer pixels covers fewer squares: set **Width in squares** once it is
+  uploaded.
+- **Format:** **Automatic** makes a JPEG, or a WebP when parts of the picture are see-through (a PNG where the browser
+  cannot save WebP), and says which. Or choose **WebP**, **JPEG** or **PNG** yourself: PNG loses nothing, but makes larger
+  files. A JPEG has no see-through parts, so a picture that has them is saved as a WebP or PNG all the same.
+- **Quality:** less makes smaller files with less detail. The browser remembers the shape, the format and the quality.
+- **Before** and **After** show the size of the file and of the picture. **Result** above the picture shows it as it is
+  saved, at its own size, and **Show the original** there the same part before it is written, to see the difference.
+- **Download** saves it under the file's own name. To use it in a campaign, choose **Upload...** where the picture is
+  picked. A player does the same for a token of their own.
+
+A picture that moves, such as an animated GIF, stands still once it is saved here. Large pictures are
+[made smaller](#large-pictures) by themselves when you upload them, so the page is for when you want to choose. The
+picture is not kept: leaving the page with a crop or size you have not downloaded asks first.
 
 ## Image library
 

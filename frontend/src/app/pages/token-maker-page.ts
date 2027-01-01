@@ -131,6 +131,13 @@ interface Drawn {
             >Image library<span class="sr-only"> (opens in another tab)</span></a
           >
         }
+        <a
+          class="button"
+          routerLink="/picture-tool"
+          target="_blank"
+          title="Crop a picture or make its file smaller, for anything but round tokens"
+          >Picture tool<span class="sr-only"> (opens in another tab)</span></a
+        >
         <app-feedback-link newTab />
         <app-tea-link />
         @if (besideGame) {

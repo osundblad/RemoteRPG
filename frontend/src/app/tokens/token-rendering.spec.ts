@@ -139,9 +139,9 @@ describe('encoded', () => {
   it('fails in words when the browser cannot save it, or draw at all', async () => {
     const canvas = document.createElement('canvas');
     canvas.toBlob = (done) => done(null);
-    await expect(encoded(canvas, 'image/png')).rejects.toThrow('cannot save the token');
+    await expect(encoded(canvas, 'image/png')).rejects.toThrow('cannot save the picture');
     vi.mocked(HTMLCanvasElement.prototype.getContext).mockReturnValue(null);
-    expect(() => makeCanvas(1, 1)).toThrow('cannot draw the token');
+    expect(() => makeCanvas(1, 1)).toThrow('cannot draw the picture');
   });
 
   it('names a file after what was written, not after what was asked for', () => {
