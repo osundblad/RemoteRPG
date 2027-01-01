@@ -2,7 +2,6 @@ import { NgTemplateOutlet } from '@angular/common';
 import { elevationDescription, elevationOf } from '../elevation';
 import { CHOICE_HINT, DifficultyRings, ringPoint } from '../difficulty-ring';
 import { ClickOnce } from '../../ui/click-once';
-import { FileButton } from '../../ui/file-button';
 import {
   Component,
   computed,
@@ -40,6 +39,7 @@ import { ResourceChanges } from '../resource-changes';
 import { offeredRests, RestButton } from './rest-button';
 import { experienceStepNames } from '../../core/experience';
 import { BoardActions } from '../../pages/board/board-actions';
+import { AddButtons } from './add-buttons';
 import { Icon } from '../../ui/icon';
 import { scrollToSelected } from '../../ui/scroll-into-list';
 import { Stepper } from '../../ui/stepper';
@@ -119,7 +119,7 @@ const NPC_FILTER_TEXTS: Readonly<
     ClickOnce,
     CombatStart,
     CombatTracker,
-    FileButton,
+    AddButtons,
     Icon,
     NgTemplateOutlet,
     RestButton,
@@ -573,53 +573,14 @@ const NPC_FILTER_TEXTS: Readonly<
       </p>
     }
     @if (newTypes().length) {
-      <div class="new" role="group" aria-label="New token">
-        @for (type of newTypes(); track type) {
-          <button
-            type="button"
-            class="small"
-            [attr.aria-label]="'New ' + type"
-            [class.active]="activeMode() === type"
-            [attr.aria-pressed]="activeMode() === type"
-            [title]="type === 'PC' ? 'Add a player character' : 'Add an NPC or monster'"
-            (click)="newToken.emit(type)"
-          >
-            + <app-icon [name]="type === 'PC' ? 'pc' : 'npc'" [size]="14" /> {{ type }}
-          </button>
-        }
-        @if (offerCopy()) {
-          <button
-            type="button"
-            class="small"
-            aria-label="Copy from map"
-            [class.active]="activeMode() === 'COPY'"
-            [attr.aria-pressed]="activeMode() === 'COPY'"
-            [disabled]="!canCopy()"
-            [title]="
-              canCopy()
-                ? 'Copy tokens from other maps onto this one'
-                : 'There are no tokens on other maps to copy'
-            "
-            (click)="newToken.emit('COPY')"
-          >
-            + <app-icon name="map" [size]="14" /> From map
-          </button>
-        }
-        <button
-          type="button"
-          class="small"
-          appFileButton
-          accept=".yaml,.yml,application/yaml,text/yaml"
-          fileInputName="sheetFile"
-          aria-label="Import from sheet file"
-          [class.active]="activeMode() === 'IMPORT'"
-          [attr.aria-pressed]="activeMode() === 'IMPORT'"
-          title="Add a PC or NPC from a sheet file (YAML), with the type, name and stats in it"
-          (picked)="fileChosen($event)"
-        >
-          + <app-icon name="import" [size]="14" /> From file
-        </button>
-      </div>
+      <app-add-buttons
+        [types]="newTypes()"
+        [offerCopy]="offerCopy()"
+        [canCopy]="canCopy()"
+        [active]="activeMode()"
+        (picked)="newToken.emit($event)"
+        (filePicked)="importFile.emit($event)"
+      />
     }
   `,
   styles: [
@@ -629,19 +590,6 @@ const NPC_FILTER_TEXTS: Readonly<
         display: flex;
         flex-direction: column;
         gap: var(--space-sm);
-      }
-      .new {
-        display: flex;
-        flex-wrap: wrap;
-        gap: var(--space-sm);
-      }
-      .new button {
-        flex: 1 1 auto;
-        white-space: nowrap;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        gap: var(--space-xs);
       }
       .list {
         display: flex;
@@ -1167,13 +1115,6 @@ export class TokenList {
         untracked(() => this.actions.ensureSheets(ids));
       }
     });
-  }
-
-  protected fileChosen(files: File[]): void {
-    const [file] = files;
-    if (file) {
-      this.importFile.emit(file);
-    }
   }
 
   protected readonly filterFrom = LIST_FILTER_FROM;

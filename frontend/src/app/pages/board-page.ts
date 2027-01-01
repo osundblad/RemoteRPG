@@ -78,6 +78,7 @@ import { SiteMovingBar } from '../travel/site-moving-bar';
 import { SiteWindows } from '../travel/site-windows';
 import { BoardJourney } from './board/board-journey';
 import { BoardTravel } from './board/board-travel';
+import { namesText as shortNames } from '../board/panels/add-token-panel';
 import { WallCommands } from '../core/commands/wall-commands';
 import {
   ImportableToken,
@@ -735,7 +736,9 @@ interface SheetSource {
       [message]="
         'Map ' +
         (mapToDelete()?.name ?? '') +
-        ' and everything on it will be deleted. This cannot be undone.'
+        ' and everything on it will be deleted' +
+        onlyInParties() +
+        '. This cannot be undone.'
       "
       confirmLabel="Delete map"
       (confirmed)="deleteMap()"
@@ -898,7 +901,9 @@ export class BoardPage implements BoardView {
   );
   /** The PCs and NPCs whose sheets open in windows: those on the map shown, on a travel map those in its parties. */
   protected readonly sheetTokens = computed(() =>
-    this.store.activeMap()?.travel ? this.travel.ownPcs() : (this.store.activeMap()?.tokens ?? []),
+    this.store.activeMap()?.travel
+      ? this.travel.ownPeople()
+      : (this.store.activeMap()?.tokens ?? []),
   );
   /** The tool the board has: the one in hand, or what a panel has it wait for clicks for. */
   protected readonly toolInHand = computed(() =>
@@ -1349,6 +1354,21 @@ export class BoardPage implements BoardView {
     const note = this.store.activeMap()?.notes.find((n) => n.id === hover.noteId);
     this.noteTooltip.set(note?.title || 'Note');
   }
+
+  /** What to say of those kept in the parties of the travel map to be deleted, and on no other map: they go with it. */
+  protected readonly onlyInParties = computed(() => {
+    const id = this.mapToDelete()?.id;
+    const map = this.store.board()?.maps.find((m) => m.id === id);
+    if (!map?.travel) {
+      return '';
+    }
+    const others = (this.store.board()?.maps ?? []).filter((m) => m.id !== map.id);
+    const elsewhere = new Set(others.flatMap((m) => m.tokens.map((t) => t.characterId)));
+    const names = map.tokens.filter((t) => !elsewhere.has(t.characterId)).map((t) => t.label);
+    return names.length
+      ? `, with ${shortNames(names)}, who ${names.length > 1 ? 'are' : 'is'} only in its parties`
+      : '';
+  });
 
   protected deleteMap(): void {
     const map = this.mapToDelete();

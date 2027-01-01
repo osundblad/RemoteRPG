@@ -474,13 +474,13 @@ describe('TokenList', () => {
 
   it('offers Copy from map after the new token buttons, grayed out when there is nothing to copy', () => {
     const offered = setup([], { newTypes: ['PC', 'NPC'], offerCopy: true, canCopy: true });
-    const labels = [...offered.root.querySelectorAll('.new button')].map((b) =>
+    const labels = [...offered.root.querySelectorAll('app-add-buttons button')].map((b) =>
       b.getAttribute('aria-label'),
     );
     expect(labels).toEqual(['New PC', 'New NPC', 'Copy from map', 'Import from sheet file']);
     // Their text says where the new tokens come from, beside the icons.
     expect(
-      [...offered.root.querySelectorAll('.new button')].map((b) =>
+      [...offered.root.querySelectorAll('app-add-buttons button')].map((b) =>
         b.textContent?.replace(/\s+/g, ' ').trim(),
       ),
     ).toEqual(['+ PC', '+ NPC', '+ From map', '+ From file']);

@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import se.eris.rrpg.remoterpg.domain.CampaignState;
 import se.eris.rrpg.remoterpg.domain.GameMap;
+import se.eris.rrpg.remoterpg.domain.MapKind;
 import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TravelPicture;
 import se.eris.rrpg.remoterpg.dto.TravelDto;
@@ -92,7 +93,10 @@ public class MapFileService {
         return Zips.fileName(name, "map", ".rrpgmap.zip");
     }
 
-    /** GM only: writes the map's file to {@code out}, which is left open, with its NPCs and PCs as asked for. */
+    /**
+     * GM only: writes the map's file to {@code out}, which is left open, with its NPCs and PCs as asked for; a travel
+     * map's without those in its parties, who are the campaign's.
+     */
     @Transactional(readOnly = true)
     public void export(ParticipantPrincipal actor, UUID sessionId, UUID mapId, boolean npcs, boolean pcs,
                        OutputStream out) throws IOException {
@@ -101,7 +105,7 @@ public class MapFileService {
                 .collect(Collectors.toMap(CampaignStateDto::id, CampaignStateDto::name));
         MapEntry all = archive.entry(map, stateNames);
         MapEntry entry = all.fresh(all.tokens().stream()
-                .filter(token -> token.type() == TokenType.PC ? pcs : npcs)
+                .filter(token -> !map.isTravel() && (token.type() == TokenType.PC ? pcs : npcs))
                 .map(token -> token.fresh(token.states(), false))
                 .toList());
         Set<UUID> used = imagesOf(entry);
@@ -156,7 +160,8 @@ public class MapFileService {
                 .collect(Collectors.toMap(CampaignState::getName, Function.identity(), (a, _) -> a));
         boolean acting = Boolean.TRUE.equals(read.map().turnsEnabled())
                 && Boolean.TRUE.equals(read.map().statesEnabled());
-        MapEntry entry = read.map().fresh(ArchiveFile.listOf(read.map().tokens()).stream()
+        MapEntry entry = read.map().fresh(ArchiveFile.listOf(read.map().kind() == MapKind.TRAVEL ? null
+                : read.map().tokens()).stream()
                 .map(token -> token == null ? null : fresh(token, known, acting))
                 .toList());
         Map<UUID, UUID> imageIds = archive.importImages(sessionId, ArchiveFile.listOf(read.images()), file, true);

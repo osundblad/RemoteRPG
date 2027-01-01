@@ -378,7 +378,7 @@ class MapArchive {
         map.setObjectArea(MapService.placementArea(entry.objectArea()));
         map.setCreatedAt(createdAt(entry.createdAt()));
         if (entry.kind() == MapKind.TRAVEL) {
-            return importTravelMap(map, entry, imageIds);
+            return importTravelMap(map, entry, imageIds, characterIds, descriptions, states);
         }
         UUID mapId = maps.save(map).getId();
 
@@ -390,12 +390,7 @@ class MapArchive {
             map.setTurnsEnabled(true);
             maps.save(map);
         }
-        for (Token token : tokens.findByMapIdOrderByCreatedAt(mapId)) {
-            if (token.getStates().stream().anyMatch(s -> s.getTurnOf() != null)) {
-                token.getStates().forEach(s -> s.setTurnOf(s.getTurnOf() == null ? null : entryIds.get(s.getTurnOf())));
-                tokens.save(token);
-            }
-        }
+        linkTurns(mapId, entryIds);
         // Objects first, so the walls that belong to them can say which.
         Map<UUID, UUID> objectIds = importObjects(sessionId, mapId, ArchiveFile.listOf(entry.objects()), imageIds);
         Map<UUID, UUID> wallIds = importWalls(sessionId, mapId, ArchiveFile.listOf(entry.walls()), objectIds);
@@ -410,10 +405,12 @@ class MapArchive {
     }
 
     /**
-     * Adds a travel map with its land and sites: the new id. What only other maps have is left out, whatever the file says, and
+     * Adds a travel map with its land, its sites and who is in its parties: the new id. What only other maps have is left out, whatever the file says, and
      * so is a background picture.
      */
-    private UUID importTravelMap(GameMap map, MapEntry entry, Map<UUID, UUID> imageIds) {
+    private UUID importTravelMap(GameMap map, MapEntry entry, Map<UUID, UUID> imageIds,
+                                 Map<UUID, UUID> characterIds, Map<UUID, String> descriptions,
+                                 Map<String, CampaignState> states) {
         map.setMapImageId(null);
         map.setOriginX(0);
         map.setOriginY(0);
@@ -434,11 +431,27 @@ class MapArchive {
         travelMaps.add(land);
         travelMaps.addSites(map.getSessionId(), land.grid(map.getGridShape()), map.getId(),
                 ArchiveFile.listOf(entry.travel().sites()));
+        // Each character is in the parties once, whatever the file says
+        Set<UUID> characters = new HashSet<>();
+        importTokens(map.getSessionId(), map.getId(), ArchiveFile.listOf(entry.tokens()).stream()
+                .filter(token -> token.characterId() == null || characters.add(token.characterId())).toList(),
+                imageIds, characterIds, descriptions, states);
+        linkTurns(map.getId(), Map.of()); // no fight is there
         return map.getId();
     }
 
+    /** Has the states of the map's tokens count on the turns of the fight's new entries, by the archived ones' ids. */
+    private void linkTurns(UUID mapId, Map<UUID, UUID> entryIds) {
+        for (Token token : tokens.findByMapIdOrderByCreatedAt(mapId)) {
+            if (token.getStates().stream().anyMatch(s -> s.getTurnOf() != null)) {
+                token.getStates().forEach(s -> s.setTurnOf(s.getTurnOf() == null ? null : entryIds.get(s.getTurnOf())));
+                tokens.save(token);
+            }
+        }
+    }
+
     /**
-     * Has the sites of an imported travel map lead to the maps they did in the archive, and the PCs be in the parties they
+     * Has the sites of an imported travel map lead to the maps they did in the archive, and the PCs and NPCs be in the parties they
      * were, once those are there too.
      */
     void link(MapEntry entry, Map<UUID, UUID> mapIds, Map<UUID, UUID> characterIds) {

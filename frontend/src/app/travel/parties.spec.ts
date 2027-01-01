@@ -4,7 +4,7 @@ import type { Token } from '../core/models';
 import {
   caughtUp,
   partyOf,
-  pcsIn,
+  peopleIn,
   withAdded,
   withJoined,
   withParties,
@@ -23,9 +23,9 @@ describe('who is in a party', () => {
     expect(partyOf(travel, { characterId: 'ari' })).toBe(scouts);
     expect(partyOf(travel, { characterId: 'cia' })).toBe(first);
     expect(partyOf(travel, { characterId: null })).toBe(first);
-    expect(pcsIn(travel, scouts, pcs)).toEqual([pcs[0]]);
-    expect(pcsIn(travel, first, pcs)).toEqual([pcs[1], pcs[2]]);
-    expect(pcsIn(travel, patrol, pcs)).toEqual([]);
+    expect(peopleIn(travel, scouts, pcs)).toEqual([pcs[0]]);
+    expect(peopleIn(travel, first, pcs)).toEqual([pcs[1], pcs[2]]);
+    expect(peopleIn(travel, patrol, pcs)).toEqual([]);
   });
 
   it('is known to the players by whose the PCs are', () => {
@@ -36,13 +36,28 @@ describe('who is in a party', () => {
     expect(partyOf(theirs, pc('bob')).id).toBe(first.id);
   });
 
+  it('is known to the players by the token of somebody kept on the travel map', () => {
+    const told = { ...scouts, members: [], players: ['alice'], tokens: ['t-bo'] };
+    const theirs = { ...travel, parties: [{ ...first, players: [], tokens: [] }, told] };
+    const token = (id: string) => ({ id, characterId: null, ownerParticipantId: 'alice' }) as Token;
+    const kept = [token('t-bo'), token('t-cia')];
+    expect(partyOf(theirs, kept[0], kept)).toBe(told);
+    expect(partyOf(theirs, kept[1], kept).id).toBe(first.id); // though Alice has another in the scouts
+    expect(partyOf(theirs, token('elsewhere'), kept)).toBe(told);
+    expect(peopleIn(theirs, told, kept, kept)).toEqual([kept[0]]);
+  });
+
   it('is told of one party at a time', () => {
     const rear = travelParty({ id: 'rear', members: ['bo'] });
     const added = withAdded([first, scouts], rear);
     expect(added.map(({ members }) => members)).toEqual([[], ['ari'], ['bo']]);
-    const joined = withJoined(added, 'ari', 'rear');
+    const joined = withJoined(added, ['ari'], 'rear');
     expect(joined.map(({ members }) => members)).toEqual([[], [], ['bo', 'ari']]);
-    expect(withJoined(joined, 'bo', 'm1').map(({ members }) => members)).toEqual([[], [], ['ari']]);
+    expect(withJoined(joined, ['bo'], 'm1').map(({ members }) => members)).toEqual([
+      [],
+      [],
+      ['ari'],
+    ]);
   });
 });
 

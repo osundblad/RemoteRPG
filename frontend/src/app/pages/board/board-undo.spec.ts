@@ -22,9 +22,11 @@ describe('BoardUndo', () => {
       strokes: [{ id: 's1' }],
       walls: [],
     } as unknown as MapState);
+    /** The campaign's other maps; none unless a test sets them. */
+    const others = signal<MapState[]>([]);
     const store = {
       activeMap: map,
-      board: computed(() => ({ maps: [map()] })),
+      board: computed(() => ({ maps: [map(), ...others()] })),
       restoreDeleted: vi.fn(),
       moveToken: vi.fn(),
       setVision: vi.fn(),
@@ -55,7 +57,7 @@ describe('BoardUndo', () => {
     TestBed.configureTestingModule({
       providers: [BoardUndo, ...provideBoardStore(store)],
     });
-    return { undo: TestBed.inject(BoardUndo), store, map };
+    return { undo: TestBed.inject(BoardUndo), store, map, others };
   }
 
   it('undoes and redoes a stroke painted on a travel map', () => {
@@ -742,12 +744,12 @@ describe('BoardUndo', () => {
       ({ id: `orc${n}`, label: `Orc ${n}`, x: 70 * n + 35, y: 35, ...fields }) as Token;
 
     /** Sets up with Orc 1 to Orc 3 on the map, added in one go, which the server has said. */
-    function withOrcs() {
+    function withOrcs(fresh = false) {
       const made = setup();
       made.map.update(
         (m) => ({ ...m, tokens: [orc(1), orc(2), orc(3)], notes: [] }) as unknown as MapState,
       );
-      const next = made.undo.adding('m1');
+      const next = made.undo.adding('m1', fresh);
       const requests = [next('token'), next('token'), next('token')];
       requests.forEach((r, i) =>
         made.store.waiting.get(r!)!([{ id: `orc${i + 1}`, x: 70 * (i + 1) + 35, y: 35 }]),
@@ -775,6 +777,19 @@ describe('BoardUndo', () => {
       expect(undo.undoLast()).toBe(true);
       expect(store.removeToken).toHaveBeenCalledTimes(6);
       expect(store.removeToken.mock.calls[3][1]).not.toBe(undoId);
+    });
+
+    it('spares who was new to a party and has been put on another map since', () => {
+      const { undo, store, map, others } = withOrcs(true);
+      map.update((m) => ({
+        ...m,
+        tokens: m.tokens.map((t) => ({ ...t, characterId: `c-${t.id}` })),
+      }));
+      const [orc] = map().tokens;
+      others.set([{ ...map(), id: 'mill', tokens: [{ ...orc, id: 'copy' }] }]);
+      expect(undo.undoLast()).toBe(true);
+      expect(store.removeToken.mock.calls.map(([id]) => id)).toEqual(['orc2', 'orc3']);
+      expect(store.showError).toHaveBeenCalledWith(expect.stringContaining('Orc 1 has been used'));
     });
 
     it('puts back what was taken away with Ctrl+Shift+Z too, without a notice, and takes it away again', () => {

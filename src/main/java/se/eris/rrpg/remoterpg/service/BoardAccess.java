@@ -80,8 +80,8 @@ public class BoardAccess {
     }
 
     /**
-     * The map of either kind that a participant points or measures on, as {@link #mapFor}: only for what leaves the map
-     * as it is.
+     * The map of either kind that a participant points or measures on, or whose PC of their own they change, as
+     * {@link #mapFor}: only for what a travel map has too.
      */
     GameMap anyMapFor(ParticipantPrincipal actor, UUID sessionId, @Nullable UUID mapId) {
         Authorization.requireMember(actor, sessionId);

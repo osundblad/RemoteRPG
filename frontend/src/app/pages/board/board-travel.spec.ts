@@ -17,11 +17,14 @@ import { BoardView } from './board-view';
 
 function setup(
   fields: Partial<TravelMap> = {},
-  { gm = true, on = true, tokens = [] as object[] } = {},
+  { gm = true, on = true, tokens = [] as object[], kept = [] as object[] } = {},
 ) {
   const travelOf = (more: Partial<TravelMap>) => ({ ...travelMap(), ...more });
   const map = (id: string) =>
-    ({ id, gridShape: 'HEX_FLAT', travel: travelOf(fields) }) as unknown as MapState;
+    ({
+      ...{ id, gridShape: 'HEX_FLAT', travel: travelOf(fields) },
+      tokens: id === 'm1' ? kept : [],
+    }) as unknown as MapState;
   const maps = signal([map('m1'), map('m2')]);
   const activeMapId = signal('m1');
   const seesAsGm = signal(gm);
@@ -29,7 +32,7 @@ function setup(
   const store = {
     activeMapId,
     activeMap: computed(() => maps().find((m) => m.id === activeMapId())),
-    board: computed(() => ({ maps: [...maps(), { id: 'm3', tokens }] })),
+    board: computed(() => ({ maps: [...maps(), { id: 'm3', name: 'The cave', tokens }] })),
     seesAsGm,
     isGm: seesAsGm,
     me,
@@ -54,8 +57,12 @@ function setup(
     setPartyLook: vi.fn(),
     setPartyHidden: vi.fn(),
     setPicture: vi.fn(),
+    bringToParty: vi.fn(),
   };
-  const undo = { travel: vi.fn<(mapId: string, step: TravelStep, told?: string) => void>() };
+  const undo = {
+    adding: vi.fn(() => () => 'request'),
+    travel: vi.fn<(mapId: string, step: TravelStep, told?: string) => void>(),
+  };
   const view = { centerOn: vi.fn() };
   const images = { uploadImage: vi.fn(async () => 'up-1') };
   const shrink = vi.fn(async (): Promise<File | null> => null);
@@ -583,6 +590,59 @@ describe('BoardTravel', () => {
       expect(setup({ parties: [first, theirs] }, known).travel.party()).toBe(theirs);
     });
 
+    it('has those kept there too: a PC nobody controls, and NPCs, whom players know by their tokens', () => {
+      const bo = { ...token('Bo', null), id: 'kept-bo' };
+      const orcs = [10, 2].map((n) => ({ ...token(`Orc ${n}`, null, 'NPC'), id: `orc${n}` }));
+      const patrol = travelParty({
+        ...{ id: 'patrol', kind: 'NPC', name: 'Patrol', members: ['c-Orc 2', 'c-Orc 10'] },
+      });
+      const { travel } = setup(
+        { parties: [...parties, patrol] },
+        { tokens, kept: [orcs[0], bo, orcs[1]] },
+      );
+      expect(travel.pcs().map(({ id }) => id)).toEqual(['kept-bo', 'Tove']);
+      expect(travel.peopleIn(patrol).map(({ label }) => label)).toEqual(['Orc 2', 'Orc 10']);
+      expect(travel.peopleIn(first).map(({ label }) => label)).toEqual(['Bo']);
+      expect(travel.mapsOf(travel.pcs()[0])).toEqual(['The cave']);
+      expect(travel.mapsOf(travel.peopleIn(patrol)[0])).toEqual([]);
+      expect(travel.ownPeople()).toHaveLength(4);
+
+      TestBed.resetTestingModule();
+      const theirs = { ...scouts, members: [], players: ['p1'], tokens: ['kept-bo'] };
+      const known = setup(
+        { parties: [first, theirs] },
+        { tokens: [told(tokens[0])], kept: [told(bo)], gm: false },
+      ).travel;
+      expect(known.peopleIn(theirs).map(({ label }) => label)).toEqual(['Bo', 'Tove']);
+      expect(known.ownPeople().map(({ label }) => label)).toEqual(['Tove']);
+    });
+
+    it('offers who is on other maps and in other parties, and has those picked come or move', () => {
+      const rat = token('Rat', null, 'NPC');
+      const orc = { ...token('Orc', null, 'NPC'), id: 'kept-orc' };
+      const { travel, undo, commands } = setup(
+        { parties },
+        { tokens: [...tokens, rat], kept: [orc] },
+      );
+      const offered = travel.addableTo(scouts);
+      expect(offered.map(({ id, mapName, note, here }) => [id, mapName, note, here])).toEqual([
+        ['Tove', 'The cave', 'already here', true],
+        ['Bo', 'The cave', 'in The party, moves here', undefined],
+        ['Rat', 'The cave', undefined, undefined],
+        ['kept-orc', 'Only in the parties here', 'in The party, moves here', undefined],
+      ]);
+      const patrol = travelParty({ id: 'patrol', kind: 'NPC' });
+      expect(travel.addableTo(patrol).map(({ id }) => id)).toEqual(['Rat', 'kept-orc']);
+
+      travel.addFromMaps(scouts, ['Bo', 'Rat', 'kept-orc']);
+      const moved = {
+        does: 'join',
+        moves: [{ characterIds: ['c-Bo', 'c-Orc'], partyId: 'scouts' }],
+      };
+      expect(undo.travel).toHaveBeenCalledWith('m1', moved, 'Bo and Orc joined Scouts');
+      expect(commands.bringToParty).toHaveBeenCalledWith('m1', 'scouts', ['Rat'], 'request');
+    });
+
     it('adds one where the first is, and NPCs nowhere yet, hidden; what is new is selected', () => {
       const { travel, undo } = setup({ parties });
       travel.addParty('PLAYERS', 'Rear guard', ['c-Bo']);
@@ -607,8 +667,11 @@ describe('BoardTravel', () => {
       travel.waitForTime(scouts);
       const waited = { does: 'behind', partyId: 'scouts', behind: 0 };
       expect(undo.travel).toHaveBeenLastCalledWith('m1', waited, 'Scouts waited 2 hours');
-      travel.joinParty(travel.pcs()[0], scouts);
-      const joined = { does: 'join', characterId: 'c-Bo', partyId: 'scouts' };
+      travel.joinParty([travel.pcs()[0]], scouts);
+      const joined = {
+        does: 'join',
+        moves: [{ characterIds: ['c-Bo'], partyId: 'scouts' }],
+      };
       expect(undo.travel).toHaveBeenLastCalledWith('m1', joined, 'Bo joined Scouts');
       travel.removeParty(scouts);
       const gone = { does: 'remove-party', partyId: 'scouts' };

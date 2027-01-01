@@ -483,7 +483,7 @@ export class BoardCanvas implements OnDestroy {
         imageScale: map.imageScale,
         imageOffsetX: map.imageOffsetX,
         imageOffsetY: map.imageOffsetY,
-        tokens: map.tokens,
+        tokens: map.travel ? [] : map.tokens, // those in its parties stand nowhere on it
         strokes: map.strokes,
         walls: map.walls,
         notes: map.notes,

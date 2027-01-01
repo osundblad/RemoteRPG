@@ -32,7 +32,7 @@ import {
   MAX_ELEVATION,
   rangeText,
 } from '../elevation';
-import { tokenSizeChoices } from '../token-size-choices';
+import { NO_SCALE, tokenSizeChoices } from '../token-size-choices';
 import { readNumberField } from '../../core/number-field';
 import { isHexes } from '../../core/hexes';
 import { BoardActions } from '../../pages/board/board-actions';
@@ -173,7 +173,11 @@ import { LimitsService } from '../../core/limits';
           <fieldset class="placement" [disabled]="paused()">
             @if (paused()) {
               <p class="hint">
-                The GM has paused the players' moves: size, height and light wait until then.
+                {{
+                  inParty()
+                    ? "The GM has paused the players' moves: the size waits until then."
+                    : "The GM has paused the players' moves: size, height and light wait until then."
+                }}
               </p>
             }
             <div
@@ -182,7 +186,7 @@ import { LimitsService } from '../../core/limits';
             >
               <span
                 >Size ({{ cells() }})
-                @if (lengthText(sizeOf(t), actions.square()); as length) {
+                @if (!inParty() && lengthText(sizeOf(t), actions.square()); as length) {
                   <span class="length">· {{ length }}</span>
                 }
               </span>
@@ -194,7 +198,7 @@ import { LimitsService } from '../../core/limits';
               />
             </div>
             <!-- The GM may type any height; players only where the map gives room. -->
-            @if (isGm() || !keepsOnTheGround(actions.elevationRange())) {
+            @if (!inParty() && (isGm() || !keepsOnTheGround(actions.elevationRange()))) {
               <div class="elevation">
                 <label class="field" [title]="elevationTitle()">
                   <span
@@ -348,6 +352,8 @@ export class SelectedTokenPanel {
   readonly isGm = input(false);
   /** Shows the editor instead of the name and description. */
   readonly editing = input(false);
+  /** It is in a party of a travel map, where it stands nowhere: no height, light or vision, and no map's scale. */
+  readonly inParty = input(false);
   /** Shows the name and description; off when the sheet below shows them. */
   readonly showDescription = input(true);
   /** Whether the editor may be opened from the card: the GM's tokens and a player's own PCs. */
@@ -375,14 +381,16 @@ export class SelectedTokenPanel {
   protected readonly actions = inject(BoardActions);
   /** What heights are counted in: squares, or hexes on a hex map. */
   protected readonly cells = computed(() =>
-    isHexes(this.actions.gridShape()) ? 'hexes' : 'squares',
+    isHexes(this.actions.gridShape()) && !this.inParty() ? 'hexes' : 'squares',
   );
   private readonly settings = inject(SettingsService);
   protected readonly lengthText = lengthText;
   protected readonly sizeOf = sizeOf;
   /** The sizes to pick from, with how wide each is on this map. */
   protected readonly sizeChoices = computed(() =>
-    tokenSizeChoices(this.actions.square(), this.actions.gridShape()),
+    this.inParty()
+      ? tokenSizeChoices(NO_SCALE)
+      : tokenSizeChoices(this.actions.square(), this.actions.gridShape()),
   );
 
   /** Set while a text field has focus, so values echoed back by the server do not overwrite what is typed. */

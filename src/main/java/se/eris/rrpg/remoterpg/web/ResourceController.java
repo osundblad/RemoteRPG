@@ -97,7 +97,8 @@ public class ResourceController {
 
     /**
      * GM: gives the PCs on a map one of the campaign's rests; a line in the Dice log names them, {@link #MOST_NAMED} at
-     * most, and another tells how it moved the in-game time on, when it did.
+     * most, and another tells how it moved the in-game time on, when it did. With nobody to name only the GMs get the
+     * first: for the players, a rest of NPCs they do not see is then no other than one of nobody.
      */
     @PostMapping("/sessions/{sessionId}/rest")
     public RestDto rest(@PathVariable UUID sessionId, @RequestBody RestRequest request, ParticipantPrincipal actor) {
@@ -111,7 +112,7 @@ public class ResourceController {
                 + named.stream().map(RollDto.PcRoll::name).collect(Collectors.joining(", "))
                 + (more == 0 ? "" : String.format(Locale.US, " and %,d more", more));
         roll(sessionId, dice.note(sessionId,
-                new DiceRolls.Noted(rest.undoId(), actor.participantId(), null, false, named), null, 0, 0,
+                new DiceRolls.Noted(rest.undoId(), actor.participantId(), null, named.isEmpty(), named), null, 0, 0,
                 (_, _) -> text).roll());
         done.parties().forEach(publisher.to(sessionId));
         TimeKeeper.Moved moved = done.time();

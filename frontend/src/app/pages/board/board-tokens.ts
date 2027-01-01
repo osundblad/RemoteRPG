@@ -16,7 +16,11 @@ import { normalizeDegrees } from '../../board/pixi-board';
 import { BoardStore } from '../../core/board.store';
 import { MapCommands } from '../../core/commands/map-commands';
 import { TokenCommands } from '../../core/commands/token-commands';
+import { TravelCommands } from '../../core/commands/travel-commands';
+import { hasTool } from '../../core/board-tools';
+import { partyOf } from '../../travel/parties';
 import {
+  AddTokenCommand,
   ElevationLimits,
   ImportableToken,
   MapState,
@@ -60,6 +64,7 @@ export class BoardTokens {
   private readonly store = inject(BoardStore);
   private readonly pictures = inject(PictureUploads);
   private readonly tokenCommands = inject(TokenCommands);
+  private readonly travelCommands = inject(TravelCommands);
   private readonly placing = inject(BoardPlacing);
   private readonly selection = inject(BoardSelection);
   private readonly undo = inject(BoardUndo);
@@ -235,16 +240,19 @@ export class BoardTokens {
     const viewer = this.store.viewer();
     const ownerParticipantId =
       viewer?.role === 'PLAYER' ? viewer.participantId : token.ownerParticipantId;
-    const spots: Arrival[] = map
-      ? arrivals(
-          map,
-          token.type,
-          labels.map(() => ({ size: token.size, ownerParticipantId })),
-        )
-      : freeSpots(this.view().viewCenter(), labels.length, [], SPREAD).map((spot) => ({
-          ...spot,
-          beside: false,
-        }));
+    const { partyId } = token;
+    const spots: Arrival[] = partyId
+      ? labels.map(() => ({ x: 0, y: 0, beside: false })) // nowhere on the travel map
+      : map
+        ? arrivals(
+            map,
+            token.type,
+            labels.map(() => ({ size: token.size, ownerParticipantId })),
+          )
+        : freeSpots(this.view().viewCenter(), labels.length, [], SPREAD).map((spot) => ({
+            ...spot,
+            beside: false,
+          }));
     // Those there before, which keep their picture when the new ones get the original of theirs.
     const had = new Set(this.allTokens().map((t) => t.id));
     let imageId: string | null = token.imageId;
@@ -262,27 +270,30 @@ export class BoardTokens {
         return [];
       }
     }
-    const next = this.undo.adding(map?.id);
+    const next = this.undo.adding(map?.id, !!partyId);
     labels.forEach((label, i) => {
-      this.tokenCommands.addToken(
-        {
-          type: token.type,
-          label,
-          description: token.description ?? rolled?.[i]?.description ?? null,
-          x: spots[i].x,
-          y: spots[i].y,
-          color: token.color,
-          // The server assigns players' own tokens to them whatever is sent here.
-          ownerParticipantId: token.ownerParticipantId,
-          imageId,
-          sheet: rolled?.[i]?.sheet ?? token.sheet ?? null,
-          size: token.size ?? null,
-        },
-        map?.id,
-        next('token'),
-      );
+      const command: AddTokenCommand = {
+        type: token.type,
+        label,
+        description: token.description ?? rolled?.[i]?.description ?? null,
+        x: spots[i].x,
+        y: spots[i].y,
+        color: token.color,
+        // The server assigns players' own tokens to them whatever is sent here.
+        ownerParticipantId: token.ownerParticipantId,
+        imageId,
+        sheet: rolled?.[i]?.sheet ?? token.sheet ?? null,
+        size: token.size ?? null,
+      };
+      if (partyId && map) {
+        this.travelCommands.addToParty(map.id, partyId, command, next('token'));
+      } else {
+        this.tokenCommands.addToken(command, map?.id, next('token'));
+      }
     });
-    this.placing.announceArrivals(token.type, labels, spots);
+    if (!partyId) {
+      this.placing.announceArrivals(token.type, labels, spots);
+    }
     return labels;
   }
 
@@ -580,6 +591,33 @@ export class BoardTokens {
     }
   }
 
+  /**
+   * What the GM is told of a token removed: where the same PC or NPC still is, or that its sheet went with it. Others
+   * do not know which tokens are the same.
+   */
+  private removedText(token: Token): string {
+    const maps = this.store.board()?.maps ?? [];
+    const from = maps.find((m) => m.tokens.some((t) => t.id === token.id));
+    const { characterId } = token;
+    if (!characterId || !from || !this.store.isGm()) {
+      return `${token.label} deleted`;
+    }
+    const others = maps.filter(
+      (m) => m.id !== from.id && m.tokens.some((t) => t.characterId === characterId),
+    );
+    if (!others.length) {
+      const sheet = hasTool(this.store.board()?.settings, 'SHEET') ? ', with its sheet' : '';
+      return `${token.label} deleted${sheet}`;
+    }
+    const placeOn = ({ travel, name }: MapState) =>
+      travel ? partyOf(travel, { characterId }).name : name;
+    const other = others.find((m) => m.travel) ?? others[0];
+    return (
+      `${token.label} taken ${from.travel ? 'out of' : 'off'} ${placeOn(from)}. ` +
+      `Still ${other.travel ? 'in' : 'on'} ${placeOn(other)}`
+    );
+  }
+
   /** Removes a token at once, unasked: the notice's Undo, or Ctrl+Z, brings it back (with its sheet). */
   removeToken(tokenId: string): void {
     const token = this.allTokens().find((t) => t.id === tokenId);
@@ -588,8 +626,9 @@ export class BoardTokens {
     }
     const send = (undoId: string) => this.tokenCommands.removeToken(token.id, undoId);
     const undoId = crypto.randomUUID();
+    const told = this.removedText(token);
     send(undoId);
-    this.undo.deleted(undoId, `${token.label} deleted`, send);
+    this.undo.deleted(undoId, told, send);
     if (this.selection.selectedId() === token.id) {
       this.selection.selectedId.set(null);
     }
@@ -620,14 +659,15 @@ export function tokenUpdate(
 }
 
 /**
- * The characters on other maps that are not on the active one yet, one token each, whatever their copies are called.
+ * The characters on other maps that are not on the active one yet, one token each, whatever their copies are called;
+ * those only kept in a party of a travel map last, under its name.
  */
 export function importableTokens(maps: MapState[], activeMapId: string): ImportableToken[] {
   const here = new Set(
     maps.find((m) => m.id === activeMapId)?.tokens.map((t) => t.characterId ?? t.id),
   );
   const result: ImportableToken[] = [];
-  for (const map of maps) {
+  for (const map of [...maps.filter((m) => !m.travel), ...maps.filter((m) => m.travel)]) {
     if (map.id === activeMapId) {
       continue;
     }
@@ -635,7 +675,8 @@ export function importableTokens(maps: MapState[], activeMapId: string): Importa
       const character = token.characterId ?? token.id;
       if (!here.has(character)) {
         here.add(character);
-        result.push({ id: token.id, label: token.label, type: token.type, mapName: map.name });
+        const mapName = map.travel ? `${partyOf(map.travel, token).name}, ${map.name}` : map.name;
+        result.push({ id: token.id, label: token.label, type: token.type, mapName });
       }
     }
   }

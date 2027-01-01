@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * A campaign's tokens as {@link TokenDto}s, with their characters' descriptions and the resources everybody sees (see
@@ -72,13 +73,15 @@ public class TokenCache {
     }
 
     /**
-     * The PCs on a map by name, one token for each character; on a travel map, where none stand, the party: the
-     * campaign's PCs that a player controls, wherever their tokens are.
+     * The PCs on a map by name, one token for each character; on a travel map, where none stand, those in its parties: its
+     * own (see {@link PartyPeople}) and the campaign's PCs that a player controls, wherever their tokens are.
      */
     public @NonNull List<TokenDto> pcsOn(GameMap map) {
         Set<UUID> characters = new HashSet<>();
-        return (map.isTravel() ? all(map.getSessionId()) : onMap(map.getSessionId(), map.getId())).stream()
-                .filter(t -> t.type() == TokenType.PC && (!map.isTravel() || t.ownerParticipantId() != null))
+        Stream<TokenDto> elsewhere = map.isTravel()
+                ? all(map.getSessionId()).stream().filter(t -> t.ownerParticipantId() != null) : Stream.empty();
+        return Stream.concat(onMap(map.getSessionId(), map.getId()).stream(), elsewhere)
+                .filter(t -> t.type() == TokenType.PC)
                 .sorted(Comparator.comparing(TokenDto::label, String.CASE_INSENSITIVE_ORDER))
                 .filter(t -> characters.add(t.characterId()))
                 .toList();
