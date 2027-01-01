@@ -25,7 +25,9 @@ import java.time.Duration;
 public record StoreProperties(Duration flushDelay, Duration campaignIdle, Path unwrittenDir, Duration lockWait,
                               DataSize logsInMemory) {
 
-    /** More would not fit in the file of what could not be written at a stop ({@link DelayedWrites}). */
+    /** With less, a few busy campaigns would use it up in an outage, and keep no more of their fights. */
+    private static final DataSize LEAST_LOGS = DataSize.ofMegabytes(16);
+    /** They are in the file of what could not be written at a stop too, which the next start reads at once. */
     private static final DataSize MOST_LOGS = DataSize.ofMegabytes(256);
     /**
      * More than the default is refused when it is more than this part of the memory the app may use, as up to twice as
@@ -47,8 +49,8 @@ public record StoreProperties(Duration flushDelay, Duration campaignIdle, Path u
             throw new IllegalArgumentException("rrpg.store.lock-wait must be from 1 ms to less than "
                     + DelayedWrites.COMMIT_WAITS_MS + " ms");
         }
-        if (logsInMemory.toBytes() < DelayedWrites.LOGS_OF_ONE || logsInMemory.compareTo(MOST_LOGS) > 0) {
-            throw new IllegalArgumentException("rrpg.store.logs-in-memory must be from 4MB to 256MB");
+        if (logsInMemory.compareTo(LEAST_LOGS) < 0 || logsInMemory.compareTo(MOST_LOGS) > 0) {
+            throw new IllegalArgumentException("rrpg.store.logs-in-memory must be from 16MB to 256MB");
         }
         requireRoomFor(logsInMemory, Runtime.getRuntime().maxMemory());
     }

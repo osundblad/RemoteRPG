@@ -112,8 +112,8 @@ rrpg:
     # How long a campaign nobody uses stays in memory, once everything of it is written.
     campaign-idle: 30m
     # About how much of all campaigns' dice and fight logs waits to be written, before what comes is no longer kept
-    # in them (at most twice this, when many campaigns have a little each): it fills while the database is away.
-    # From half of it on the logs are written at once. From 4MB to 256MB, and more than the
+    # in them (at most twice this, when many campaigns have a little each, and always 50 KB of each): it fills while
+    # the database is away. From half of it on the logs are written at once. From 16MB to 256MB, and more than the
     # default only up to a sixteenth of the memory the app may use.
     logs-in-memory: 32MB
   fog:

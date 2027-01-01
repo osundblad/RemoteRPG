@@ -48,7 +48,6 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 import java.util.stream.Collectors;
-import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 /**
@@ -137,18 +136,16 @@ public class DelayedWrites implements SmartLifecycle {
      */
     static final long LOGS_OF_EACH = 250_000;
     /**
-     * The logs in the file of what could not be written at a stop have at most one character for so many bytes of the
-     * memory the app may use: making the file, and reading it at the next start, takes several bytes for each.
-     */
-    private static final int LOGS_PART_OF_MEMORY = 8;
-    /** However much memory there is: the file is made and read as one text, and this is a quarter of the longest one. */
-    private static final long MOST_LOGS_IN_FILE = 1L << 29;
-    /**
      * but not once all have twice what they may have together, however many campaigns there are. About how many of a
      * campaign's are kept even then, so that a table that has rolled a few times only is never
      * refused for what others have: no more than the campaign itself takes in memory.
      */
     static final long LOGS_ALWAYS = 50_000;
+    /**
+     * The logs in the file of what could not be written at a stop have at most one character for so many bytes of the
+     * memory the app may use: the next start reads the whole file before it puts it back.
+     */
+    private static final int LOGS_PART_OF_MEMORY = 8;
     /** How long a reader of the logs waits for their statements to be sent; then it reads what the database has. */
     static final long READER_WAITS_MS = 500;
     /** How long somebody who changes the logs in the database waits for that; then the change is refused. */
@@ -1573,33 +1570,37 @@ public class DelayedWrites implements SmartLifecycle {
         Unwritten unwritten = new Unwritten(schema, campaigns);
         Path file = UnwrittenFiles.in(properties.unwrittenDir(), Instant.now());
         try {
-            // First without the logs, which may be far more: running out of memory for them ends the server at once
-            UnwrittenFiles.save(file, unwritten.withoutLogs().toJson());
+            // First without the logs, which may be far more, so that whatever happens to them it is there
+            UnwrittenFiles.save(file, unwritten.withoutLogs()::writeTo);
             log.error("{} changes could not be written when the server stopped: those of the play state are saved in "
-                    + "{}, to be put back at the next start", count, file);
+                    + "{}, to be put back at the next start{}", count, file,
+                    unwritten.hasLogs() ? ". The dice and fight logs are saved there next" : "");
         } catch (IOException | RuntimeException e) {
             log.error("{} changes of the play state could not be written when the server stopped, nor saved in {}",
                     count, file, e);
             return;
         }
         if (unwritten.hasLogs()) {
-            saveLogsToo(unwritten, file,
-                    Math.min(MOST_LOGS_IN_FILE, Runtime.getRuntime().maxMemory() / LOGS_PART_OF_MEMORY));
+            saveLogsToo(unwritten, file, Runtime.getRuntime().maxMemory() / LOGS_PART_OF_MEMORY);
         }
     }
 
     /** Puts the same with the logs in the place of the file, as far as they have room in {@code most} characters. */
-    private static void saveLogsToo(Unwritten unwritten, Path file, long most) {
+    static void saveLogsToo(Unwritten unwritten, Path file, long most) {
         Unwritten within = unwritten.withLogsWithin(most);
-        long without = IntStream.range(0, within.campaigns().size()).filter(i -> within.campaigns().get(i)
-                .statements().size() < unwritten.campaigns().get(i).statements().size()).count();
+        long without = unwritten.campaignsWithLogsNotIn(within);
         try {
-            if (within.hasLogs()) {
-                UnwrittenFiles.putInPlaceOf(file, within.toJson());
-            }
-            if (without > 0) {
-                log.error("The dice and fight logs of {} campaigns are not saved in {}, as they are too large", without,
+            if (!within.hasLogs()) {
+                log.error("None of the dice and fight logs of {} campaigns get into {}, as they are too large", without,
                         file);
+                return;
+            }
+            UnwrittenFiles.putInPlaceOf(file, within::writeTo);
+            if (without == 0) {
+                log.warn("The dice and fight logs are saved in {} too", file);
+            } else {
+                log.error("The dice and fight logs are saved in {} too, but for those of {} campaigns, which are too "
+                        + "large", file, without);
             }
         } catch (IOException | RuntimeException e) {
             log.error("The dice and fight logs that were not written could not be saved in {}: only the play state is",

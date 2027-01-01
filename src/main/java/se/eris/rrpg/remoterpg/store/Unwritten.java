@@ -3,21 +3,30 @@ package se.eris.rrpg.remoterpg.store;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 import se.eris.rrpg.remoterpg.store.DelayedWrites.Key;
+import tools.jackson.core.JsonGenerator;
+import tools.jackson.core.exc.JacksonIOException;
 import tools.jackson.core.json.JsonWriteFeature;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
+import java.util.stream.Collectors;
 
 /**
  * What could not be written when the server stopped, as it is kept in a file (see {@link UnwrittenFiles}) and put back
@@ -66,6 +75,10 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
         /** The play state alone. */
         OfCampaign withoutLogs() {
             return new OfCampaign(campaign, saved, maybe, next, changes, List.of());
+        }
+
+        boolean hasLogs() {
+            return !statements.isEmpty();
         }
 
         /** About how many characters the statements take in the file. */
@@ -117,20 +130,34 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
                 .filter(of -> of.size() > 0 || of.goesOnFromASave()).toList());
     }
 
-    /** With the logs of as many campaigns as have room in so many characters of the file, and the play state of all. */
+    /**
+     * With the logs of as many campaigns as have room in so many characters of the file, and the play state of all. The
+     * smallest logs come first, so that a campaign with many does not take the room of those with a few.
+     */
     Unwritten withLogsWithin(long most) {
-        List<OfCampaign> within = new ArrayList<>();
+        Set<UUID> within = new HashSet<>();
         long room = most;
-        for (OfCampaign of : campaigns) {
-            long logs = of.logsInFile();
-            within.add(logs <= room ? of : of.withoutLogs());
-            room -= logs <= room ? logs : 0;
+        for (OfCampaign of : campaigns.stream().sorted(Comparator.comparingLong(OfCampaign::logsInFile)).toList()) {
+            room -= of.logsInFile();
+            if (room < 0) {
+                break;
+            }
+            within.add(of.next());
         }
-        return new Unwritten(schema, within);
+        return new Unwritten(schema, campaigns.stream().map(of -> within.contains(of.next()) ? of : of.withoutLogs())
+                .filter(of -> of.size() > 0 || of.goesOnFromASave()).toList());
+    }
+
+    /** How many campaigns have logs here that the {@code other} does not have. */
+    long campaignsWithLogsNotIn(Unwritten other) {
+        Set<UUID> there = other.campaigns.stream().filter(OfCampaign::hasLogs).map(OfCampaign::next)
+                .collect(Collectors.toSet());
+        return campaigns.stream().filter(of -> of.hasLogs() && !there.contains(of.next())).map(OfCampaign::campaign)
+                .distinct().count();
     }
 
     boolean hasLogs() {
-        return campaigns.stream().anyMatch(of -> !of.statements().isEmpty());
+        return campaigns.stream().anyMatch(OfCampaign::hasLogs);
     }
 
     /** The statement with its values; a value that is no text, and the names around them all, are short. */
@@ -147,23 +174,34 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
         return 3 + text.chars().mapToLong(c -> c < ' ' || c > '~' || c == '"' || c == '\\' ? 6 : 1).sum();
     }
 
-    @NonNull String toJson() {
-        Map<String, Object> all = new LinkedHashMap<>();
-        all.put("format", FORMAT);
-        all.put("schema", schema);
-        all.put("campaigns", campaigns.stream().map(Unwritten::json).toList());
-        return JSON.writeValueAsString(all);
+    /** Writes it as JSON, a change and a statement at a time: all at once may be more than there is memory for. */
+    void writeTo(OutputStream out) {
+        try (JsonGenerator json = JSON.createGenerator(out)) {
+            json.writeStartObject();
+            json.writeName("format").writeNumber(FORMAT);
+            json.writeName("schema").writePOJO(schema);
+            json.writeName("campaigns").writeStartArray();
+            campaigns.forEach(of -> write(json, of));
+            json.writeEndArray();
+            json.writeEndObject();
+        }
     }
 
-    private static Map<String, Object> json(OfCampaign of) {
-        Map<String, Object> json = new LinkedHashMap<>();
-        json.put("campaign", of.campaign());
-        json.put("saved", of.saved());
-        json.put("maybe", of.maybe().stream().map(Unwritten::json).toList());
-        json.put("next", of.next());
-        json.put("changes", of.changes().stream().map(Unwritten::json).toList());
-        json.put("statements", of.statements().stream().map(Unwritten::json).toList());
-        return json;
+    private static void write(JsonGenerator json, OfCampaign of) {
+        json.writeStartObject();
+        json.writeName("campaign").writePOJO(of.campaign());
+        json.writeName("saved").writePOJO(of.saved());
+        write(json, "maybe", of.maybe(), Unwritten::json);
+        json.writeName("next").writePOJO(of.next());
+        write(json, "changes", of.changes(), Unwritten::json);
+        write(json, "statements", of.statements(), Unwritten::json);
+        json.writeEndObject();
+    }
+
+    private static <T> void write(JsonGenerator json, String name, List<T> all, Function<T, Map<String, Object>> one) {
+        json.writeName(name).writeStartArray();
+        all.forEach(each -> json.writePOJO(one.apply(each)));
+        json.writeEndArray();
     }
 
     private static Map<String, Object> json(Attempt attempt) {
@@ -207,10 +245,11 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
      * What a file holds.
      *
      * @throws IllegalArgumentException when it is not all as this version of the app writes it
+     * @throws IOException              when the file itself cannot be read
      */
-    static @NonNull Unwritten fromJson(String text) {
+    static @NonNull Unwritten readFrom(InputStream in) throws IOException {
         try {
-            JsonNode all = JSON.readTree(text);
+            JsonNode all = JSON.readTree(in);
             if (!all.isObject() || all.path("format").asInt(0) != FORMAT) {
                 throw new IllegalArgumentException("It is from another version of the app");
             }
@@ -221,6 +260,8 @@ record Unwritten(@Nullable String schema, List<OfCampaign> campaigns) {
             return new Unwritten(all.required("schema").asString(null), campaigns);
         } catch (IllegalArgumentException e) {
             throw e;
+        } catch (JacksonIOException e) {
+            throw e.getCause();
         } catch (RuntimeException e) {
             // Without what it says, which may quote the players' texts
             throw new IllegalArgumentException("It cannot be read (" + e.getClass().getSimpleName() + ")");

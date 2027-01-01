@@ -8,6 +8,7 @@ import se.eris.rrpg.remoterpg.store.DelayedWrites.PutBack;
 import se.eris.rrpg.remoterpg.store.Unwritten.OfCampaign;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
@@ -73,8 +74,8 @@ class UnwrittenRestore implements SmartLifecycle {
      */
     private boolean putBack(Path file, Set<UUID> inLater) throws IOException {
         Unwritten unwritten;
-        try {
-            unwritten = Unwritten.fromJson(Files.readString(file));
+        try (InputStream in = Files.newInputStream(file)) {
+            unwritten = Unwritten.readFrom(in);
         } catch (IllegalArgumentException e) {
             log.warn("The changes in {} are not put back: {}", file, e.getMessage());
             return false;
@@ -188,7 +189,7 @@ class UnwrittenRestore implements SmartLifecycle {
     /** Without room for it the file stays as it was, and the campaigns after are put back all the same. */
     private void save(Path file, String schema, List<OfCampaign> left) {
         try {
-            files.replace(file, new Unwritten(schema, left).toJson());
+            files.replace(file, new Unwritten(schema, left)::writeTo);
         } catch (IOException | RuntimeException e) {
             log.error("What is left of {} could not be saved: it stays as it was", file, e);
         }
