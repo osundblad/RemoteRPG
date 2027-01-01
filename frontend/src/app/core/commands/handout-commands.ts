@@ -1,5 +1,6 @@
 import { inject, Injectable } from '@angular/core';
-import { BoardStore } from '../board.store';
+import { BoardState } from '../board-state';
+import { BoardStore, EditOf } from '../board.store';
 import { AddHandoutCommand, Handout, UpdateHandoutCommand } from '../models';
 
 /** A handout is sent at most this often, but always with the last change, as a note is. */
@@ -56,9 +57,20 @@ export class HandoutCommands {
     return `handout/update/${handoutId}`;
   }
 
-  private editOf(handoutId: string) {
-    const now = () => this.store.board()?.handouts?.find((h) => h.id === handoutId);
-    return { now, save: (edit: HandoutChange) => this.save(now(), edit) };
+  private editOf(handoutId: string): EditOf<HandoutChange> {
+    const on = (board: BoardState) => board.handouts?.find((h) => h.id === handoutId);
+    return {
+      on,
+      readers: (board) => {
+        const handout = on(board);
+        return !handout?.revealed ? [] : handout.toAll ? 'all' : (handout.players ?? []);
+      },
+      hide: { revealed: false },
+      save: (edit) => {
+        const board = this.store.board();
+        this.save(board ? on(board) : undefined, edit);
+      },
+    };
   }
 
   private save(handout: Handout | undefined, edit: HandoutChange): void {

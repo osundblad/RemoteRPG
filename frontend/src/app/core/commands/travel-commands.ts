@@ -11,8 +11,8 @@ import {
   partyOf,
   firstParty,
 } from '../../travel/parties';
-import { withTravel } from '../board-state';
-import { BoardStore } from '../board.store';
+import { BoardState, withTravel } from '../board-state';
+import { BoardStore, EditOf } from '../board.store';
 import { isHexes } from '../hexes';
 import {
   NewTravelMap,
@@ -248,13 +248,28 @@ export class TravelCommands {
     return `map/${mapId}/travel/site/${id}`;
   }
 
-  private editOf(mapId: string, id: string) {
-    const now = () =>
-      this.store
-        .board()
-        ?.maps.find((m) => m.id === mapId)
-        ?.travel?.sites.find((site) => site.id === id);
-    return { now, save: (edit: SiteChange) => this.saveEdited(mapId, now(), edit) };
+  private editOf(mapId: string, id: string): EditOf<SiteChange> {
+    const mapOn = (board: BoardState) => board.maps.find((m) => m.id === mapId);
+    const on = (board: BoardState) => mapOn(board)?.travel?.sites.find((site) => site.id === id);
+    return {
+      on,
+      readers: (board) => {
+        const map = mapOn(board);
+        const site = on(board);
+        const seen =
+          map?.revealed &&
+          map.travel &&
+          site &&
+          !site.hidden &&
+          Land.of(map.travel).isExplored(site.hex);
+        return seen ? 'all' : [];
+      },
+      hide: { hidden: true },
+      save: (edit) => {
+        const board = this.store.board();
+        this.saveEdited(mapId, board ? on(board) : undefined, edit);
+      },
+    };
   }
 
   /** Hidden first, and shown last, so that the players are not sent a text written for a site they do not know of. */

@@ -1,7 +1,7 @@
 import { inject, Injectable } from '@angular/core';
-import { withMap, withNotePosition } from '../board-state';
+import { BoardState, withMap, withNotePosition } from '../board-state';
 import { AddNoteCommand, Note, UpdateNoteCommand } from '../models';
-import { BoardStore } from '../board.store';
+import { BoardStore, EditOf } from '../board.store';
 
 /** A note is sent at most this often, but always with the last change. */
 const NOTE_THROTTLE_MS = 400;
@@ -87,13 +87,18 @@ export class NoteCommands {
     return `map/${mapId}/note/update/${noteId}`;
   }
 
-  private editOf(mapId: string, noteId: string) {
-    const now = () =>
-      this.store
-        .board()
-        ?.maps.find((m) => m.id === mapId)
-        ?.notes.find((n) => n.id === noteId);
-    return { now, save: (edit: NoteChange) => this.saveNote(mapId, now(), edit) };
+  private editOf(mapId: string, noteId: string): EditOf<NoteChange> {
+    const mapOn = (board: BoardState) => board.maps.find((m) => m.id === mapId);
+    const on = (board: BoardState) => mapOn(board)?.notes.find((n) => n.id === noteId);
+    return {
+      on,
+      readers: (board) => (mapOn(board)?.revealed && on(board)?.revealed ? 'all' : []),
+      hide: { revealed: false },
+      save: (edit) => {
+        const board = this.store.board();
+        this.saveNote(mapId, board ? on(board) : undefined, edit);
+      },
+    };
   }
 
   private saveNote(mapId: string, note: Note | undefined, edit: NoteChange): void {

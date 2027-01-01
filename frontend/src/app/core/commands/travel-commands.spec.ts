@@ -323,6 +323,7 @@ describe('TravelCommands', () => {
 
     it('sends no click on a site that could not be sent, and hides it with a text for fewer players', async () => {
       const { commands, store, sent, site, lose, reconnect } = await typing();
+      commands.do('m1', { does: 'explore', hexes: [site.hex], explored: true });
       const board = store.board()!;
       lose();
       commands.typeSite('m1', site.id, { playerText: 'A trap' });

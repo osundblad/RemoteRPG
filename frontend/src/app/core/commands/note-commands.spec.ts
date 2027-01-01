@@ -511,15 +511,18 @@ describe('NoteCommands', () => {
       expect(told).toHaveBeenLastCalledWith(expect.stringContaining('deleted meanwhile'));
     });
 
-    it('leaves a text still being typed to its pause', async () => {
+    it('saves a text still being typed as the board is loaded, and the rest after its pause', async () => {
       const { sent, reconnect, lose } = await boardSession();
       const notes = TestBed.inject(NoteCommands);
       lose();
       notes.typeNote('n1', { title: 'Tom' });
       await reconnect();
-      expect(updates(sent)).toEqual([]);
-      vi.advanceTimersByTime(10_000);
       expect(updates(sent)).toEqual([expect.objectContaining({ title: 'Tom' })]);
+      notes.typeNote('n1', { title: 'Tomb' });
+      vi.advanceTimersByTime(9000);
+      expect(updates(sent)).toHaveLength(1);
+      vi.advanceTimersByTime(1000);
+      expect(updates(sent).at(-1)).toMatchObject({ title: 'Tomb' });
     });
 
     it('waits while the GM sees the board as the players, who have no text of the GM', async () => {
