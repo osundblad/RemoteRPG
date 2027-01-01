@@ -1,5 +1,6 @@
 import {
   Component,
+  computed,
   effect,
   ElementRef,
   input,
@@ -9,18 +10,17 @@ import {
   viewChild,
   inject,
 } from '@angular/core';
+import type { NoteTexts } from '../core/commands/note-commands';
 import { MarkdownPipe } from '../core/markdown.pipe';
 import { Note } from '../core/models';
 import { Icon } from '../ui/icon';
+import { seedTexts, Settled, UnsavedText } from '../ui/unsaved-text';
 import { FloatingWindow } from '../ui/floating-window';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { LimitsService } from '../core/limits';
 
-/** What the GM editor sends when any field changes. Matches the server's update command minus the id. */
-export interface NoteEdit {
-  title: string;
-  playerText: string;
-  gmText: string;
+/** What the GM changes in the editor other than by typing. */
+export interface NoteEdit extends NoteTexts {
   revealed: boolean;
 }
 
@@ -31,10 +31,10 @@ export interface NoteEdit {
  */
 @Component({
   selector: 'app-note-window',
-  imports: [FloatingWindow, MarkdownPipe, Icon],
+  imports: [FloatingWindow, MarkdownPipe, Icon, UnsavedText],
   template: `
     <app-floating-window
-      [name]="note().title || 'Note'"
+      [name]="(isGm() ? title() : note().title) || 'Note'"
       closeLabel="Close note"
       [startX]="startX()"
       [startY]="startY()"
@@ -54,13 +54,19 @@ export interface NoteEdit {
               (input)="onTitle($event)"
             />
           </label>
-          <label class="reveal">
-            <input type="checkbox" [checked]="revealed()" (change)="onRevealed($event)" />
+          <label class="reveal" [title]="showTitle()">
+            <input
+              type="checkbox"
+              [checked]="revealed()"
+              [disabled]="!!unsaved() && !revealed()"
+              (change)="onRevealed($event)"
+            />
             <span>Revealed to players</span>
           </label>
           <label class="field">
             <span>Shown to players once revealed</span>
             <textarea
+              [attr.maxlength]="limits().noteTextLength"
               rows="5"
               [title]="formatting"
               [value]="playerText()"
@@ -70,6 +76,7 @@ export interface NoteEdit {
           <label class="field">
             <span>Only for you (GM)</span>
             <textarea
+              [attr.maxlength]="limits().noteTextLength"
               rows="5"
               [title]="formatting"
               [value]="gmText()"
@@ -91,6 +98,9 @@ export interface NoteEdit {
           >
             <app-icon name="trash" [size]="16" />
           </button>
+          @if (unsaved()) {
+            <app-unsaved-text [maySave]="maySave()" (settled)="settled.emit($event)" />
+          }
         </div>
       } @else {
         <div class="content reader">
@@ -165,12 +175,25 @@ export class NoteWindow {
   /** Stacking order among the open note windows; the most recently used one is in front. */
   readonly zIndex = input(50);
 
+  /** What was typed in it and could not be saved, and whether it can be now. */
+  readonly unsaved = input<NoteTexts | null>(null);
+  readonly maySave = input(false);
+  /** The GM saves or discards what was not saved. */
+  readonly settled = output<Settled>();
+
+  /** The GM types: what the field typed in says now. */
+  readonly typed = output<NoteTexts>();
   readonly changed = output<NoteEdit>();
   /** GM: the trashcan was pressed; the note goes at once, and the page's Undo (or Ctrl+Z) brings it back. */
   readonly deleteRequested = output<void>();
   readonly closed = output<void>();
   /** The window was pressed somewhere, so it should come to the front. */
   readonly focused = output<void>();
+
+  /** Why it cannot be shown to (more) players now: they would get another text than the window has. */
+  protected readonly showTitle = computed(() =>
+    this.unsaved() ? 'Save or discard what you typed first' : '',
+  );
 
   // Editable copies, reseeded only when a different note is shown so the GM's typing is not clobbered by echoes.
   protected readonly title = signal('');
@@ -189,20 +212,10 @@ export class NoteWindow {
       }
     });
 
-    // Reseed the editor only when the note identity changes.
-    let seededId: string | null = null;
-    effect(() => {
-      const note = this.note();
-      if (note.id === seededId) {
-        return;
-      }
-      seededId = note.id;
-      untracked(() => {
-        this.title.set(note.title);
-        this.playerText.set(note.playerText);
-        this.gmText.set(note.gmText ?? '');
-        this.revealed.set(note.revealed);
-      });
+    seedTexts(this.note, this.unsaved, (note) => {
+      this.title.set(note.title);
+      this.playerText.set(note.playerText);
+      this.gmText.set(note.gmText ?? '');
     });
     // Revealed or hidden from elsewhere (the note list): follow it, so an edit here does not undo it.
     effect(() => {
@@ -213,30 +226,23 @@ export class NoteWindow {
 
   protected onTitle(event: Event): void {
     this.title.set(valueOf(event));
-    this.emit();
+    this.typed.emit({ title: this.title() });
   }
 
   protected onPlayer(event: Event): void {
     this.playerText.set(valueOf(event));
-    this.emit();
+    this.typed.emit({ playerText: this.playerText() });
   }
 
   protected onGm(event: Event): void {
     this.gmText.set(valueOf(event));
-    this.emit();
+    this.typed.emit({ gmText: this.gmText() });
   }
 
   protected onRevealed(event: Event): void {
     this.revealed.set(checkedOf(event));
-    this.emit();
-  }
-
-  private emit(): void {
-    this.changed.emit({
-      title: this.title(),
-      playerText: this.playerText(),
-      gmText: this.gmText(),
-      revealed: this.revealed(),
-    });
+    const shown = { title: this.title(), playerText: this.playerText(), gmText: this.gmText() };
+    // Revealed as the window has it, should another text be on the board
+    this.changed.emit({ revealed: this.revealed(), ...(this.revealed() ? shown : {}) });
   }
 }

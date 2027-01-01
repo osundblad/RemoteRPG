@@ -1,4 +1,4 @@
-import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { firstValueFrom, Observable, Subject } from 'rxjs';
 import { apiError } from './api-error';
 import { AuthApiService } from './auth-api.service';
@@ -26,6 +26,7 @@ import { mergeRolls } from './rolls';
 import { steadyInterval } from './steady-timer';
 import { setTabParticipant } from './tab-login';
 import { NoticeService } from '../ui/notices';
+import { UnsavedWork } from '../ui/unsaved-work';
 import {
   AddedReply,
   AddedThing,
@@ -61,6 +62,8 @@ const STOPPED_DISTANCE = 0.5;
 export const OTHERS_DRAG_MS = 15_000;
 /** Slider-like controls send at most this often, but always the last value. */
 const THROTTLE_MS = 100;
+/** How long after the last key a text typed in a window is saved, when its field is not left before that. */
+export const TYPING_PAUSE_MS = 10_000;
 /** The pause before trying a failed board load again, doubling with each failure up to the longest. */
 const SYNC_RETRY_MS = 1000;
 /** How long after a change on a hidden map the GM sees as the players the board is loaded again. */
@@ -70,6 +73,16 @@ const SYNC_RETRY_MAX_MS = 30_000;
 const MAP_ASK_MS = 10_000;
 /** How many of the rolls that arrived as they were made the store remembers; more than can come between two renders. */
 const LIVE_ROLLS_KEPT = 20;
+/** Said when what was typed in a window could not be saved. */
+const TEXT_NOT_SAVED =
+  'What you typed is not saved: the board is away. Its window has a Save button for when it is back.';
+/** Said when a thing is to be shown to the players with a text that is not saved. */
+const SAVE_FIRST = 'Save or discard what you typed in it first.';
+/** Said when the thing typed in was deleted, by another GM. */
+const TEXT_DELETED = 'What you typed last was not saved: it was deleted meanwhile.';
+/** Said when a click could not be sent while the board is loaded. */
+const NOT_LOADED =
+  'The board is loading: that change was not saved. Make it again once it is here.';
 /** Said when a change could not be sent: the connection is down. */
 const NOT_SENT = 'Not connected: that change was not saved. Make it again once the board is back.';
 
@@ -234,6 +247,25 @@ export class BoardStore {
    * pause is over. See {@link sendThrottled}.
    */
   private readonly throttles = new Map<string, Throttle>();
+  /** Edits made in windows and not yet saved, by the key their change is throttled under. See {@link holdTyped}. */
+  private readonly typed = new Map<string, Typed & { timer: ReturnType<typeof setTimeout> }>();
+  /**
+   * What was typed while the board was away, by the same keys. It is saved only when the GM says so, having seen the
+   * board as it is now: another GM may have shown the thing to the players meanwhile. See {@link saveUnsaved}.
+   */
+  private readonly unsaved = signal<ReadonlyMap<string, Typed>>(new Map());
+  /** The board is the one of this connection and this view, rather than one from before. */
+  private readonly boardFresh = signal(false);
+  private readonly loadedAsGm = signal(false);
+  /**
+   * The board was loaded as the GM sees it, with the texts only for the GM. Until it is, as the Player view is left,
+   * the GM's windows are not shown: on the players' board they would lack those texts.
+   */
+  readonly boardOfGm = this.loadedAsGm.asReadonly();
+  /** Whether the GM's texts can be saved: the board here is the GM's, and as the server has it now. */
+  readonly maySaveTexts = computed(
+    () => this.connection() === 'connected' && this.seesAsGm() && this.boardFresh(),
+  );
 
   /** The real role: decides the join code, admin and the answers to players' requests. */
   readonly isGm = computed(() => this.me()?.role === 'GM');
@@ -325,11 +357,29 @@ export class BoardStore {
   private loginUsedAt = 0;
 
   constructor() {
+    const anyUnsaved = computed(() => this.unsaved().size > 0);
+    inject(DestroyRef).onDestroy(inject(UnsavedWork).trackDrafts(anyUnsaved));
+    effect((onCleanup) => {
+      if (anyUnsaved()) {
+        const ask = (event: BeforeUnloadEvent) => event.preventDefault();
+        window.addEventListener('beforeunload', ask);
+        onCleanup(() => window.removeEventListener('beforeunload', ask));
+      }
+    });
+    effect(() => {
+      const board = this.board();
+      if (board && this.maySaveTexts()) {
+        const gone = [...this.unsaved()].filter(([, { of }]) => !of.on(board));
+        untracked(() => gone.forEach(([key]) => this.forgetDeleted(key)));
+      }
+    });
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', this.visibilityChanged);
-      inject(DestroyRef).onDestroy(() =>
-        document.removeEventListener('visibilitychange', this.visibilityChanged),
-      );
+      window.addEventListener('pagehide', this.pageLeft);
+      inject(DestroyRef).onDestroy(() => {
+        document.removeEventListener('visibilitychange', this.visibilityChanged);
+        window.removeEventListener('pagehide', this.pageLeft);
+      });
     }
   }
 
@@ -353,6 +403,10 @@ export class BoardStore {
   /** Puts this tab in the campaign; the browser's other campaigns stay logged in for other tabs. */
   enter(info: SessionInfo): void {
     this.flushThrottled(); // changes still waiting go over the connection they were made on, before it is replaced
+    if (this.me()?.participantId !== info.participantId || info.role !== 'GM') {
+      this.forgetTyped();
+    }
+    this.boardAway();
     setTabParticipant(info.participantId);
     if (this.me()?.sessionId !== info.sessionId) {
       this.newPlayers.set([]); // they joined the campaign this tab was in before
@@ -372,6 +426,7 @@ export class BoardStore {
     this.dismissStayingError();
     this.socket.connect(info.sessionId, info.participantId, info.role === 'GM', {
       onConnected: () => {
+        this.boardAway();
         this.heartbeat(); // announce presence at once, then keep the heartbeat going
         void this.sync();
       },
@@ -407,6 +462,7 @@ export class BoardStore {
 
   /** Ends the board of a tab that is no longer in the campaign, and says why. */
   private noLongerIn(message: string | null): void {
+    this.forgetTyped();
     this.stopHeartbeat();
     this.socket.disconnect();
     this.showLastingError(
@@ -470,6 +526,7 @@ export class BoardStore {
   /** Closes the connection and forgets what this tab showed of the campaign. */
   private closeBoard(): void {
     this.flushThrottled(); // what was typed last still goes out before the connection closes
+    this.forgetTyped();
     this.stopHeartbeat();
     this.socket.disconnect();
     this.me.set(null);
@@ -491,12 +548,14 @@ export class BoardStore {
     if (me?.role !== 'GM' || this.viewAsPlayers() === on) {
       return;
     }
+    this.flushThrottled(); // what was typed is saved into the GM's board, before the players' takes its place
     const shown = this.activeMapId();
     if (on && shown) {
       this.showMap(shown); // stays shown, also when it was only the first of the GM's maps
     }
     this.viewMap(on ? shown : null);
     this.viewAsPlayers.set(on);
+    this.boardAway();
     saveViewAsPlayers(me.sessionId, on);
     void this.sync();
   }
@@ -638,6 +697,9 @@ export class BoardStore {
    * asks whether its login still is there.
    */
   private readonly visibilityChanged = (): void => {
+    if (document.hidden) {
+      this.pageLeft();
+    }
     if (this.stopPinging) {
       this.heartbeat();
       if (!document.hidden && this.loginUnusedFor(BoardStore.LOGIN_FRESH_MS)) {
@@ -771,6 +833,7 @@ export class BoardStore {
       return;
     }
     const generation = ++this.syncGeneration;
+    const asGm = this.seesAsGm();
     this.syncing = true;
     this.syncQueued = false; // this load starts after the asks so far, so it answers them
     this.savingTold = false;
@@ -795,6 +858,8 @@ export class BoardStore {
         this.dismissStayingError(); // the board could not be loaded: now it is
       }
       this.board.set(board);
+      this.boardFresh.set(true);
+      this.loadedAsGm.set(asGm);
       this.safetyChanged({ type: 'loaded', cards: snapshot.safetyCards ?? [] });
       this.savingLoaded(snapshot.unsavedSince ?? null);
       this.showOpening();
@@ -808,6 +873,7 @@ export class BoardStore {
         return;
       }
       this.buffer = null;
+      this.boardAway(); // what happened during the load is missed
       // Asks that came while this load failed are answered by the next try, not by one more at once.
       this.syncing = false;
       this.syncQueued = false;
@@ -1277,9 +1343,10 @@ export class BoardStore {
 
   /**
    * Sends at once what is waiting for the pause between sends to end, for the throttle keys that match (every one
-   * when none is given). The next value for them goes out at once again.
+   * when none is given), texts typed and not yet saved among it. The next value for them goes out at once again.
    */
   flushThrottled(matches: (key: string) => boolean = () => true): void {
+    [...this.typed.keys()].filter(matches).forEach((key) => this.saveTyped(key));
     for (const [key, entry] of this.throttles) {
       if (matches(key)) {
         clearTimeout(entry.timer);
@@ -1290,6 +1357,140 @@ export class BoardStore {
       }
     }
   }
+
+  /**
+   * Keeps what is typed in a window until nothing was typed for {@link TYPING_PAUSE_MS}, or until
+   * {@link flushThrottled} asks for its key (its window closed, the page left) or {@link saveTyped} (its field left),
+   * and then saves it. Until then the {@link board} does not have it: each change of the board draws much of the page
+   * again, which made typing slow. Saving is given all fields edited since the last save, to put into the thing as it
+   * is then. What cannot be saved, as the board is away, is {@link unsavedOf} the thing, and so is all that is typed
+   * in it until the GM saves or discards it.
+   */
+  holdTyped<T extends object>(key: string, edit: T, of: EditOf<T>): void {
+    const before = this.takeTyped(key);
+    const typed = { edit: { ...before?.edit, ...edit }, of: of as unknown as EditOf<object> };
+    if (this.unsaved().has(key) || !this.maySaveTexts()) {
+      this.keepUnsaved(key, typed);
+    } else {
+      const timer = setTimeout(() => this.saveTyped(key), TYPING_PAUSE_MS);
+      this.typed.set(key, { ...typed, timer });
+    }
+  }
+
+  /**
+   * Makes a change of a click, with what was typed before it unless that cannot be saved. Not on the players' board,
+   * shown until the GM's is loaded: the whole thing is sent, and there it is without the texts only for the GM.
+   */
+  saveEdit<T extends object>(key: string, edit: T, of: EditOf<T>): void {
+    if (!this.maySaveTexts()) {
+      this.saveTyped(key); // set aside: the click goes without it
+    }
+    if (this.board() && !this.boardOfGm()) {
+      this.showError(NOT_LOADED);
+      return;
+    }
+    of.save({ ...this.takeTyped(key)?.edit, ...edit });
+  }
+
+  /** Saves what was typed under the key, if it is not saved yet; what it sends keeps to the pause between sends. */
+  saveTyped(key: string): void {
+    const typed = this.takeTyped(key);
+    if (typed && this.maySaveTexts()) {
+      const board = this.board();
+      if (board && !typed.of.on(board)) {
+        this.notices.error(TEXT_DELETED);
+      }
+      typed.of.save(typed.edit);
+    } else if (typed) {
+      this.keepUnsaved(key, typed);
+    }
+  }
+
+  private takeTyped(key: string): Typed | undefined {
+    const typed = this.typed.get(key);
+    clearTimeout(typed?.timer);
+    this.typed.delete(key);
+    return typed;
+  }
+
+  /** What was typed in the thing of the key and could not be saved; nothing when all of it was. */
+  unsavedOf(key: string): object | null {
+    return this.unsaved().get(key)?.edit ?? null;
+  }
+
+  /** The GM saves what could not be saved, in the thing as it is on the board now. */
+  saveUnsaved(key: string): void {
+    const typed = this.unsaved().get(key);
+    if (typed && this.maySaveTexts()) {
+      typed.of.save(typed.edit);
+      this.discardUnsaved(key);
+    }
+  }
+
+  discardUnsaved(key: string): void {
+    this.unsaved.update((all) => new Map([...all].filter(([other]) => other !== key)));
+  }
+
+  private keepUnsaved(key: string, { edit, of }: Typed): void {
+    if (!this.unsaved().size) {
+      this.showError(TEXT_NOT_SAVED);
+    }
+    this.unsaved.update((all) =>
+      new Map(all).set(key, { edit: { ...all.get(key)?.edit, ...edit }, of }),
+    );
+  }
+
+  /** The board here may not be as the server has it until it is loaded: what was typed on it is not saved by itself. */
+  private boardAway(): void {
+    this.boardFresh.set(false);
+    [...this.typed.keys()].forEach((key) => this.saveTyped(key));
+  }
+
+  /**
+   * Whether the thing of the key is on the server as it is here, so that it can be shown to the players; the GM is told
+   * when it is not.
+   */
+  mayShow(key: string): boolean {
+    if (!this.maySaveTexts()) {
+      this.showError(this.connection() === 'connected' ? NOT_LOADED : NOT_SENT);
+      return false;
+    }
+    return this.allSaved(key);
+  }
+
+  /** Whether all that was typed in the thing of the key is saved or on its way; the GM is told when it is not. */
+  allSaved(key: string): boolean {
+    if (this.unsaved().has(key)) {
+      this.showError(SAVE_FIRST);
+      return false;
+    }
+    return true;
+  }
+
+  /** Lets go of what was typed under the key and not saved, as the thing is deleted; not when that cannot be sent. */
+  dropTyped(key: string): void {
+    if (this.connection() === 'connected') {
+      this.takeTyped(key);
+      this.discardUnsaved(key);
+    }
+  }
+
+  private forgetDeleted(key: string): void {
+    this.discardUnsaved(key);
+    this.notices.error(TEXT_DELETED);
+  }
+
+  /** Lets go of the texts of a campaign this tab is no longer in, and says so when some were not saved. */
+  private forgetTyped(): void {
+    if (this.unsaved().size || this.typed.size) {
+      this.notices.error('What you typed last was not saved.');
+    }
+    [...this.typed.keys()].forEach((key) => this.takeTyped(key));
+    this.unsaved.set(new Map());
+  }
+
+  /** The page is hidden, closed or loaded anew: what waits is sent while it can be. */
+  private readonly pageLeft = (): void => this.flushThrottled();
 
   /** Whether a change of the handout made here is waiting to be sent (see {@code HandoutCommands.update}). */
   private handoutEditWaiting(handoutId: string): boolean {
@@ -1388,6 +1589,20 @@ interface Throttle {
   hasPending: boolean;
   /** Ends the pause after the latest send. */
   timer: ReturnType<typeof setTimeout>;
+}
+
+/** How the edits of a thing are saved; see {@code BoardStore.holdTyped}. */
+export interface EditOf<T extends object> {
+  /** The thing as the board has it; nothing when it is gone. */
+  readonly on: (board: BoardState) => object | undefined;
+  /** Puts the edit into the thing as it is now, shows that and sends it. */
+  readonly save: (edit: T) => void;
+}
+
+/** What was typed and not yet saved; see {@code BoardStore.holdTyped}. */
+interface Typed {
+  readonly edit: object;
+  readonly of: EditOf<object>;
 }
 
 /** The token, note or object the event moves, if it does. */

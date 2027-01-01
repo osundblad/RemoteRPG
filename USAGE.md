@@ -1812,12 +1812,15 @@ to the campaign, not to a map, and is in **Handouts** in the left panel, after N
 - **Revealed to players**, and whom it is for: **All players (also those who join later)**, or untick it and tick the
   players it is for.
 
-Everything is saved as you type. Once it is revealed the players see your changes as you type, and the window says so.
-In the list, the eye reveals a handout or hides it again, quietly: it is in (or gone from) the players' Handouts, marked
-new, but nothing pops up. **Open for players** (in the window, or the megaphone on the row when you point at it) opens
-it on their screens now, revealing it first if it is hidden; a notice tells you how many of its players were here to see
-it. Hiding a handout keeps whom it is for. The trash can deletes it at once; the **Undo** notice brings it back
-(Ctrl+Z, which undoes what was done on the map shown, does not).
+What you type is saved when you leave the field or close the window, or after ten seconds without typing; the same goes
+for notes and the sites of travel maps. What you type while the connection is down is not saved by itself: the window
+says so, and once the board is back you press **Save**, having seen who sees the thing by then, or **Discard**. Keep the
+page open until then. Once a handout is revealed the players see your changes as they are saved. In the list, the eye
+reveals a handout or hides it again, quietly: it is in (or gone from) the players' Handouts, marked new, but nothing
+pops up. **Open for players** (in the window, or the megaphone on the row when you point at it) opens it on their
+screens now, revealing it first if it is hidden; a notice tells you how many of its players were here to see it. Hiding
+a handout keeps whom it is for. The trash can deletes it at once; the **Undo** notice brings it back (Ctrl+Z, which
+undoes what was done on the map shown, does not).
 
 **Players** find in **Handouts** what was revealed to them, the newest first. One they have not opened since it was
 revealed or opened for them is bold with a dot, and the Handouts icon counts those (changes to a handout do not make it

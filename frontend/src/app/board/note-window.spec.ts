@@ -42,8 +42,8 @@ describe('NoteWindow', () => {
 
   it('follows a reveal or hide made elsewhere, so an edit here does not undo it', () => {
     const { fixture, el } = setup({ title: 'Altar' });
-    const changes: { revealed: boolean }[] = [];
-    fixture.componentInstance.changed.subscribe((edit) => changes.push(edit));
+    const changes: object[] = [];
+    fixture.componentInstance.typed.subscribe((texts) => changes.push(texts));
     const checkbox = el.querySelector('input[type=checkbox]') as HTMLInputElement;
     expect(checkbox.checked).toBe(false);
 
@@ -62,7 +62,59 @@ describe('NoteWindow', () => {
     const title = el.querySelector('input[type=text]') as HTMLInputElement;
     title.value = 'Altar of bones';
     title.dispatchEvent(new Event('input'));
-    expect(changes.at(-1)).toMatchObject({ title: 'Altar of bones', revealed: true });
+    expect(changes).toEqual([{ title: 'Altar of bones' }]);
+  });
+
+  it('reveals the note as the window has it, and hides it as it is', () => {
+    const { fixture, el } = setup({ title: 'Altar', playerText: 'Dark.', gmText: 'A ghoul.' });
+    const changes: object[] = [];
+    fixture.componentInstance.changed.subscribe((change) => changes.push(change));
+    fixture.componentRef.setInput('note', {
+      ...fixture.componentInstance.note(),
+      playerText: 'From another GM', // the window still has the text of before
+    });
+    fixture.detectChanges();
+    const revealed = el.querySelector('input[type=checkbox]') as HTMLInputElement;
+    revealed.click();
+    revealed.click();
+    expect(changes).toEqual([
+      { revealed: true, title: 'Altar', playerText: 'Dark.', gmText: 'A ghoul.' },
+      { revealed: false },
+    ]);
+  });
+
+  it('shows what was not saved, to save once the board is back or to discard', () => {
+    const { fixture, el } = setup({ title: 'Altar' });
+    const settled: string[] = [];
+    fixture.componentInstance.settled.subscribe((what) => settled.push(what));
+    const title = () => (el.querySelector('input[type=text]') as HTMLInputElement).value;
+    const button = (text: string) =>
+      [...el.querySelectorAll<HTMLButtonElement>('app-unsaved-text button')].find(
+        (b) => b.textContent.trim() === text,
+      )!;
+    expect(el.querySelector('app-unsaved-text')).toBeNull();
+
+    fixture.componentRef.setInput('unsaved', { title: 'Tomb' });
+    fixture.detectChanges();
+    expect(title()).toBe('Altar'); // typed in the window itself, it has it already
+    expect(button('Save').disabled).toBe(true);
+    const revealed = el.querySelector('input[type=checkbox]') as HTMLInputElement;
+    expect(revealed.disabled).toBe(true); // the players would get the text that is saved
+    button('Discard').click();
+
+    fixture.componentRef.setInput('maySave', true);
+    fixture.detectChanges();
+    button('Save').click();
+    expect(settled).toEqual(['discard', 'save']);
+
+    const { id, ...note } = fixture.componentInstance.note();
+    fixture.componentRef.setInput('note', { ...note, id: `${id}-2` }); // as a window opened again
+    fixture.detectChanges();
+    expect(title()).toBe('Tomb');
+    fixture.componentRef.setInput('unsaved', null);
+    fixture.detectChanges();
+    expect(title()).toBe('Altar');
+    expect(el.querySelector('app-unsaved-text')).toBeNull();
   });
 
   it('puts the cursor in the title when asked to, and only then', async () => {
@@ -136,5 +188,31 @@ describe('NoteWindow', () => {
       expect(deletes()).toBe(1);
       expect(el.querySelector('[role=dialog]')).toBeNull();
     }
+  });
+
+  it('tells each text typed on its own, and shows the title typed before it is saved', () => {
+    const { fixture, el } = setup({ title: 'Altar' });
+    const typed: object[] = [];
+    const changed: object[] = [];
+    fixture.componentInstance.typed.subscribe((texts) => typed.push(texts));
+    fixture.componentInstance.changed.subscribe((edit) => changed.push(edit));
+    const fields = [
+      el.querySelector<HTMLInputElement>('input[type=text]')!,
+      ...el.querySelectorAll('textarea'),
+    ];
+    ['Tomb', 'Dark', 'A ghoul'].forEach((text, i) => {
+      fields[i].value = text;
+      fields[i].dispatchEvent(new Event('input'));
+    });
+    fixture.detectChanges();
+
+    expect(typed).toEqual([{ title: 'Tomb' }, { playerText: 'Dark' }, { gmText: 'A ghoul' }]);
+    expect(changed).toEqual([]);
+    expect(el.querySelector('app-floating-window')?.textContent).toContain('Tomb');
+
+    el.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    expect(changed).toEqual([
+      { revealed: true, title: 'Tomb', playerText: 'Dark', gmText: 'A ghoul' },
+    ]);
   });
 });

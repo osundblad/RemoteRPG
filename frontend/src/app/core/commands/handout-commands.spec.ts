@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
+import { Observable, of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { boardSession } from '../../../testing/board-session';
-import { Handout, UpdateHandoutCommand } from '../models';
+import { boardSession, campaignSnapshot } from '../../../testing/board-session';
+import { BoardSnapshot, Handout, UpdateHandoutCommand } from '../models';
 import { HandoutCommands } from './handout-commands';
 
 /** A change of handout {@code handoutId} to {@code title}, revealed to every player. */
@@ -106,5 +107,98 @@ describe('HandoutCommands', () => {
     handouts.open('h1');
 
     expect(store.board()!.handouts![0].revealed).toBe(true);
+  });
+
+  it('saves what is typed when its field is left, keeping what else changed meanwhile', async () => {
+    const { store, sent } = await boardSession();
+    const handouts = TestBed.inject(HandoutCommands);
+    handouts.add({ id: 'h1', title: 'Letter' });
+    sent.length = 0;
+
+    handouts.type('h1', { playerText: 'Dear Sir' });
+    expect(sent).toEqual([]);
+    handouts.update({ handoutId: 'h1', imageId: 'img1' }); // a picture uploaded meanwhile
+    handouts.type('h1', { gmText: 'Forged' });
+    handouts.flush('h1');
+
+    const all = { title: 'Letter', playerText: 'Dear Sir', gmText: 'Forged', imageId: 'img1' };
+    expect(store.board()!.handouts![0]).toMatchObject(all);
+    expect(sent.at(-1)).toMatchObject({ destination: 'handout/update', body: all });
+  });
+
+  it('keeps it revealed by the click that left the field, as the text comes back from before it', async () => {
+    const { store, sent, event } = await boardSession();
+    const handouts = TestBed.inject(HandoutCommands);
+    handouts.add({ id: 'h1', title: 'Letter' });
+    sent.length = 0;
+
+    handouts.type('h1', { gmText: 'Forged' });
+    handouts.leave('h1');
+    handouts.update({ handoutId: 'h1', revealed: true });
+    event({ type: 'HANDOUT_UPDATED', mapId: null, handout: handout({ gmText: 'Forged' }) });
+
+    expect(store.board()!.handouts![0]).toMatchObject({ gmText: 'Forged', revealed: true });
+    vi.advanceTimersByTime(400);
+    expect(sent.map((c) => c.body)).toEqual([
+      expect.objectContaining({ gmText: 'Forged', revealed: false }),
+      expect.objectContaining({ gmText: 'Forged', revealed: true }),
+    ]);
+  });
+
+  it('opens no handout for the players while a text typed in it is not saved', async () => {
+    const letter = { ...campaignSnapshot(), handouts: [handout({ playerText: 'The duke lies' })] };
+    const { store, sent, lose, reconnect } = await boardSession({
+      api: { board: () => of(letter) },
+    });
+    const handouts = TestBed.inject(HandoutCommands);
+    const told = vi.spyOn(store, 'showError');
+    lose();
+    sent.length = 0;
+    handouts.type('h1', { playerText: 'Dear Sir' });
+    expect(handouts.open('h1')).toBe(false);
+    expect(told).toHaveBeenLastCalledWith(expect.stringContaining('Make it again'));
+
+    await reconnect();
+    const sentOfIt = () => sent.filter((c) => c.destination.startsWith('handout'));
+    expect(handouts.open('h1')).toBe(false);
+    expect(told).toHaveBeenLastCalledWith(expect.stringContaining('Save or discard'));
+    expect(sentOfIt()).toEqual([]);
+    expect(handouts.unsavedOf('h1')).toEqual({ playerText: 'Dear Sir' });
+
+    handouts.settleUnsaved('h1', 'save');
+    expect(handouts.open('h1')).toBe(true);
+    expect(sentOfIt()).toEqual([
+      {
+        destination: 'handout/update',
+        body: expect.objectContaining({ playerText: 'Dear Sir', revealed: false }) as unknown,
+      },
+      { destination: 'handout/open', body: { handoutId: 'h1' } },
+    ]);
+  });
+
+  it('opens no handout from a board of before an outage', async () => {
+    let load: Observable<BoardSnapshot> = of({ ...campaignSnapshot(), handouts: [handout({})] });
+    const { sent, lose, reconnect } = await boardSession({ api: { board: () => load } });
+    load = new Subject();
+    lose();
+    await reconnect();
+    sent.length = 0;
+    expect(TestBed.inject(HandoutCommands).open('h1')).toBe(false);
+    expect(sent).toEqual([]);
+  });
+
+  it('keeps whether a recap is posted in Discord, and lets go of a handout that is gone', async () => {
+    const { last, sent } = await boardSession();
+    const handouts = TestBed.inject(HandoutCommands);
+    handouts.add({
+      ...{ id: 'h1', title: 'Recap', recapOf: '2026-12-20T18:00:00Z', discordPost: true },
+    });
+
+    handouts.update({ handoutId: 'h1', revealed: true });
+    expect(last()!.body).toMatchObject({ discordPost: true, revealed: true });
+
+    sent.length = 0;
+    handouts.update({ handoutId: 'gone', revealed: true });
+    expect(sent).toEqual([]);
   });
 });

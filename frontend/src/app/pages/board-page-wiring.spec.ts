@@ -325,6 +325,7 @@ function pressInNotice(label: string): void {
 
 describe('BoardPage wiring', () => {
   afterEach(() => {
+    vi.useRealTimers();
     setTabParticipant(null);
     localStorage.clear();
     sessionStorage.clear();
@@ -761,6 +762,7 @@ describe('BoardPage wiring', () => {
   });
 
   it('opens Past sessions from the side panel, and a recap written there as a hidden handout in its window', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-21T12:00:00Z') }); // in its year, left out
     const past = {
       from: '2026-12-20T16:00:00Z',
       to: '2026-12-20T23:00:00Z',

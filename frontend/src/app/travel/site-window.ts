@@ -1,21 +1,23 @@
 import {
   Component,
+  computed,
   effect,
   ElementRef,
   inject,
   input,
   output,
   signal,
-  untracked,
   viewChild,
 } from '@angular/core';
 import { LimitsService } from '../core/limits';
 import { MarkdownPipe } from '../core/markdown.pipe';
 import { SiteType, TravelSite } from '../core/models';
+import type { SiteTexts } from '../core/commands/travel-commands';
 import type { SiteEdit } from '../pages/board/board-travel';
 import { checkedOf, valueOf } from '../ui/dom-events';
 import { FloatingWindow } from '../ui/floating-window';
 import { Icon } from '../ui/icon';
+import { seedTexts, Settled, UnsavedText } from '../ui/unsaved-text';
 import { SITE_KINDS, siteKind, siteName } from './site-kinds';
 
 /**
@@ -24,10 +26,10 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
  */
 @Component({
   selector: 'app-site-window',
-  imports: [FloatingWindow, Icon, MarkdownPipe],
+  imports: [FloatingWindow, Icon, MarkdownPipe, UnsavedText],
   template: `
     <app-floating-window
-      [name]="nameOf(site())"
+      [name]="nameOf(editable() ? { type: site().type, name: name() } : site())"
       closeLabel="Close site"
       [startX]="startX()"
       [startY]="startY()"
@@ -45,7 +47,7 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
               [attr.maxlength]="limits().titleLength"
               [placeholder]="kindOf(site().type).name"
               [value]="name()"
-              (input)="name.set(valueOf($event)); changed.emit({ name: name() })"
+              (input)="name.set(valueOf($event)); typed.emit({ name: name() })"
             />
           </label>
           <div class="kinds" role="group" aria-label="What kind of place it is">
@@ -63,10 +65,11 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
               </button>
             }
           </div>
-          <label class="check">
+          <label class="check" [title]="showTitle()">
             <input
               type="checkbox"
               [checked]="site().hidden"
+              [disabled]="!!unsaved() && site().hidden"
               (change)="hiddenChanged.emit(checkedOf($event))"
             />
             <span>Hidden from players, even when the hex is explored</span>
@@ -78,7 +81,7 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
               [attr.maxlength]="limits().noteTextLength"
               [title]="formatting"
               [value]="playerText()"
-              (input)="playerText.set(valueOf($event)); changed.emit({ playerText: playerText() })"
+              (input)="playerText.set(valueOf($event)); typed.emit({ playerText: playerText() })"
             ></textarea>
           </label>
           <label class="field">
@@ -88,7 +91,7 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
               [attr.maxlength]="limits().noteTextLength"
               [title]="formatting"
               [value]="gmText()"
-              (input)="gmText.set(valueOf($event)); changed.emit({ gmText: gmText() })"
+              (input)="gmText.set(valueOf($event)); typed.emit({ gmText: gmText() })"
             ></textarea>
           </label>
           <label class="field">
@@ -134,6 +137,9 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
               <app-icon name="trash" [size]="16" />
             </button>
           </div>
+          @if (unsaved()) {
+            <app-unsaved-text [maySave]="maySave()" (settled)="settled.emit($event)" />
+          }
         </div>
       } @else {
         <div class="content">
@@ -224,6 +230,14 @@ export class SiteWindow {
   /** Put the cursor in the name when the window opens, for a site just made. */
   readonly focusName = input(false);
 
+  /** What was typed in it and could not be saved, and whether it can be now. */
+  readonly unsaved = input<SiteTexts | null>(null);
+  readonly maySave = input(false);
+  /** The GM saves or discards what was not saved. */
+  readonly settled = output<Settled>();
+
+  /** The GM types: what the fields typed in say now. */
+  readonly typed = output<SiteTexts>();
   readonly changed = output<SiteEdit>();
   /** Whether the players are not to know of it. */
   readonly hiddenChanged = output<boolean>();
@@ -243,6 +257,11 @@ export class SiteWindow {
   protected readonly valueOf = valueOf;
   protected readonly checkedOf = checkedOf;
 
+  /** Why it cannot be shown to (more) players now: they would get another text than the window has. */
+  protected readonly showTitle = computed(() =>
+    this.unsaved() ? 'Save or discard what you typed first' : '',
+  );
+
   // What is typed, read anew only when another site is shown, so an echo of the server does not undo the typing.
   protected readonly name = signal('');
   protected readonly playerText = signal('');
@@ -254,7 +273,8 @@ export class SiteWindow {
    * its name goes with the old kind.
    */
   protected setKind(type: SiteType): void {
-    const { name, type: before } = this.site();
+    const { type: before } = this.site();
+    const name = this.name();
     if (name.trim() && name !== siteKind(before).name) {
       this.changed.emit({ type });
       return;
@@ -264,18 +284,10 @@ export class SiteWindow {
   }
 
   constructor() {
-    let seededId: string | null = null;
-    effect(() => {
-      const site = this.site();
-      if (site.id === seededId) {
-        return;
-      }
-      seededId = site.id;
-      untracked(() => {
-        this.name.set(site.name);
-        this.playerText.set(site.playerText);
-        this.gmText.set(site.gmText ?? '');
-      });
+    seedTexts(this.site, this.unsaved, (site) => {
+      this.name.set(site.name);
+      this.playerText.set(site.playerText);
+      this.gmText.set(site.gmText ?? '');
     });
     effect(() => {
       const input = this.nameInput()?.nativeElement;

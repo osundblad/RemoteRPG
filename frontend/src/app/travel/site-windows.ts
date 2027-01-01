@@ -9,7 +9,7 @@ import { SiteWindow } from './site-window';
   selector: 'app-site-windows',
   imports: [SiteWindow],
   template: `
-    @for (site of travel.openSites(); track site.id; let i = $index) {
+    @for (site of sites(); track site.id; let i = $index) {
       <app-site-window
         [site]="site"
         [editable]="travel.mayChange()"
@@ -18,9 +18,13 @@ import { SiteWindow } from './site-window';
         [startY]="120 + i * 28"
         [zIndex]="50 + travel.depthOf(site.id)"
         [focusName]="site.id === travel.newSiteId()"
+        (typed)="travel.typeSite(site.id, $event)"
         (changed)="travel.editSite(site.id, $event)"
         (hiddenChanged)="travel.setSiteHidden(site.id, $event)"
         (focusout)="travel.flush(site.id)"
+        [unsaved]="travel.unsavedOf(site.id)"
+        [maySave]="store.maySaveTexts()"
+        (settled)="travel.settleUnsaved(site.id, $event)"
         (focused)="travel.bringToFront(site.id)"
         (mapRequested)="store.selectMap($event)"
         (everyoneRequested)="journey.takeEveryone($event)"
@@ -35,6 +39,9 @@ export class SiteWindows {
   protected readonly store = inject(BoardStore);
   protected readonly journey = inject(BoardJourney);
   protected readonly travel = inject(BoardTravel);
+  protected readonly sites = computed(() =>
+    this.travel.mayChange() && !this.store.boardOfGm() ? [] : this.travel.openSites(),
+  );
   /** The maps a site can lead to: all but the one it is on. */
   protected readonly maps = computed(() =>
     (this.store.board()?.maps ?? []).filter((map) => map.id !== this.store.activeMapId()),
