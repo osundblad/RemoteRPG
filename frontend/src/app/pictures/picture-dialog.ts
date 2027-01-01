@@ -1,7 +1,4 @@
 import { Component, computed, effect, inject, input, signal, untracked } from '@angular/core';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { NavigationStart, Router } from '@angular/router';
-import { filter } from 'rxjs';
 import { SQUARE_PX } from '../board/board-growth';
 import { BoardStore } from '../core/board.store';
 import { LimitsService } from '../core/limits';
@@ -40,7 +37,8 @@ export const TOOL_TURNED_OFF =
       [closeOnBackdrop]="false"
       (canceled)="questions.answer(null)"
     >
-      <div class="layout">
+      <!-- Nothing changes once Use this is pressed: what is uploaded is what was seen then. -->
+      <div class="layout" [attr.inert]="finishing() ? '' : null">
         @if (work.picture(); as picture) {
           <app-picture-cropper
             [image]="picture.source.image"
@@ -248,13 +246,6 @@ export class PictureDialog {
       const question = this.question();
       untracked(() => this.start(question));
     });
-    // What it asks about is for the page being left.
-    inject(Router)
-      .events.pipe(
-        filter((event) => event instanceof NavigationStart),
-        takeUntilDestroyed(),
-      )
-      .subscribe(() => this.questions.answer(null));
   }
 
   private start(question: PictureQuestion): void {
@@ -264,14 +255,8 @@ export class PictureDialog {
       this.work.automatic.set('webp');
       this.work.quality.set(TOKEN_QUALITY);
     }
-    this.work.format.set('auto');
     this.work.show(file, { source, moves: false });
-    this.automatic.set(null);
-    void question.automatic.then((small) => {
-      if (this.question() === question) {
-        this.automatic.set(small ?? file);
-      }
-    });
+    void question.automatic.then((small) => this.automatic.set(small ?? file));
   }
 
   protected async useThis(): Promise<void> {
@@ -283,7 +268,7 @@ export class PictureDialog {
     this.finishing.set(false);
     // Too large is known only now when it was pressed before the file was written: the dialog says so, and stays.
     const fits = file && !this.limits.sizeProblem('uploadBytes', file.size);
-    if (fits && this.questions.question() === question) {
+    if (fits && this.questions.asked()?.inputs.question === question) {
       this.use(file);
     }
   }

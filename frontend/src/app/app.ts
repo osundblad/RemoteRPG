@@ -1,3 +1,4 @@
+import { NgComponentOutlet } from '@angular/common';
 import { Component, DestroyRef, DOCUMENT, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { AppVersionService } from './core/app-version';
@@ -8,7 +9,6 @@ import { keepTokenMakerTabForTokenMaker } from './core/token-maker-tab';
 import { PageScroll } from './core/page-scroll';
 import { SafetyCardHost } from './board/safety-card-notices';
 import { guardBrowserMenu } from './core/browser-menu';
-import { PictureDialog } from './pictures/picture-dialog';
 import { PictureQuestions } from './pictures/picture-question';
 import { ConfirmHost } from './ui/confirm';
 import { NoticeHost } from './ui/notices';
@@ -24,8 +24,8 @@ import { NoticeHost } from './ui/notices';
  */
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, ConfirmHost, NoticeHost, PictureDialog, SafetyCardHost],
-  // The safety cards and the picture tool load with the first one open, off the app's first download.
+  imports: [RouterOutlet, ConfirmHost, NgComponentOutlet, NoticeHost, SafetyCardHost],
+  // The safety cards load with the first one open, off the app's first download.
   template: `
     <router-outlet />
     <app-notice-host>
@@ -33,10 +33,8 @@ import { NoticeHost } from './ui/notices';
         <app-safety-card-host />
       }
     </app-notice-host>
-    @defer (when questions.question()) {
-      @if (questions.question(); as question) {
-        <app-picture-dialog [question]="question" />
-      }
+    @for (asked of questions.asked() ? [questions.asked()!] : []; track asked) {
+      <ng-container *ngComponentOutlet="asked.dialog; inputs: asked.inputs" />
     }
     <app-confirm-host />
   `,

@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, signal, Type } from '@angular/core';
 import { ImageType } from '../core/models';
 import { DecodedPicture } from '../tokens/token-pictures.service';
 
@@ -13,21 +13,29 @@ export interface PictureQuestion {
   readonly automatic: Promise<File | null>;
 }
 
-/** The question the picture tool's dialog shows: one at a time, kept apart from it so that it loads when first asked. */
+/** A question with the dialog that asks it, which takes it as its input {@code question}. */
+interface Asked {
+  readonly dialog: Type<unknown>;
+  readonly inputs: { readonly question: PictureQuestion };
+}
+
+/**
+ * The question the picture tool's dialog shows, one at a time. The dialog comes with it, as it is loaded when first
+ * needed; the app's root shows it, a new one for each question.
+ */
 @Injectable({ providedIn: 'root' })
 export class PictureQuestions {
-  private readonly pending = signal<PictureQuestion | null>(null);
+  private readonly pending = signal<Asked | null>(null);
   private reply: ((file: File | null) => void) | null = null;
 
   /** The question waiting for an answer, or null. */
-  readonly question = this.pending.asReadonly();
+  readonly asked = this.pending.asReadonly();
 
-  /** Asks what to upload: the file to, or null when it was canceled. One still open is canceled by a new one. */
-  ask(question: PictureQuestion): Promise<File | null> {
-    this.answer(null);
+  /** Asks what to upload: the file to, or null when it was canceled. */
+  ask(dialog: Type<unknown>, question: PictureQuestion): Promise<File | null> {
     return new Promise((resolve) => {
       this.reply = resolve;
-      this.pending.set(question);
+      this.pending.set({ dialog, inputs: { question } });
     });
   }
 

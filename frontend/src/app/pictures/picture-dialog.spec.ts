@@ -1,6 +1,5 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { provideRouter, Router } from '@angular/router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { provideBoardStore } from '../../testing/board-store';
 import { LimitsService } from '../core/limits';
@@ -29,7 +28,6 @@ async function ask(asked: Partial<PictureQuestion> = {}, mostBytes = 50 * MB) {
   };
   TestBed.configureTestingModule({
     providers: [
-      provideRouter([{ path: '**', children: [] }]),
       ...provideBoardStore({ board: signal({ settings: { tokenPictureSize: 128 } }) }),
       { provide: PictureMaker, useValue: maker },
       { provide: TokenPictures, useValue: { writesWebp: async () => true } },
@@ -51,7 +49,7 @@ async function ask(asked: Partial<PictureQuestion> = {}, mostBytes = 50 * MB) {
     ...asked,
   };
   const answers: (File | null)[] = [];
-  void questions.ask(question).then((file) => answers.push(file));
+  void questions.ask(PictureDialog, question).then((file) => answers.push(file));
   const fixture = TestBed.createComponent(PictureDialog);
   fixture.componentRef.setInput('question', question);
   const el = fixture.nativeElement as HTMLElement;
@@ -157,6 +155,19 @@ describe('PictureDialog', () => {
     expect(button('Use this').disabled).toBe(false);
   });
 
+  it('takes no more changes once Use this is pressed', async () => {
+    let made!: (file: File | null) => void;
+    const automatic = new Promise<File | null>((resolve) => (made = resolve));
+    const { el, press, settle, answers } = await ask({ automatic });
+    expect(el.querySelector('.layout[inert]')).toBeNull();
+    await press('Use this');
+    expect(el.querySelector('.layout[inert]')).not.toBeNull();
+    const small = new File(['s'], 'small.jpg');
+    made(small);
+    await settle();
+    expect(answers).toEqual([small]);
+  });
+
   it('stays, and says why, when no file could be written', async () => {
     const { el, maker, answers, pick, press } = await ask();
     maker.draw.mockRejectedValue(new Error('No room for it'));
@@ -166,7 +177,7 @@ describe('PictureDialog', () => {
     expect(answers).toEqual([]);
   });
 
-  it('is canceled by its button, by Escape and by leaving the page, not by a click beside it', async () => {
+  it('is canceled by its button and by Escape, not by a click beside it', async () => {
     const { el, answers, press } = await ask();
     el.querySelector<HTMLElement>('.backdrop')!.click();
     await vi.advanceTimersByTimeAsync(0);
@@ -179,11 +190,6 @@ describe('PictureDialog', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await escaped.settle();
     expect(escaped.answers).toEqual([null]);
-
-    TestBed.resetTestingModule();
-    const left = await ask();
-    await TestBed.inject(Router).navigateByUrl('/elsewhere');
-    expect(left.answers).toEqual([null]);
   });
 
   it('turns the setting off when it is not to show again, unless it is canceled', async () => {
