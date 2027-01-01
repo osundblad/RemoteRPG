@@ -2796,8 +2796,9 @@ that map to the players and takes everybody's view to it. Above the button, tick
 - **Add Orc patrol (4 of 6), hidden** is a party of NPCs in the same hex. Tick it when they are to be met there.
 
 NPCs arrive hidden from the players, where new NPCs do (see **Placement areas** under [Maps](#maps)). Those at 0 hit
-points or below stay behind, when the campaign keeps Total HP. A notice says how many were added, with **Undo**. They all stay in their
-parties too.
+points or below stay behind, when the campaign keeps Total HP. A notice says how many were added, with **Undo**, which takes them
+away again; the map stays shown. They all stay in their parties too. An NPC's lit light shines on a dark map though the NPC is
+hidden: the tick says so.
 
 **Back to the journey**, in **Play** on that map, takes everybody back to the travel map. Under it, **Add from the
 parties...** adds those you did not take along.

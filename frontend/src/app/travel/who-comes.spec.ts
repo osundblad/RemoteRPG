@@ -12,8 +12,13 @@ const people = (type: 'PC' | 'NPC', ...names: string[]) =>
   names.map((label) => ({ id: label, label, type }) as Token);
 const party = travelParty({ hex: 0 });
 const patrol = travelParty({ id: 'patrol', kind: 'NPC', name: 'Orc patrol', hex: 0 });
-const company: GoingAlong = { party, people: people('PC', 'Ari', 'Bo', 'Tor'), of: 3 };
-const orcs: GoingAlong = { party: patrol, people: people('NPC', 'Orc 1', 'Orc 2'), of: 3 };
+const company: GoingAlong = { party, people: people('PC', 'Ari', 'Bo', 'Tor'), of: 3, lights: 0 };
+const orcs: GoingAlong = {
+  party: patrol,
+  people: people('NPC', 'Orc 1', 'Orc 2'),
+  of: 3,
+  lights: 0,
+};
 
 @Component({
   imports: [WhoComes],
@@ -48,7 +53,7 @@ function shown(start: GoingAlong[]) {
 describe('WhoComes', () => {
   it('has the party ticked and the patrol not, and says who is left out', () => {
     const { texts, boxes, ids, labels, journey } = shown([company, orcs]);
-    expect(journey.goingAlong).toHaveBeenCalledWith('m2', 'MET');
+    expect(journey.goingAlong).toHaveBeenCalledWith('m2', 'MET', null);
     expect(texts()).toEqual(['Add Ari, Bo and Tor to the map', 'Add Orc patrol (2 of 3), hidden']);
     expect(boxes().map(({ checked }) => checked)).toEqual([true, false]);
     expect(ids()).toEqual(['Ari', 'Bo', 'Tor']);
@@ -69,10 +74,17 @@ describe('WhoComes', () => {
     expect(ids()).toEqual(['Ari', 'Bo', 'Tor']);
   });
 
-  it('counts a large party rather than naming it', () => {
-    const many = people('PC', 'A', 'B', 'C', 'D', 'E', 'F');
-    expect(shown([{ party, people: many, of: 6 }]).texts()).toEqual([
-      `Add ${party.name} (6) to the map`,
+  it('names every PC of a large party, as the players see them arrive, and counts its NPCs', () => {
+    const pcs = people('PC', 'A', 'B', 'C', 'D', 'E', 'F');
+    const all = [...pcs, ...people('NPC', 'Guide', 'Guard')];
+    expect(shown([{ party, people: all, of: 8, lights: 0 }]).texts()).toEqual([
+      'Add A, B, C, D, E, F and 2 NPCs to the map',
+    ]);
+  });
+
+  it('says when somebody hidden brings a light that the players may see', () => {
+    expect(shown([{ ...orcs, lights: 1 }]).texts()).toEqual([
+      'Add Orc patrol (2 of 3), hidden, but 1 with a light the players may see',
     ]);
   });
 });
@@ -87,7 +99,7 @@ describe('AddFromPartiesDialog', () => {
     fixture.componentInstance.closed.subscribe(closed);
     const host = fixture.nativeElement as HTMLElement;
     const add = host.querySelector<HTMLButtonElement>('button.primary')!;
-    expect(journey.goingAlong).toHaveBeenCalledWith('m2', 'LATER');
+    expect(journey.goingAlong).toHaveBeenCalledWith('m2', 'LATER', null);
     expect(add.textContent!.trim()).toBe('Add 3');
     const [box] = host.querySelectorAll('input');
     box.click();

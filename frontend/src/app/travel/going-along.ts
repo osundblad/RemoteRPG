@@ -9,6 +9,8 @@ export interface GoingAlong {
   readonly people: readonly Token[];
   /** How many are in the party, with those who are on the other map already or down. */
   readonly of: number;
+  /** How many NPCs of those who come carry a light that is lit, to a dark map: the players may see it shine. */
+  readonly lights: number;
 }
 
 /**
@@ -38,8 +40,11 @@ export function goingAlong(
   );
   return [party, ...patrols]
     .map((one) => {
-      const all = peopleIn(travel, one, people, kept);
-      return { party: one, people: all.filter(comes), of: all.length };
+      // A campaign file changed by hand may have a PC among NPCs, whom the players would see arrive
+      const all = peopleIn(travel, one, one.kind === 'NPC' ? npcs : people, kept);
+      const coming = all.filter(comes);
+      const lit = coming.filter(({ type, light }) => to.dark && type === 'NPC' && light?.lit);
+      return { party: one, people: coming, of: all.length, lights: lit.length };
     })
     .filter((one) => one.people.length);
 }

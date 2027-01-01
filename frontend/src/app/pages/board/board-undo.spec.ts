@@ -24,8 +24,12 @@ describe('BoardUndo', () => {
     } as unknown as MapState);
     /** The campaign's other maps; none unless a test sets them. */
     const others = signal<MapState[]>([]);
+    /** Another map, when that is the one shown. */
+    const shown = signal<MapState | null>(null);
     const store = {
-      activeMap: map,
+      activeMap: computed(() => shown() ?? map()),
+      viewAsPlayers: signal(false),
+      selectMap: vi.fn((id: string) => shown.set(id === map().id ? null : shown())),
       board: computed(() => ({ maps: [map(), ...others()] })),
       restoreDeleted: vi.fn(),
       moveToken: vi.fn(),
@@ -57,7 +61,7 @@ describe('BoardUndo', () => {
     TestBed.configureTestingModule({
       providers: [BoardUndo, ...provideBoardStore(store)],
     });
-    return { undo: TestBed.inject(BoardUndo), store, map, others };
+    return { undo: TestBed.inject(BoardUndo), store, map, others, shown };
   }
 
   it('undoes and redoes a stroke painted on a travel map', () => {
@@ -766,6 +770,31 @@ describe('BoardUndo', () => {
       expect(offer()?.text).toBe('2 added to Old mill');
       undoFromNotice();
       expect(store.removeToken.mock.calls.map(([id]) => id)).toEqual(['orc4', 'orc5']);
+    });
+
+    it('is undone from the notice on the map it was done on, also once another is shown', () => {
+      const { undo, store, map, shown } = withOrcs();
+      const requestId = undo.adding('m1', false, (n) => `${n} added to Old mill`)('token');
+      map.update((m) => ({ ...m, tokens: [orc(4)] }) as unknown as MapState);
+      store.waiting.get(requestId!)!([{ id: 'orc4', x: 315, y: 35 }]);
+      shown.set({ ...map(), id: 'land', tokens: [] });
+      undoFromNotice();
+      expect(store.selectMap).toHaveBeenCalledExactlyOnceWith('m1');
+      expect(store.removeToken.mock.calls.map(([id]) => id)).toEqual(['orc4']);
+    });
+
+    it('is kept for Ctrl+Z when the notice is pressed in the player view', () => {
+      const { undo, store, map } = withOrcs();
+      const requestId = undo.adding('m1', false, (n) => `${n} added to Old mill`)('token');
+      map.update((m) => ({ ...m, tokens: [orc(4)] }) as unknown as MapState);
+      store.waiting.get(requestId!)!([{ id: 'orc4', x: 315, y: 35 }]);
+      store.viewAsPlayers.set(true);
+      undoFromNotice();
+      expect(store.removeToken).not.toHaveBeenCalled();
+      expect(store.showError).toHaveBeenCalledWith('Leave the player view to undo that.');
+      store.viewAsPlayers.set(false);
+      expect(undo.undoLast()).toBe(true);
+      expect(store.removeToken.mock.calls.map(([id]) => id)).toEqual(['orc4']);
     });
 
     it('takes away PCs/NPCs added together as one step, saying so, and the notice puts them back', () => {

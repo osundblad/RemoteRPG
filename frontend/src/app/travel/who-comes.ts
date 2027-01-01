@@ -4,7 +4,7 @@ import { BoardJourney, Departure } from '../pages/board/board-journey';
 import { checkedOf } from '../ui/dom-events';
 import type { GoingAlong } from './going-along';
 
-/** The most of a party told by name; of more it is told how many. */
+/** The most of a party all told by name; of more, the NPCs are counted. */
 const MOST_NAMES = 5;
 
 /**
@@ -52,10 +52,12 @@ export class WhoComes {
   readonly mapId = input.required<string>();
   /** What takes them there. */
   readonly departure = input<Departure>('SITE');
+  /** The hex of the site whose own map it is, as several sites may have the same one. */
+  readonly hex = input<number | null>(null);
 
   protected readonly checkedOf = checkedOf;
   protected readonly along = computed(() =>
-    this.journey.goingAlong(this.mapId(), this.departure()),
+    this.journey.goingAlong(this.mapId(), this.departure(), this.hex()),
   );
   /** What the GM ticked or not, by party: kept as who can come changes, but not for another map. */
   private readonly chosen = linkedSignal<string, ReadonlyMap<string, boolean>>({
@@ -78,15 +80,23 @@ export class WhoComes {
     this.chosen.update((chosen) => new Map(chosen).set(party.id, ticked));
   }
 
-  /** "Add Ari, Bo and Tor to the map", or "Add Orc patrol (4 of 6), hidden". */
-  protected textOf({ party, people, of }: GoingAlong): string {
-    const count = people.length < of ? `${people.length} of ${of}` : `${of}`;
+  /**
+   * "Add Ari, Bo and Tor to the map", or "Add Orc patrol (4 of 6), hidden". The PCs are always named, as the players
+   * see them arrive: one the GM has kept from them is not to come along unnoticed.
+   */
+  protected textOf({ party, people, of, lights }: GoingAlong): string {
+    const shines = lights ? `, but ${lights} with a light the players may see` : '';
     if (party.kind === 'NPC') {
-      return `Add ${party.name} (${count}), hidden`;
+      const count = people.length < of ? `${people.length} of ${of}` : `${of}`;
+      return `Add ${party.name} (${count}), hidden${shines}`;
     }
-    return people.length > MOST_NAMES
-      ? `Add ${party.name} (${count}) to the map`
-      : `Add ${namesText(people.map(({ label }) => label))} to the map`;
+    const named = people.length > MOST_NAMES ? people.filter(({ type }) => type === 'PC') : people;
+    const npcs = people.length - named.length;
+    const names = [
+      ...named.map(({ label }) => label),
+      ...(npcs ? [`${npcs} NPC${npcs > 1 ? 's' : ''}`] : []),
+    ];
+    return `Add ${namesText(names)} to the map${shines}`;
   }
 
   /** How they arrive, and why not all of them. */

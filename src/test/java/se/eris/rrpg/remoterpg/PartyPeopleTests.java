@@ -557,7 +557,6 @@ class PartyPeopleTests {
         }
     }
 
-    /** Who is in the party, by name, as the GM has it. */
     @Nested
     class GoingAlongToAnotherMap {
 
@@ -577,6 +576,7 @@ class PartyPeopleTests {
         }
     }
 
+    /** Who is in the party, by name, as the GM has it. */
     private List<String> partyTokens(UUID party) {
         List<UUID> members = partyOf(gm, party).members();
         return travel(gm).tokens().stream().filter(token -> members.contains(token.characterId()))

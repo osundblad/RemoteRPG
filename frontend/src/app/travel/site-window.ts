@@ -113,7 +113,7 @@ import { WhoComes } from './who-comes';
               <button type="button" class="small" (click)="mapRequested.emit(mapId)">
                 Go to map
               </button>
-              <app-who-comes #who [mapId]="mapId" />
+              <app-who-comes #who [mapId]="mapId" [hex]="site().hex" />
               <button
                 type="button"
                 class="small"

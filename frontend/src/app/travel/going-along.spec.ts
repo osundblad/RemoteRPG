@@ -66,6 +66,29 @@ describe('who can come along to a map', () => {
     expect(along({ kept, totalHp: false })[0][1]).toEqual(['Ari', 'Bo', 'Tor', 'Una']);
   });
 
+  it('tells how many NPCs bring a lit light to a dark map, and has no PC in a party of NPCs', () => {
+    const light = (lit: boolean) => ({ light: { lit } }) as Partial<Token>;
+    const kept = [
+      who('Orc 2', 'NPC', light(true)),
+      who('Orc 10', 'NPC', light(false)),
+      who('Orc 1', 'PC', { ...light(true), id: 'changed by hand' }),
+      who('Bo', 'PC', light(true)),
+    ];
+    const travel = { ...travelMap(), parties: [first, patrol] };
+    const from = { id: 'land', tokens: kept, travel } as unknown as MapState;
+    const to = (dark: boolean) => ({ id: 'mill', tokens: [], dark }) as unknown as MapState;
+    const lights = (dark: boolean) =>
+      goingAlong([from], from, to(dark), { party: first, hex: 4 }, true).map((one) => [
+        one.people.map(({ label }) => label),
+        one.lights,
+      ]);
+    expect(lights(true)).toEqual([
+      [['Bo'], 0],
+      [['Orc 2', 'Orc 10'], 1],
+    ]);
+    expect(lights(false).map(([, lit]) => lit)).toEqual([0, 0]);
+  });
+
   it('is nobody on another travel map', () => {
     expect(along({ to: { travel: travelMap() } })).toEqual([]);
   });

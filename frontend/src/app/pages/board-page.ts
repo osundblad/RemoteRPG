@@ -906,9 +906,9 @@ export class BoardPage implements BoardView {
   /** The travel map shown: the hex picked, the party and the sites. */
   protected readonly travel = inject(BoardTravel);
   protected readonly journey = inject(BoardJourney);
-  /** GM: whether the dialog that adds those of the parties to the map shown is open; it closes with the map. */
+  /** GM: whether the dialog that adds those of the parties to the map shown is open; it closes with the map and the view. */
   protected readonly addingFromParties = linkedSignal({
-    source: () => this.store.activeMapId(),
+    source: () => [this.store.activeMapId(), this.store.viewAsPlayers()],
     computation: () => false,
   });
   /** Whether what is met on the way is shown: not in the player view, which others at the table may be looking at. */

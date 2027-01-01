@@ -649,6 +649,9 @@ export class BoardUndo {
       label: action,
       run: () => {
         this.undoNotice = null;
+        if (step.kind === 'take-added' && !this.showMapOf(step)) {
+          return; // Ctrl+Z has it still
+        }
         const way = noticeOnly ? null : this.history.take(step);
         if (noticeOnly || way) {
           const done = this.apply(step);
@@ -666,6 +669,22 @@ export class BoardUndo {
       },
     });
     this.undoNotice = { id, step };
+  }
+
+  /**
+   * Shows the map of what was added, which is undone there; whether it can be. In the player view it cannot, as the
+   * GM does not see all of it: that is said.
+   */
+  private showMapOf({ mapId }: UndoStep): boolean {
+    if (this.store.viewAsPlayers()) {
+      this.store.showError('Leave the player view to undo that.');
+      return false;
+    }
+    const maps = this.store.board()?.maps ?? [];
+    if (this.store.activeMap()?.id !== mapId && maps.some(({ id }) => id === mapId)) {
+      this.store.selectMap(mapId);
+    }
+    return true;
   }
 
   private dropNotice(): void {

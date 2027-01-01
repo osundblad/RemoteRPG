@@ -77,12 +77,12 @@ import { siteKind, siteName } from './site-kinds';
         @if (hex.site; as site) {
           <button type="button" class="small" (click)="travel.open(site.id)">Open site</button>
           @if (travel.mayChange() && site.localMapId; as mapId) {
-            <app-who-comes #who [mapId]="mapId" />
+            <app-who-comes #who [mapId]="mapId" [hex]="site.hex" />
             <button
               type="button"
               class="small"
               title="Show the site's map to the players and move everybody there"
-              (click)="journey.takeEveryone(mapId, who.tokenIds())"
+              (click)="journey.takeEveryone(mapId, who.tokenIds(), site.hex)"
             >
               Take everyone there
             </button>

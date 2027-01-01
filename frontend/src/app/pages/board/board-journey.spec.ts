@@ -518,6 +518,17 @@ describe('several parties', () => {
     expect(journey.mayTravel()).toBe(false);
   });
 
+  it('offers those at the site it is asked for, of two sites with the same map, later too', () => {
+    const sites = [0, 3].map((hex) => travelSite({ id: `s${hex}`, hex, localMapId: 'm3' }));
+    const all = setup({ parties: [PARTY, scouts], sites }, { tokens });
+    const party = (...asked: Parameters<BoardJourney['goingAlong']>) =>
+      all.journey.goingAlong(...asked)[0].party.name;
+    expect(party('m3', 'SITE', 0)).toBe(PARTY.name);
+    expect(party('m3', 'SITE', 3)).toBe('Scouts');
+    all.journey.takeEveryone('m3', [], 3);
+    expect(party('m3', 'LATER')).toBe('Scouts');
+  });
+
   it('takes the party at the site along, with its PCs alone, and goes back to it', () => {
     const sites = [travelSite({ hex: 3, localMapId: 'm3' })];
     const all = setup({ parties: [PARTY, scouts], sites }, { tokens });

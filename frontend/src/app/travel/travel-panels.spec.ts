@@ -146,7 +146,9 @@ function setup(
     dismiss: vi.fn(),
     look: vi.fn(),
     takeEveryone: vi.fn(),
-    goingAlong: vi.fn((_mapId: string, _departure: string): GoingAlong[] => []),
+    goingAlong: vi.fn(
+      (_mapId: string, _departure: string, _hex: number | null): GoingAlong[] => [],
+    ),
   };
   const store = {
     maySaveTexts: () => true,
@@ -957,18 +959,18 @@ describe('Take everyone there', () => {
     const { show, travel, journey } = setup({ sites: [site] });
     const party = travelParty({ hex: 0 });
     journey.goingAlong.mockReturnValue([
-      { party, people: [{ id: 'ari', label: 'Ari' } as Token], of: 1 },
+      { party, people: [{ id: 'ari', label: 'Ari' } as Token], of: 1, lights: 0 },
     ]);
     travel.pickedHex.set(0);
     const card = show(HexCard, BOARD);
     expect(card.host.textContent).toContain('Add Ari to the map');
     card.button('Take everyone there')!.click();
-    expect(journey.takeEveryone).toHaveBeenLastCalledWith('m2', ['ari']);
+    expect(journey.takeEveryone).toHaveBeenLastCalledWith('m2', ['ari'], 0);
     travel.openSites.set([site]);
     show(SiteWindows).button('Take everyone there')!.click();
     expect(journey.takeEveryone.mock.calls).toEqual([
-      ['m2', ['ari']],
-      ['m2', ['ari']],
+      ['m2', ['ari'], 0],
+      ['m2', ['ari'], 0],
     ]);
   });
 
@@ -1061,7 +1063,7 @@ describe('MetBar', () => {
     select.dispatchEvent(new Event('change'));
     fixture.detectChanges();
     button('Take everyone there')!.click();
-    expect(journey.goingAlong).toHaveBeenLastCalledWith('m2', 'MET');
+    expect(journey.goingAlong).toHaveBeenLastCalledWith('m2', 'MET', null);
     expect(journey.takeEveryoneToMet).toHaveBeenCalledWith('m2', []);
     button('Close')!.click();
     expect(journey.leave).toHaveBeenCalledOnce();
