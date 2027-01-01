@@ -49,7 +49,12 @@ describe('floor tiles', () => {
     };
     for (const down of [false, true]) {
       // Lines a whole number of rows and bricks apart from the seam, as at them the joints are.
-      const inside = [280, 560, 840].map((c) => step(c, down));
+      const lines = [280, 560, 840];
+      if (materialById(id).group === 'ground') {
+        // And those beside it: a crack or ledge that happens to lie there makes them as uneven, a seam does not.
+        lines.push(TILE - 1, 1);
+      }
+      const inside = lines.map((c) => step(c, down));
       expect(step(TILE, down)).toBeLessThan(Math.max(...inside) * 1.25 + 1);
     }
   });
@@ -197,7 +202,13 @@ describe('floor tiles', () => {
   it('are known by material and version', () => {
     expect(builtinKey('planks')).toBe('planks@1');
     expect(builtinMaterial('planks@1')?.label).toBe('Wooden planks');
+    // The cave floors were drawn anew: floors laid with the first look keep its picture, still known by its name.
+    expect(builtinKey('cave-floor')).toBe('cave-floor@2');
+    expect(builtinKey('dark-cave-floor')).toBe('dark-cave-floor@2');
     expect(builtinMaterial('cave-floor@1')?.label).toBe('Cave floor');
+    // Nothing else was: a new version would have every campaign make and upload the floor again.
+    const anew = FLOOR_TEXTURES.filter((m) => !builtinKey(m.id).endsWith('@1')).map((m) => m.id);
+    expect(anew).toEqual(['cave-floor', 'dark-cave-floor']);
     expect(builtinMaterial('planks@7')?.id).toBe('planks');
     expect(builtinMaterial('marble@1')).toBeNull();
     expect(FLOOR_TEXTURES.every((m) => builtinKey(m.id).length <= 40)).toBe(true);
