@@ -32,6 +32,7 @@ import se.eris.rrpg.remoterpg.dto.DeleteImagesRequest;
 import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.ImageImportResult;
 import se.eris.rrpg.remoterpg.dto.ImagesDeleted;
+import se.eris.rrpg.remoterpg.dto.ImageMadeSmaller;
 import se.eris.rrpg.remoterpg.dto.ImagesMerged;
 import se.eris.rrpg.remoterpg.dto.NewOwnerChoices;
 import se.eris.rrpg.remoterpg.dto.OwnerlessCampaigns;
@@ -376,6 +377,29 @@ public class AdminSessionController {
         ImageService.MergedImages merged = images.mergeDuplicates(sessionId);
         merged.events().forEach(publisher.to(sessionId));
         return new ImagesMerged(merged.merged());
+    }
+
+    /**
+     * Puts a smaller file of a picture in its place: everything that showed the picture shows that, and the original
+     * stays under a name that says so (see {@link ImageService#makeSmaller}).
+     */
+    @PostMapping(value = "/{sessionId}/images/{imageId}/smaller", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public @NonNull ImageMadeSmaller makeImageSmaller(@PathVariable UUID sessionId, @PathVariable UUID imageId,
+                                                      @RequestParam("file") MultipartFile file, Principal principal,
+                                                      Optional<ParticipantPrincipal> login) {
+        authorization.requireAdminOf(principal, login.orElse(null), sessionId);
+        ImageService.MadeSmaller made = images.makeSmaller(sessionId, imageId, file);
+        made.events().forEach(publisher.to(sessionId));
+        return new ImageMadeSmaller(made.imageId(), made.originalId());
+    }
+
+    /** Takes that back: the original ({@code originalId}) in the smaller picture's place, which goes. */
+    @PostMapping("/{sessionId}/images/{imageId}/original/{originalId}")
+    public void putOriginalImageBack(@PathVariable UUID sessionId, @PathVariable UUID imageId,
+                                     @PathVariable UUID originalId, Principal principal,
+                                     Optional<ParticipantPrincipal> login) {
+        authorization.requireAdminOf(principal, login.orElse(null), sessionId);
+        images.putOriginalBack(sessionId, originalId, imageId).forEach(publisher.to(sessionId));
     }
 
     @GetMapping("/{sessionId}/images/{imageId}/data")

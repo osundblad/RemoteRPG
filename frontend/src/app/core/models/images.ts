@@ -66,6 +66,8 @@ export interface CampaignPicture extends ImageInfo {
 /** A campaign's pictures, newest first, with its name. */
 export interface CampaignPictures {
   campaignName: string;
+  /** How many pixels the shorter side of a token's picture is made at most in the campaign. */
+  tokenPictureSize: number;
   pictures: CampaignPicture[];
 }
 

@@ -14,6 +14,7 @@ import {
   ImagesDeleted,
 } from '../../core/models';
 import { ConfirmService } from '../../ui/confirm';
+import { PICTURE_LIGHTENER, PICTURE_SHRINKER } from '../../uploads/picture-uploads.service';
 import { Notice, NoticeService } from '../../ui/notices';
 import { CampaignPicturesPage } from './campaign-pictures-page';
 
@@ -39,8 +40,17 @@ interface Options {
 }
 
 async function render({ pictures = ALL, from, added, load }: Options = {}) {
+  /** Makes each file a tenth of what it was, but for one named as if it cannot be. */
+  const tenth = (file: File) =>
+    Promise.resolve(
+      file.name === 'Tight' ? null : new File([new Uint8Array(file.size / 10)], file.name),
+    );
+  const shrink = vi.fn(tenth);
+  const lighten = vi.fn(tenth);
   const campaignPictures = vi.fn(
-    load ?? ((): Observable<CampaignPictures> => of({ campaignName: 'Lost Mines', pictures })),
+    load ??
+      ((): Observable<CampaignPictures> =>
+        of({ campaignName: 'Lost Mines', tokenPictureSize: 256, pictures })),
   );
   const deleteUnusedImages = vi.fn(
     (_id: string, ids: readonly string[]): Observable<ImagesDeleted> =>
@@ -51,6 +61,18 @@ async function render({ pictures = ALL, from, added, load }: Options = {}) {
     of({ ...pictures.find((p) => p.id === imageId)!, name }),
   );
   const mergeDuplicateImages = vi.fn((): Observable<{ merged: number }> => of({ merged: 1 }));
+  const imageFile = vi.fn((_id: string, image: ImageInfo) =>
+    Promise.resolve(new File([new Uint8Array(image.size ?? 0)], image.name)),
+  );
+  const makeImageSmaller = vi.fn(
+    (
+      _id: string,
+      imageId: string,
+      _file: File,
+    ): Observable<{ imageId: string; originalId: string }> =>
+      of({ imageId: `small-${imageId}`, originalId: imageId }),
+  );
+  const putOriginalImageBack = vi.fn((): Observable<void> => of(undefined));
   const importImages = vi.fn((_id: string, _file: File): Observable<ImageImportResult> =>
     of({ images: [picture('new', 'New')], skipped: 1, existing: 2 }),
   );
@@ -69,6 +91,8 @@ async function render({ pictures = ALL, from, added, load }: Options = {}) {
           },
         },
       },
+      { provide: PICTURE_SHRINKER, useValue: shrink },
+      { provide: PICTURE_LIGHTENER, useValue: lighten },
       ...provideApi({
         campaignPictures,
         deleteUnusedImages,
@@ -76,6 +100,9 @@ async function render({ pictures = ALL, from, added, load }: Options = {}) {
         renameImage,
         mergeDuplicateImages,
         importImages,
+        imageFile,
+        makeImageSmaller,
+        putOriginalImageBack,
         adminImageUrl: (campaignId: string, imageId: string, size?: number) =>
           `/img/${campaignId}/${imageId}/${size}`,
       }),
@@ -143,6 +170,11 @@ async function render({ pictures = ALL, from, added, load }: Options = {}) {
     renameImage,
     mergeDuplicateImages,
     importImages,
+    shrink,
+    lighten,
+    imageFile,
+    makeImageSmaller,
+    putOriginalImageBack,
   };
 }
 
@@ -505,6 +537,109 @@ describe('CampaignPicturesPage', () => {
       field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
       await settle();
       expect(field.value).toBe('Orc chief');
+    });
+  });
+
+  describe('making pictures smaller', () => {
+    const used = [pictureUse('TOKEN', 'Ogre', 'Cave')];
+    const OGRE = picture('ogre', 'Ogre', { width: 900, height: 600, size: 400_000, uses: used });
+    const TROLL = picture('troll', 'Troll', { width: 100, height: 90, size: 400_000, uses: used });
+    const TIGHT = picture('tight', 'Tight', { width: 900, height: 900, size: 400_000, uses: used });
+    const SPARE = picture('spare', 'Spare', { width: 900, height: 900, size: 400_000 });
+
+    async function onTokens(pictures: CampaignPicture[]) {
+      const page = await render({ pictures });
+      await page.chooseTab('Tokens');
+      return page;
+    }
+
+    it('gives the selected picture a smaller file, selects that, and takes it back on Undo', async () => {
+      const small = { ...OGRE, id: 'small-ogre', size: 40_000, width: 384, height: 256 };
+      let now = [OGRE];
+      const page = await render({
+        load: () => of({ campaignName: 'Lost Mines', tokenPictureSize: 256, pictures: now }),
+      });
+      await page.chooseTab('Tokens');
+      page.card('Ogre').querySelector('button')!.click();
+      await page.settle();
+      now = [small, { ...OGRE, name: 'Ogre (original)', uses: [] }];
+      page.button('Make smaller')!.click();
+      await page.settle();
+
+      expect(page.shrink).toHaveBeenCalledWith(expect.any(File), 256);
+      expect(page.makeImageSmaller).toHaveBeenCalledWith('c1', 'ogre', expect.any(File));
+      expect(page.card('Ogre').classList).toContain('selected');
+      expect(page.button('Make smaller'), 'small as it is now').toBeUndefined();
+      const [notice] = TestBed.inject(NoticeService).notices();
+      expect(notice.text).toContain('Ogre made smaller: 391 KB to 39 KB.');
+
+      now = [OGRE];
+      notice.action!.run();
+      await page.settle();
+      expect(page.putOriginalImageBack).toHaveBeenCalledWith('c1', 'small-ogre', 'ogre');
+      expect(page.card('Ogre').classList).toContain('selected');
+    });
+
+    it('says so when one would hardly get smaller, and does not offer it again', async () => {
+      const page = await onTokens([TIGHT]);
+      page.card('Tight').querySelector('button')!.click();
+      await page.settle();
+      page.button('Make smaller')!.click();
+      await page.settle();
+
+      expect(page.makeImageSmaller).not.toHaveBeenCalled();
+      expect(told()[0].text).toContain('Tight would hardly get smaller');
+      expect(page.button('Make smaller')).toBeUndefined();
+      expect(page.button('Make 1 smaller')).toBeUndefined();
+    });
+
+    it('makes the large ones in use smaller once asked, and says what came of it', async () => {
+      const page = await onTokens([OGRE, TROLL, TIGHT, SPARE, GOBLIN]);
+      const ask = vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      page.makeImageSmaller.mockReturnValueOnce(throwError(() => new Error('away')));
+
+      page.button('Make 3 smaller...')!.click();
+      await page.settle();
+
+      expect(ask.mock.calls[0][0].message).toContain('They take 1.1 MB now.');
+      expect(page.makeImageSmaller.mock.calls.map(([, id]) => id)).toEqual(['ogre', 'troll']);
+      expect(told()).toEqual([
+        {
+          kind: 'warning',
+          text: 'Made 1 picture smaller: 391 KB to 39 KB. Delete the unused originals to free their room. 1 would hardly get smaller. 1 could not be made smaller: try again.',
+        },
+      ]);
+    });
+
+    it('does nothing when the question is canceled', async () => {
+      const page = await onTokens([OGRE]);
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(false);
+      page.button('Make 1 smaller...')!.click();
+      await page.settle();
+      expect(page.imageFile).not.toHaveBeenCalled();
+    });
+
+    it.each(['Stop', 'leaving the page'])('ends after the one under way on %s', async (how) => {
+      const page = await onTokens([OGRE, TROLL]);
+      vi.spyOn(TestBed.inject(ConfirmService), 'ask').mockResolvedValue(true);
+      const answer = new Subject<{ imageId: string; originalId: string }>();
+      page.makeImageSmaller.mockReturnValueOnce(answer);
+      page.button('Make 2 smaller...')!.click();
+      await page.settle();
+      expect(page.text(page.root.querySelector('.toolbar [role=status]'))).toBe(
+        'Making smaller: 1 of 2',
+      );
+
+      if (how === 'Stop') {
+        page.button('Stop')!.click();
+      } else {
+        page.fixture.destroy();
+      }
+      answer.next({ imageId: 'small', originalId: 'ogre' });
+      answer.complete();
+      await new Promise((resolve) => setTimeout(resolve));
+
+      expect(page.makeImageSmaller).toHaveBeenCalledTimes(1);
     });
   });
 

@@ -5,7 +5,7 @@ import { drawScaled, encoded, makeCanvas, TOKEN_PIXELS, TokenPixels } from './to
 /** The size pictures uploaded for tokens are made unless the campaign says otherwise. */
 export const DEFAULT_TOKEN_PICTURE_SIZE: TokenPixels = 256;
 /** A picture no larger than it should be, in pixels, is still written anew when its file is larger than this. */
-const HEAVY_BYTES = 300 * 1024;
+export const HEAVY_TOKEN_BYTES = 300 * 1024;
 /** One written anew at the size it had is worth its loss only when it gets at most this share of its file. */
 const WORTH_IT = 0.7;
 /** The quality of a token's picture, which is mostly looked at small. */
@@ -82,7 +82,7 @@ export async function shrinkPicture(file: File, size: TokenPixels): Promise<File
       return null;
     }
     const scale = Math.min(1, size / Math.min(source.width, source.height));
-    if (scale === 1 && file.size <= HEAVY_BYTES) {
+    if (scale === 1 && file.size <= HEAVY_TOKEN_BYTES) {
       return null;
     }
     const width = Math.round(source.width * scale);

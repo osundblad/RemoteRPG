@@ -2380,6 +2380,13 @@ the unused pictures shown, after showing them and how much room it frees. Search
 pictures do not come back (**Download campaign** keeps a copy of everything); a picture something started to show in
 the meantime is kept, and the page says so.
 
+**Make smaller**, beside a picture that is larger than it would be uploaded today, gives it a smaller file, which takes
+its place everywhere, also on boards that are open: a token's picture gets the size the campaign has for them, any other
+keeps its size in pixels, so that a map still lies as it did. The original stays as an unused picture, its name ending
+with "(original)", until you delete it, and **Undo** in the message puts it back. **Make N smaller...** does the same for
+all the large pictures shown that are in use, one after the other; **Stop** ends it after the one under way. Room is
+freed once the originals are deleted. Pictures that move stay as they are.
+
 **Merge duplicates** joins the pictures that are the same picture more than once (the same file, name and kind, such as
 a token uploaded twice before files were kept once) into the oldest of them, and whatever showed the others shows it;
 it is there only when there are some, with how many would go. On the **Tokens** tab, **Import token images (zip)** adds

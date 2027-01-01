@@ -130,6 +130,7 @@ class CampaignPicturesTests {
             CampaignPicturesDto all = pictures.pictures(sessionId);
 
             assertThat(all.campaignName()).isEqualTo("Lost Mines");
+            assertThat(all.tokenPictureSize()).isEqualTo(256);
             assertThat(all.pictures()).extracting(CampaignPictureDto::id)
                     .containsExactly(unreadable, jpeg, webp, png); // newest first
             assertThat(listed(all, png)).extracting(CampaignPictureDto::width, CampaignPictureDto::height)

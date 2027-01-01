@@ -1,6 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { expect, Page, test } from '@playwright/test';
-import { boardOf, createGame, dismissGettingStarted, expectConnected, show } from './board-helpers';
+import {
+  boardOf,
+  createGame,
+  dismissGettingStarted,
+  expectConnected,
+  show,
+  snapshotOf,
+} from './board-helpers';
 
 /**
  * A PNG of four colors, one in each quarter: red, green, blue, and white or, when it is to be see-through, nothing.
@@ -241,4 +248,50 @@ test("a GM adds parts of a picture to the campaign from its Pictures page, and t
   const tool = await opening;
   await add(tool, 'door.png', await quarters(gm, 300, 300));
   await expect(tool.getByRole('button', { name: 'Add to E2E Prepared pictures' })).toBeVisible();
+});
+
+test('a GM makes a large picture of the campaign smaller, and takes it back', async ({
+  browser,
+}) => {
+  const gm = await (await browser.newContext()).newPage();
+  await gm.goto('/');
+  await createGame(gm, 'Smaller pictures');
+  await expectConnected(gm);
+  const me = await (await gm.request.get('/api/me')).json();
+  const sending = async () => ({
+    'X-XSRF-TOKEN': (await gm.context().cookies()).find((c) => c.name === 'XSRF-TOKEN')!.value,
+  });
+  // As one uploaded before pictures were made smaller by themselves
+  const upload = await gm.request.post(`/api/sessions/${me.sessionId}/images`, {
+    headers: await sending(),
+    multipart: {
+      type: 'TOKEN',
+      file: { name: 'ogre.png', mimeType: 'image/png', buffer: await quarters(gm, 900, 600, true) },
+    },
+  });
+  const { imageId } = await upload.json();
+  const used = await gm.request.put(`/api/sessions/${me.sessionId}/picture`, {
+    headers: await sending(),
+    data: { imageId },
+  });
+  expect(used.ok()).toBe(true);
+
+  const pictures = await gm.context().newPage();
+  await pictures.goto(`/#/admin/pictures/${me.sessionId}`);
+  await pictures.getByRole('tab', { name: /^Tokens/ }).click();
+  await pictures.getByRole('button', { name: 'ogre', exact: true }).click();
+  await pictures.getByRole('button', { name: 'Make smaller', exact: true }).click();
+  const notice = pictures.locator('app-notice-card').filter({ hasText: 'ogre made smaller' });
+  await expect(notice).toBeVisible();
+  await expect(pictures.locator('.card.selected')).toContainText('384 × 256');
+  await expect(pictures.locator('.card').filter({ hasText: 'ogre (original)' })).toContainText(
+    '900 × 600',
+  );
+  const shown = async () => (await snapshotOf(gm)).settings.campaignImageId;
+  expect(await shown()).not.toBe(imageId);
+
+  await notice.getByRole('button', { name: 'Undo' }).click();
+  await expect(pictures.locator('.card')).toHaveCount(1);
+  await expect(pictures.locator('.card.selected')).toContainText('900 × 600');
+  expect(await shown()).toBe(imageId);
 });

@@ -1,5 +1,7 @@
 import { CampaignPicture, ImageInfo, ImageType, PictureUse } from '../../core/models';
 import { listed } from '../../core/words';
+import { LARGE_BYTES, LARGE_MAP_BYTES } from '../../uploads/picture-uploads.service';
+import { HEAVY_TOKEN_BYTES } from '../../tokens/shrink-picture';
 import { NUMBERED_ORDER } from '../../core/name-order';
 
 /** The kinds of pictures, each a tab of the Pictures page, in the order of the tabs. */
@@ -290,4 +292,38 @@ function names(uses: readonly PictureUse[]): string {
     return listed(all);
   }
   return `${all.slice(0, NAMES_SHOWN).join(', ')} and ${all.length - NAMES_SHOWN} more`;
+}
+
+/**
+ * How the picture would be made smaller: to a token's size, or with the pixels it has when its file is larger than
+ * {@code large} bytes. What shows it decides, not only its kind: a map's picture keeps its pixels, as what was lined up
+ * with it would no longer be.
+ */
+export function shrinkingOf(picture: CampaignPicture): { large: number } | 'TOKEN' {
+  const isMap = picture.uses.some((u) => u.kind === 'BACKGROUND' || u.kind === 'PAINTED_OVER');
+  if (picture.type === 'TOKEN' && !isMap) {
+    return 'TOKEN';
+  }
+  const mayBeMap =
+    picture.type === 'BACKGROUND' && !picture.uses.some((u) => u.kind === 'CAMPAIGN');
+  return { large: isMap || mayBeMap ? LARGE_MAP_BYTES : LARGE_BYTES };
+}
+
+/**
+ * Whether the picture is larger than it would be uploaded today: its file, or a token's pixels ({@code tokenSize}). A
+ * GIF, which mostly moves, and the app's own textures are left as they are.
+ */
+export function isLarge(picture: CampaignPicture, tokenSize: number): boolean {
+  const { size = 0, width, height } = picture;
+  if (picture.builtin || picture.contentType === 'image/gif') {
+    return false;
+  }
+  const how = shrinkingOf(picture);
+  if (how !== 'TOKEN') {
+    return size > how.large;
+  }
+  return (
+    size > HEAVY_TOKEN_BYTES ||
+    (width !== null && height !== null && Math.min(width, height) > tokenSize)
+  );
 }

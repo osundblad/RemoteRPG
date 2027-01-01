@@ -572,4 +572,126 @@ class ImageSharingTests {
                     .isEqualTo(letter);
         }
     }
+
+    /** A picture with a smaller file of it in its place, and the way back. */
+    @Nested
+    class MakingSmaller {
+
+        private static byte[] png(int width, int height, int bytes) {
+            return TestImages.pngWithData(width, height, new byte[bytes]);
+        }
+
+        private ImageService.MadeSmaller makeSmaller(UUID imageId, byte[] data) {
+            return images.makeSmaller(sessionId, imageId, new MockMultipartFile("file", "x.png", "image/png", data));
+        }
+
+        private UUID shownBy(UUID tokenId) {
+            return tokenRepository.findById(tokenId).orElseThrow().getImageId();
+        }
+
+        @Test
+        void whatShowedThePictureShowsTheSmallerOne_andTheOriginalStaysUnused() {
+            UUID goblin = upload("goblin.png", png(400, 300, 900), ImageType.TOKEN);
+            transactions.executeWithoutResult(_ -> {
+                StoredImage picture = pictures.findById(goblin).orElseThrow();
+                picture.setFolder("Monsters");
+            });
+            UUID tokenId = token(goblin);
+
+            ImageService.MadeSmaller made = makeSmaller(goblin, png(200, 150, 90));
+
+            assertThat(made.originalId()).isEqualTo(goblin);
+            assertThat(described(made.imageId())).satisfies(small -> {
+                assertThat(small.name()).isEqualTo("goblin");
+                assertThat(small.folder()).isEqualTo("Monsters");
+                assertThat(small.type()).isEqualTo(ImageType.TOKEN);
+            });
+            assertThat(described(goblin).name()).isEqualTo("goblin (original)");
+            assertThat(shownBy(tokenId)).isEqualTo(made.imageId());
+            assertThat(made.events()).singleElement().satisfies(event -> {
+                assertThat(event.type()).isEqualTo(EventType.TOKEN_UPDATED);
+                assertThat(event.token().imageId()).isEqualTo(made.imageId());
+            });
+            assertThat(images.deleteAllUnused(sessionId, List.of(goblin)).deleted()).containsExactly(goblin);
+        }
+
+        @Test
+        void theOriginalIsPutBack_andTheSmallerOneGoes() {
+            UUID goblin = upload("goblin.png", png(400, 300, 900), ImageType.TOKEN);
+            UUID tokenId = token(goblin);
+            UUID small = makeSmaller(goblin, png(200, 150, 90)).imageId();
+
+            List<BoardEvent> told = images.putOriginalBack(sessionId, goblin, small);
+
+            assertThat(told).singleElement().extracting(e -> e.token().imageId()).isEqualTo(goblin);
+            assertThat(shownBy(tokenId)).isEqualTo(goblin);
+            assertThat(images.list(sessionId)).singleElement().satisfies(left -> {
+                assertThat(left.id()).isEqualTo(goblin);
+                assertThat(left.name()).isEqualTo("goblin");
+            });
+            assertThat(imageData.totalSizeBySessionId(sessionId)).isEqualTo(png(400, 300, 900).length);
+            refused(() -> images.putOriginalBack(sessionId, goblin, small), HttpStatus.NOT_FOUND, "no longer there");
+        }
+
+        @Test
+        void twoOtherPicturesAreNoPairToPutBack() {
+            UUID goblin = upload("goblin.png", picture(1), ImageType.TOKEN);
+            UUID orc = upload("orc.png", picture(2), ImageType.TOKEN);
+
+            refused(() -> images.putOriginalBack(sessionId, goblin, orc), HttpStatus.CONFLICT, "changed since");
+            assertThat(images.list(sessionId)).hasSize(2);
+        }
+
+        @Test
+        void aPictureUnderAMap_orOfAnotherKindThanATokens_keepsItsPixels() {
+            UUID chest = upload("chest.png", png(400, 300, 900), ImageType.OBJECT);
+            UUID cave = upload("cave.png", png(400, 300, 901), ImageType.TOKEN);
+            maps.setImage(gm, sessionId, mapId, cave, 400, 300);
+
+            for (UUID picture : List.of(chest, cave)) {
+                refused(() -> makeSmaller(picture, png(200, 150, 90)), HttpStatus.BAD_REQUEST, "as many pixels");
+            }
+            assertThat(mapRepository.findById(mapId)).get().extracting(m -> m.getMapImageId()).isEqualTo(cave);
+            UUID light = makeSmaller(cave, png(400, 300, 90)).imageId();
+            assertThat(mapRepository.findById(mapId)).get().extracting(m -> m.getMapImageId()).isEqualTo(light);
+        }
+
+        /** A phone's photo may lie on its side and say so, and is upright once it is written anew. */
+        @Test
+        void aPhotoThatWasTurnedMayComeUpright() {
+            UUID photo = upload("photo.png", png(400, 300, 900), ImageType.HANDOUT);
+
+            assertThat(described(makeSmaller(photo, png(300, 400, 90)).imageId()).name()).isEqualTo("photo");
+        }
+
+        @Test
+        void whatIsNoSmallerPictureOfItIsRefused() {
+            UUID goblin = upload("goblin.png", png(40, 30, 90), ImageType.TOKEN);
+
+            refused(() -> makeSmaller(goblin, png(40, 30, 900)), HttpStatus.BAD_REQUEST, "no smaller");
+            refused(() -> makeSmaller(goblin, png(80, 30, 9)), HttpStatus.BAD_REQUEST, "as many pixels");
+            refused(() -> makeSmaller(goblin, new byte[]{1, 2}), HttpStatus.BAD_REQUEST, "Only PNG");
+            refused(() -> makeSmaller(UUID.randomUUID(), png(4, 3, 9)), HttpStatus.NOT_FOUND, "Image not found");
+            assertThat(described(goblin).name()).isEqualTo("goblin");
+        }
+
+        @Test
+        void aTextureOfTheAppsStaysAsItIs() {
+            UUID planks = images.storeBuiltin(gm, sessionId,
+                    new MockMultipartFile("file", "planks.png", "image/png", png(40, 30, 90)), "planks@1");
+
+            refused(() -> makeSmaller(planks, png(40, 30, 9)), HttpStatus.BAD_REQUEST, "come with the app");
+        }
+
+        @Test
+        void aLongNameIsCutForTheOriginal_whichIsStillFound() {
+            UUID goblin = upload("g".repeat(100) + ".png", png(400, 300, 900), ImageType.TOKEN);
+
+            UUID small = makeSmaller(goblin, png(200, 150, 90)).imageId();
+
+            assertThat(described(goblin).name()).hasSize(100).endsWith("g (original)");
+            images.putOriginalBack(sessionId, goblin, small);
+            assertThat(described(goblin).name()).isEqualTo("g".repeat(100));
+        }
+    }
 }

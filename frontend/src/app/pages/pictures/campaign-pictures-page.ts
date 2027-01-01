@@ -1,5 +1,5 @@
 import { NgTemplateOutlet } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { ConfirmDialog } from '../../board/confirm-dialog';
@@ -23,6 +23,7 @@ import {
   duplicates,
   filterPictures,
   freedBytes,
+  isLarge,
   isUnused,
   PICTURE_TYPES,
   PictureSort,
@@ -30,6 +31,7 @@ import {
   sortPictures,
   storedBytes,
 } from './pictures';
+import { SmallerPictures } from './smaller-pictures';
 
 /** The kind of pictures shown last, remembered in this browser. */
 const TAB_KEY = 'rrpg.picturesTab';
@@ -60,7 +62,7 @@ function isImageType(value: string | null): value is ImageType {
  * each kind (no tab of all of them, so deleting the unused never reaches into another kind by mistake); a search of
  * names and folders, Unused only, and an order; the pictures as cards in their folders, each with its size and an
  * Unused mark when nothing of the campaign shows it; and beside them the selected picture ({@link PictureDetails}).
- * With Unused only, the unused pictures shown can be deleted at once. Opened from the Campaign page (Files) or the
+ * With Unused only, the unused pictures shown can be deleted at once; the large ones in use can be made smaller. Opened from the Campaign page (Files) or the
  * admins' All campaigns page, and back to where it came from; another campaign is another page.
  */
 @Component({
@@ -130,6 +132,21 @@ function isImageType(value: string | null): value is ImageType {
                 {{
                   deletingUnused() ? 'Deleting...' : 'Delete ' + deletable().length + ' unused...'
                 }}
+              </button>
+            }
+            @if (progress(); as at) {
+              <span role="status">Making smaller: {{ at.done + 1 }} of {{ at.of }}</span>
+              <button type="button" [disabled]="stopping()" (click)="stopping.set(true)">
+                {{ stopping() ? 'Stopping...' : 'Stop' }}
+              </button>
+            } @else if (large().length > 0) {
+              <button
+                type="button"
+                [disabled]="shrinking()"
+                title="Give the large pictures shown here that are in use smaller files, as new uploads get"
+                (click)="makeAllSmaller()"
+              >
+                Make {{ large().length }} smaller...
               </button>
             }
             @if (duplicateCount() > 0) {
@@ -204,9 +221,12 @@ function isImageType(value: string | null): value is ImageType {
                   [sameFile]="sameFile(picture)"
                   [saving]="renaming()"
                   [deleting]="deleting()"
+                  [large]="canBeSmaller(picture)"
+                  [shrinking]="shrinking()"
                   [error]="paneError()"
                   (renamed)="rename(picture, $event)"
                   (delete)="remove(picture)"
+                  (shrink)="makeSmaller(picture)"
                 />
               } @else {
                 <p class="hint">Select a picture to see where it is used, rename or delete it.</p>
@@ -431,6 +451,7 @@ export class CampaignPicturesPage {
   private readonly route = inject(ActivatedRoute);
   /** What a merge, an import or a deletion of the unused did, or why it failed: told at the top of the page. */
   private readonly notices = inject(NoticeService);
+  private readonly smaller = inject(SmallerPictures);
 
   /** The campaign whose pictures these are, from the address: another campaign is another page. */
   protected readonly campaignId = this.route.snapshot.paramMap.get('campaignId') ?? '';
@@ -471,6 +492,16 @@ export class CampaignPicturesPage {
   protected readonly deletingUnused = signal(false);
   /** Why the last rename or deletion of the selected picture failed, shown in the side pane. */
   protected readonly paneError = signal<string | null>(null);
+
+  /** Whether pictures are being made smaller, one or many. */
+  protected readonly shrinking = signal(false);
+  /** How far making many smaller has come; null when that is not under way. */
+  protected readonly progress = signal<{ done: number; of: number } | null>(null);
+  /** Whether making many smaller is to end with the one under way: Stop was pressed, or the page left. */
+  protected readonly stopping = signal(false);
+  private readonly tokenSize = signal(0);
+  /** The pictures that would hardly get smaller, or cannot be read: not offered again while the page is open. */
+  private readonly asSmallAsCanBe = signal<ReadonlySet<string>>(new Set());
 
   protected readonly confirmThumbnails = CONFIRM_THUMBNAILS;
   protected readonly valueOf = valueOf;
@@ -527,6 +558,11 @@ export class CampaignPicturesPage {
   /** The unused pictures shown, which Delete unused deletes. */
   protected readonly deletable = computed(() => this.shown().filter(isUnused));
 
+  /** The large pictures shown that something uses: an unused one is rather deleted, or the original of a smaller one. */
+  protected readonly large = computed(() =>
+    this.shown().filter((p) => !isUnused(p) && this.canBeSmaller(p)),
+  );
+
   protected readonly duplicateCount = computed(() => duplicates(this.pictures()));
 
   protected readonly selected = computed(
@@ -555,6 +591,7 @@ export class CampaignPicturesPage {
   });
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => this.stopping.set(true));
     void this.load(true);
   }
 
@@ -563,6 +600,7 @@ export class CampaignPicturesPage {
     try {
       const loaded = await firstValueFrom(this.adminApi.campaignPictures(this.campaignId));
       this.campaignName.set(loaded.campaignName);
+      this.tokenSize.set(loaded.tokenPictureSize);
       this.pictures.set(loaded.pictures);
       if (first) {
         const stored = readString(TAB_KEY);
@@ -735,6 +773,119 @@ export class CampaignPicturesPage {
       this.notices.error(errorText(e, 'Could not delete the pictures.'));
     } finally {
       this.deletingUnused.set(false);
+    }
+  }
+
+  /** Whether the picture is larger than it would be uploaded today, and not found to be as small as it can be. */
+  protected canBeSmaller(picture: CampaignPicture): boolean {
+    return isLarge(picture, this.tokenSize()) && !this.asSmallAsCanBe().has(picture.id);
+  }
+
+  /** Gives the selected picture a smaller file, and offers to take that back. */
+  protected async makeSmaller(picture: CampaignPicture): Promise<void> {
+    if (this.shrinking()) {
+      return;
+    }
+    this.shrinking.set(true);
+    this.paneError.set(null);
+    try {
+      const made = await this.smaller.make(this.campaignId, picture, this.tokenSize());
+      if (!made) {
+        this.leaveAsItIs(picture);
+        this.notices.info(`${picture.name} would hardly get smaller, so it was left as it is.`);
+        return;
+      }
+      await this.load();
+      if (this.selectedId() === picture.id) {
+        this.selectedId.set(made.imageId);
+      }
+      this.notices.info(
+        `${picture.name} made smaller: ${fileSize(made.before)} to ${fileSize(made.after)}. The original is kept as an unused picture.`,
+        { label: 'Undo', run: () => void this.putOriginalBack(picture, made.imageId) },
+      );
+    } catch (e) {
+      this.paneError.set(errorText(e, 'Could not make the picture smaller.'));
+    } finally {
+      this.shrinking.set(false);
+    }
+  }
+
+  private leaveAsItIs(picture: CampaignPicture): void {
+    this.asSmallAsCanBe.update((ids) => new Set(ids).add(picture.id));
+  }
+
+  /** Puts the original of a picture back in the place of the smaller one ({@code imageId}). */
+  private async putOriginalBack(original: CampaignPicture, imageId: string): Promise<void> {
+    try {
+      await firstValueFrom(
+        this.adminApi.putOriginalImageBack(this.campaignId, imageId, original.id),
+      );
+      await this.load();
+      if (this.selectedId() === imageId) {
+        this.selectedId.set(original.id);
+      }
+      this.notices.success(`${original.name} is the original again.`);
+    } catch (e) {
+      this.notices.error(errorText(e, 'Could not put the original back.'));
+    }
+  }
+
+  /**
+   * Gives the large pictures shown smaller files once asked, one after the other: each is in its place as soon as it is
+   * ready, so what is done stays done when this is stopped or the page left.
+   */
+  protected async makeAllSmaller(): Promise<void> {
+    const going = this.large();
+    const one = going.length === 1;
+    const confirmed = await this.confirm.ask({
+      heading: `Make ${going.length} ${one ? 'picture' : 'pictures'} smaller?`,
+      message:
+        `${one ? 'It takes' : 'They take'} ${fileSize(storedBytes(going))} now. ${one ? 'It gets a smaller file' : 'Each gets a smaller file'}, as new uploads do, ` +
+        'and open boards load it at once. ' +
+        `${one ? 'The original is' : 'The originals are'} kept as unused pictures until you delete them.`,
+      confirmLabel: `Make ${going.length} smaller`,
+    });
+    if (!confirmed || this.shrinking()) {
+      return;
+    }
+    this.shrinking.set(true);
+    this.stopping.set(false);
+    let [made, left, failed, before, after] = [0, 0, 0, 0, 0];
+    for (const [done, picture] of going.entries()) {
+      if (this.stopping()) {
+        break;
+      }
+      this.progress.set({ done, of: going.length });
+      try {
+        const small = await this.smaller.make(this.campaignId, picture, this.tokenSize());
+        if (small) {
+          made++;
+          before += small.before;
+          after += small.after;
+        } else {
+          left++;
+          this.leaveAsItIs(picture);
+        }
+      } catch {
+        failed++;
+      }
+    }
+    await this.load();
+    this.progress.set(null);
+    this.shrinking.set(false);
+    const text = [
+      made > 0
+        ? `Made ${made} ${made === 1 ? 'picture' : 'pictures'} smaller: ${fileSize(before)} to ${fileSize(after)}. Delete the unused originals to free their room.`
+        : 'No picture was made smaller.',
+      left > 0 ? `${left} would hardly get smaller.` : '',
+      failed > 0 ? `${failed} could not be made smaller: try again.` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+    if (failed > 0) {
+      this.notices.warning(text);
+    } else {
+      this.notices.info(text);
     }
   }
 

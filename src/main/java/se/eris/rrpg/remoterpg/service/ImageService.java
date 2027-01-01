@@ -613,6 +613,100 @@ public class ImageService {
         return new MergedImages(merged.size(), events);
     }
 
+    /** What a picture's name ends with once a smaller one has its place. */
+    private static final String ORIGINAL = " (original)";
+
+    /** The smaller picture and the original, and what to tell the campaign's viewers. */
+    public record MadeSmaller(UUID imageId, UUID originalId, List<BoardEvent> events) {
+    }
+
+    /**
+     * Puts {@code file}, the picture in a smaller file, in the picture's place, for the Pictures page (the caller has
+     * checked who may): everything that showed the picture shows the smaller one, which has its name, folder, type and
+     * library image. The original stays, renamed, until somebody deletes it. Refused unless the file is smaller, and
+     * when it has other pixels than the picture: only a token's may have fewer, and not when a map has it, as what was
+     * lined up with it would no longer be.
+     */
+    public @NonNull MadeSmaller makeSmaller(UUID sessionId, UUID imageId, MultipartFile file) {
+        Upload upload = readImage(file, _ -> { });
+        sessions.require(sessionId);
+        StoredImage original = images.findByIdAndSessionId(imageId, sessionId)
+                .orElseThrow(() -> Errors.notFound("Image not found"));
+        if (original.getBuiltin() != null) {
+            throw Errors.badRequest("The textures that come with the app stay as they are");
+        }
+        byte[] data = imageData.bytesOf(imageId, sessionId).orElseThrow(() -> Errors.notFound("Image not found"));
+        if (upload.data().length >= data.length) {
+            throw Errors.badRequest("The new file is no smaller than the picture's");
+        }
+        requirePixels(original, PictureHeader.read(data), PictureHeader.read(upload.data()));
+        StoredImage smaller = new StoredImage(sessionId, original.getName(), original.getType(), upload.contentType());
+        smaller.setFolder(original.getFolder());
+        smaller.setLibraryImageId(original.getLibraryImageId());
+        UUID smallerId = save(smaller, upload.data()).getId();
+        original.setName(nameOfOriginal(original.getName()));
+        original.setLibraryImageId(null); // chosen from the library again, the picture is the smaller one
+        return new MadeSmaller(smallerId, imageId, swap(sessionId, imageId, smallerId));
+    }
+
+    /**
+     * Takes back {@link #makeSmaller}: what shows the smaller picture shows the original, which gets its name back, and
+     * the smaller one goes. Refused for two pictures that are not such a pair.
+     */
+    public @NonNull List<BoardEvent> putOriginalBack(UUID sessionId, UUID originalId, UUID smallerId) {
+        sessions.require(sessionId);
+        StoredImage original = images.findByIdAndSessionId(originalId, sessionId)
+                .orElseThrow(() -> Errors.notFound("The original is no longer there"));
+        StoredImage smaller = images.findByIdAndSessionId(smallerId, sessionId)
+                .orElseThrow(() -> Errors.notFound("The smaller picture is no longer there"));
+        if (original.getType() != smaller.getType() || original.getBuiltin() != null || smaller.getBuiltin() != null
+                || !original.getName().equals(nameOfOriginal(smaller.getName()))) {
+            throw Errors.conflict("The pictures have been changed since");
+        }
+        original.setName(smaller.getName());
+        original.setLibraryImageId(smaller.getLibraryImageId());
+        List<BoardEvent> events = swap(sessionId, smallerId, originalId);
+        images.delete(smaller);
+        entityManager.flush(); // the picture gone first, so its bytes are seen as unused
+        imageData.deleteIfUnused(smaller.getDataId());
+        state.afterCommit(() -> known.deleted(sessionId));
+        return events;
+    }
+
+    /** Points everything that shows {@code from}, and things deleted lately that did, at {@code to}. */
+    private List<BoardEvent> swap(UUID sessionId, UUID from, UUID to) {
+        Map<UUID, UUID> replaced = Map.of(from, to);
+        state.writeAtCommit(sessionId); // so that the database never has a thing whose picture is gone
+        List<BoardEvent> events = references.replace(sessionId, replaced);
+        state.afterCommit(() -> undo.replaceImages(sessionId, replaced));
+        return events;
+    }
+
+    private void requirePixels(StoredImage original, PictureHeader.@Nullable Size was,
+                               PictureHeader.@Nullable Size now) {
+        if (was == null || now == null) {
+            throw Errors.badRequest("The picture's size cannot be read");
+        }
+        if (was.redrawn()) {
+            throw Errors.badRequest("A picture that moves stays as it is");
+        }
+        // Whichever way they lie: a photo may say how it is to be turned, and is written anew as it is shown
+        int fewer = Math.min(was.width(), was.height()) - Math.min(now.width(), now.height());
+        int fewerAlong = Math.max(was.width(), was.height()) - Math.max(now.width(), now.height());
+        boolean same = fewer == 0 && fewerAlong == 0;
+        boolean mayShrink = original.getType() == ImageType.TOKEN
+                && !references.isUnderAMap(original.getSessionId(), original.getId())
+                && fewer >= 0 && fewerAlong >= 0;
+        if (!same && !mayShrink) {
+            throw Errors.badRequest("The new file must have as many pixels as the picture");
+        }
+    }
+
+    /** The name of the original of a picture of that name, cut so that it can be stored. */
+    private static @NonNull String nameOfOriginal(String name) {
+        return shortened(name, MAX_NAME_LENGTH - ORIGINAL.length()) + ORIGINAL;
+    }
+
     /** The filename without its extension, trimmed to the stored length; a blank or missing name becomes "image". */
     static String nameFromFilename(@Nullable String filename) {
         String name = baseName(filename);
