@@ -453,7 +453,10 @@ export class HandoutWindow {
   protected readonly flashing = signal(false);
 
   /** What it is called while the GM gives it no title. */
-  protected readonly unnamed = computed(() => unnamedHandout(this.handout().title));
+  protected readonly unnamed = computed(() => {
+    const mine = this.unsaved()?.title;
+    return mine && unnamedHandout(mine) === mine ? mine : unnamedHandout(this.handout().title);
+  });
   protected readonly name = computed(() => this.handout().title.trim() || 'Handout');
   protected readonly chosen = computed(() => new Set(this.handout().players ?? []));
 

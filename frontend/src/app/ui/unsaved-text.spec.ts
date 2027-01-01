@@ -145,6 +145,16 @@ describe('seedTexts', () => {
     expect(gmText()).toBe('Mine');
   });
 
+  it('leaves a name alone that is the hint on the way to a longer one, while it is not saved', () => {
+    const { unsaved, title } = setup();
+    for (const typed of ['N', 'No', 'Not', 'Note', 'Notes', 'Note', '']) {
+      title.set(typed);
+      unsaved.set({ title: typed });
+      TestBed.tick();
+      expect(title()).toBe(typed);
+    }
+  });
+
   it('shows the texts of another thing', () => {
     const { thing, title, gmText } = setup();
     thing.set({ id: 'n2', title: 'Inn', gmText: null });

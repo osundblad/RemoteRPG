@@ -285,9 +285,10 @@ export class SiteWindow {
    * its name goes with the old kind.
    */
   protected setKind(type: SiteType): void {
-    const { type: before } = this.site();
-    const name = this.name();
-    if (name.trim() && name !== siteKind(before).name) {
+    const { type: before, name } = this.site();
+    const isNamed = (text: string) => text.trim() && text !== siteKind(before).name;
+    // Also when it is emptied here and not saved yet: another GM may have named it since
+    if (isNamed(this.name()) || isNamed(name)) {
       this.changed.emit({ type });
       return;
     }

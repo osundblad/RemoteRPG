@@ -15,10 +15,10 @@ describe('The texts of a note window', () => {
     sessionStorage.clear();
   });
 
-  function saved(playerText: string): BoardSnapshot {
+  function saved(playerText: string, revealed = false): BoardSnapshot {
     const board = campaignSnapshot();
     const [first, ...others] = board.maps;
-    const notes = [{ ...first.notes[0], playerText, revealed: false }];
+    const notes = [{ ...first.notes[0], playerText, revealed }];
     return { ...board, maps: [{ ...first, notes }, ...others] };
   }
 
@@ -27,8 +27,8 @@ describe('The texts of a note window', () => {
   }
 
   /** Note n1 open for the GM, with the text on the server. */
-  async function open(playerText: string) {
-    let load: Observable<BoardSnapshot> = of(saved(playerText));
+  async function open(playerText: string, revealed = false) {
+    let load: Observable<BoardSnapshot> = of(saved(playerText, revealed));
     const session = await boardSession({ api: { board: () => load } });
     const notes = TestBed.inject(NoteCommands);
     const fixture = TestBed.createComponent(BoardNotes);
@@ -133,6 +133,21 @@ describe('The texts of a note window', () => {
     expect(updates().map((update) => [update.playerText, update.revealed])).toEqual([
       ['Too long', false],
     ]);
+  });
+
+  it('wait for Save when one is refused, but hiding the note does not', async () => {
+    const { el, draw, type, leave, refuse, updates } = await open('Old', true);
+    type('Too long');
+    leave();
+    el.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    refuse('Note text is too long');
+    await vi.advanceTimersByTimeAsync(1000);
+    draw();
+    expect(updates().map((update) => [update.playerText, update.revealed])).toEqual([
+      ['Too long', true],
+      ['Old', false],
+    ]);
+    expect(el.querySelector('app-unsaved-text')).not.toBeNull();
   });
 
   it('are kept in the other field, on its way still, as the refused one is discarded', async () => {

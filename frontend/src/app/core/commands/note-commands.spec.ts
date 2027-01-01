@@ -548,6 +548,23 @@ describe('NoteCommands', () => {
       expect(told).toHaveBeenCalledWith(expect.stringContaining('no longer there'));
     });
 
+    it('gives way to the name another GM gave it while this one had it empty', async () => {
+      const { notes, sent, event } = await away(withNote({ title: 'Crypt' }));
+      notes.typeNote('n1', { title: '', gmText: 'A ghoul.' });
+      const [note] = withNote({ title: 'Theirs' }).maps[0].notes;
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note });
+      sent.length = 0;
+      notes.leaveNote('n1');
+      expect(updates(sent)).toEqual([
+        expect.objectContaining({ title: 'Theirs', gmText: 'A ghoul.' }),
+      ]);
+      vi.advanceTimersByTime(1000);
+      sent.length = 0;
+      notes.typeNote('n1', { title: '' }); // nobody named it since: it is to have none
+      notes.leaveNote('n1');
+      expect(updates(sent)).toEqual([expect.objectContaining({ title: '' })]);
+    });
+
     it('tells of the text of a note whose deletion was lost too, and of none that is deleted', async () => {
       const { notes, reconnect, lose, serve, told } = await away(withNote({ playerText: 'A' }));
       notes.typeNote('n1', { playerText: 'The butler did it.' });

@@ -97,6 +97,20 @@ export function changedByOthers(edit: object, ours: OwnTexts, thing: object, of:
   );
 }
 
+/** The edit without a name left empty here that somebody else has given since: no name gives way to theirs. */
+export function withoutEmptied<E extends object>(
+  edit: E,
+  ours: OwnTexts,
+  thing: object,
+  of: Unnamed,
+): E {
+  const isGivenSince = ([field, text]: [string, unknown]) =>
+    isSaved(field, '', { ...thing, [field]: text }, of) &&
+    field in TIDIED &&
+    changedByOthers({ [field]: text }, ours, thing, of);
+  return Object.fromEntries(Object.entries(edit).filter((entry) => !isGivenSince(entry))) as E;
+}
+
 /**
  * The texts sent and not yet heard back. A connection may be dead for half a minute before the browser notices, and
  * what is sent meanwhile is lost without a word; so each text is kept until the server's own event has it, and

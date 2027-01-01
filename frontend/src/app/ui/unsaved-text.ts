@@ -173,6 +173,9 @@ export function seedTexts<T extends { readonly id: string }>(
         const typed = textOf(waiting, field);
         const mine = textOf(notSaved, field);
         const text = copy();
+        if (mine != null && !anew && isSaved(field, text, as(mine), of)) {
+          continue; // typed here, be it a name like the hint on the way to a longer one
+        }
         if (mine != null || anew) {
           copy.set(shown(mine ?? (now.id === seeded ? typed : null) ?? saved));
         } else if (

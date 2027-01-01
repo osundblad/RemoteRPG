@@ -1,6 +1,6 @@
 import { inject, Injectable } from '@angular/core';
 import { BoardState } from '../board-state';
-import { UNNAMED_HANDOUT } from '../sent-texts';
+import { unnamedHandout } from '../sent-texts';
 import { BoardStore, EditOf, handoutKey, UnsavedWhy } from '../board.store';
 import { AddHandoutCommand, Handout, UpdateHandoutCommand } from '../models';
 
@@ -90,7 +90,7 @@ export class HandoutCommands {
     return {
       what: { kind: 'handout', id: handoutId, mapId: null },
       name: (handout) => (handout as Handout).title.trim() || 'Handout',
-      unnamed: () => UNNAMED_HANDOUT,
+      unnamed: (handout) => unnamedHandout((handout as Handout).title),
       on,
       save: (edit) => {
         const board = this.store.board();

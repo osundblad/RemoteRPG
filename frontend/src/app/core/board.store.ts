@@ -29,6 +29,7 @@ import {
   ownTexts,
   SentTexts,
   Unnamed,
+  withoutEmptied,
 } from './sent-texts';
 import { RejoinKeysService } from './rejoin-keys.service';
 import { mergeRolls } from './rolls';
@@ -923,7 +924,7 @@ export class BoardStore {
         if (refused.some(({ gone }) => gone)) {
           this.notices.error(TEXT_GONE);
         }
-        this.dropWaiting(refused.map(({ key }) => key));
+        this.dropWaiting(refused, board);
         this.putUnsaved(
           refused.filter(({ gone }) => !gone),
           'refused',
@@ -1479,7 +1480,7 @@ export class BoardStore {
       this.showError(NOT_LOADED);
       return;
     }
-    const typed = this.takeTyped(key);
+    const typed = this.takeToSave(key);
     if (typed) {
       this.noteSent(key, { ...typed, edit: pickFrom({ ...typed.edit, ...edit }, typed.edit) });
     }
@@ -1488,7 +1489,7 @@ export class BoardStore {
 
   /** Saves what was typed under the key, if it is not saved yet; what it sends keeps to the pause between sends. */
   saveTyped(key: string): void {
-    const typed = this.takeTyped(key);
+    const typed = this.maySaveTexts() ? this.takeToSave(key) : this.takeTyped(key);
     if (typed && this.maySaveTexts()) {
       const board = this.board();
       if (board && !typed.of.on(board)) {
@@ -1499,6 +1500,18 @@ export class BoardStore {
     } else if (typed) {
       this.keepUnsaved(key, typed);
     }
+  }
+
+  /** As {@link takeTyped}, what of it is to be saved now; nothing when none of it is. */
+  private takeToSave(key: string): Typed | undefined {
+    const typed = this.takeTyped(key);
+    const board = this.board();
+    const thing = board && typed?.of.on(board);
+    if (!typed || !thing) {
+      return typed;
+    }
+    const edit = withoutEmptied(typed.edit, typed.ours, thing, typed.of);
+    return Object.keys(edit).length ? { ...typed, edit } : undefined;
   }
 
   private takeTyped(key: string): Typed | undefined {
@@ -1620,16 +1633,23 @@ export class BoardStore {
     this.lost.next(lost.map(({ of }) => ({ ...of.what, name: of.name(of.on(board)!) })));
   }
 
-  /** What waits to be sent of things with a text that is not saved is not sent after all: the GM saves the text. */
-  private dropWaiting(keys: readonly string[]): void {
-    const waiting = keys
-      .flatMap((key) => this.throttles.get(key) ?? [])
-      .filter((e) => e.hasPending);
-    for (const entry of waiting) {
-      entry.hasPending = false;
-      entry.pending = undefined;
+  /**
+   * What waits to be sent of things with a text that is not saved is not sent after all: the GM saves the text. But what
+   * shows the thing to fewer players is, with the texts as the board has them.
+   */
+  private dropWaiting(texts: readonly MissingText<EditOf<object>>[], board: BoardState): void {
+    let dropped = false;
+    for (const { key, of } of texts) {
+      const entry = this.throttles.get(key);
+      const thing = of.on(board);
+      if (entry?.hasPending) {
+        const hiding = thing && hidingOf(entry.pending as object, thing);
+        entry.hasPending = !!hiding;
+        entry.pending = hiding;
+        dropped ||= !hiding;
+      }
     }
-    if (waiting.length) {
+    if (dropped) {
       this.notices.error('What you changed right after that was not saved either.');
     }
   }
@@ -1875,6 +1895,30 @@ interface Unsaved extends Typed {
 /** The fields of {@code from} that {@code fields} has. */
 function pickFrom(from: object, fields: object): object {
   return Object.fromEntries(Object.entries(from).filter(([field]) => field in fields));
+}
+
+/** Who sees a note or a handout, and the text they do not. */
+interface Audience {
+  readonly revealed?: boolean;
+  readonly toAll?: boolean;
+  readonly players?: readonly string[] | null;
+  readonly gmText?: string | null;
+}
+
+/** The change of the thing with only what it does to who sees it, when that is fewer than now; otherwise nothing. */
+function hidingOf(change: object, thing: object): object | undefined {
+  const [next, now]: Audience[] = [change, thing];
+  const among = (id: string) => now.toAll || !!now.players?.includes(id);
+  const narrower =
+    !next.toAll &&
+    (next.players ?? []).every(among) &&
+    (now.toAll || (next.players ?? []).length < (now.players ?? []).length);
+  if (!now.revealed || (next.revealed && !narrower)) {
+    return undefined;
+  }
+  const { revealed, toAll, players } = next;
+  const audience = next.revealed ? { revealed, toAll, players } : { revealed };
+  return { ...change, ...pickFrom(thing, change), gmText: now.gmText ?? '', ...audience };
 }
 
 /** Whether one of the texts sent is in the thing. */

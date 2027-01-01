@@ -394,6 +394,18 @@ describe('SiteWindow', () => {
     expect(changed).toHaveBeenCalledExactlyOnceWith({ type: expect.any(String) });
   });
 
+  it('keeps the name another GM gave it while the emptied one is not saved, as its kind is changed', () => {
+    const { fixture, host } = open(true);
+    const changed = vi.fn();
+    fixture.componentInstance.changed.subscribe(changed);
+    fixture.componentRef.setInput('unsaved', { name: '' });
+    fixture.componentRef.setInput('site', { ...cave, name: 'Theirs' });
+    fixture.detectChanges();
+    expect(host.querySelector<HTMLInputElement>('input[type=text]')!.value).toBe('');
+    host.querySelector<HTMLButtonElement>('.kinds button[aria-pressed=false]')!.click();
+    expect(changed).toHaveBeenCalledExactlyOnceWith({ type: expect.any(String) });
+  });
+
   it('goes to the site’s own map, once it has one', () => {
     expect(open(true).button('Go to map')).toBeUndefined();
     TestBed.resetTestingModule();

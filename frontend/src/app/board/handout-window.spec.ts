@@ -179,6 +179,14 @@ describe('HandoutWindow', () => {
     expect([title.value, title.placeholder]).toEqual(['Letter', 'Handout']);
   });
 
+  it('hints at the title that Save saves', () => {
+    const { fixture, el } = setup({ title: 'Letter' });
+    fixture.componentRef.setInput('unsaved', { title: 'Handout 3' });
+    fixture.detectChanges();
+    const title = el.querySelector<HTMLInputElement>('input[type=text]')!;
+    expect([title.value, title.placeholder]).toEqual(['', 'Handout 3']);
+  });
+
   it('reveals it, and tells the GM that the players see the changes when a field is left', () => {
     const { el, edits, check, tick, set } = setup({});
     expect(el.textContent).not.toContain('Players see changes when you leave the field');
