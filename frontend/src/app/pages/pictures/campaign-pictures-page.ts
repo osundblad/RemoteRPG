@@ -8,6 +8,7 @@ import { apiError, errorText } from '../../core/api-error';
 import { BoardStore } from '../../core/board.store';
 import { THUMBNAIL_SIZE } from '../../core/api-urls';
 import { CampaignPicture, ImageType } from '../../core/models';
+import { cutName } from '../../core/plain-values';
 import { readString, write } from '../../core/storage';
 import { tellTokensAdded } from '../../core/token-maker-tab';
 import { uploadFailure } from '../../core/upload-failure';
@@ -69,7 +70,7 @@ function notAdded(failed: readonly { name: string; why: string }[]): string {
   if (failed.length === 0) {
     return '';
   }
-  const names = failed.slice(0, NAMED_FILES).map((f) => f.name);
+  const names = failed.slice(0, NAMED_FILES).map((f) => cutName(f.name));
   const more = failed.length - names.length;
   const why = new Set(failed.map((f) => f.why));
   const reason = why.size === 1 ? ` ${failed[0].why.replace(/\.$/, '')}.` : '';
@@ -497,6 +498,7 @@ export class CampaignPicturesPage {
   private readonly smaller = inject(SmallerPictures);
   private readonly store = inject(BoardStore);
   private readonly uploads = inject(PictureUploads);
+  private readonly unsaved = inject(UnsavedWork);
 
   /** The campaign whose pictures these are, from the address: another campaign is another page. */
   protected readonly campaignId = this.route.snapshot.paramMap.get('campaignId') ?? '';
@@ -650,12 +652,7 @@ export class CampaignPicturesPage {
   });
 
   constructor() {
-    // The files still to be added are kept nowhere but here, so no new version may load by itself meanwhile.
-    const untrack = inject(UnsavedWork).trackOpen(this.adding);
-    inject(DestroyRef).onDestroy(() => {
-      this.stopping.set(true);
-      untrack();
-    });
+    inject(DestroyRef).onDestroy(() => this.stopping.set(true));
     void this.load(true);
   }
 
@@ -978,6 +975,8 @@ export class CampaignPicturesPage {
     const failed: { name: string; why: string }[] = [];
     let [there, tried, failedInARow, shrunk, before, after] = [0, 0, 0, 0, 0, 0];
     this.adding.set(true);
+    // The files are kept nowhere but here: until the end, also once the page is left, no new version loads by itself
+    const untrack = this.unsaved.trackOpen(this.adding);
     this.stopping.set(false);
     for (const file of files) {
       // Several in a row: the server is away, or the login has ended
@@ -1013,8 +1012,10 @@ export class CampaignPicturesPage {
     await this.load();
     this.progress.set(null);
     this.adding.set(false);
-    const fresh = this.pictures().filter((p) => added.has(p.id));
-    if (fresh.length > 0) {
+    untrack();
+    if (added.size > 0) {
+      // None of them when they could not be loaded: the other tabs then only hear that there are new ones
+      const fresh = this.pictures().filter((p) => added.has(p.id));
       tellTokensAdded(
         this.campaignId,
         fresh.map(({ id, name, folder, type, contentType, createdAt }) => ({

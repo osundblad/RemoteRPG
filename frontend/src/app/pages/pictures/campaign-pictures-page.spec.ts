@@ -16,6 +16,7 @@ import {
   ImagesDeleted,
 } from '../../core/models';
 import { ConfirmService } from '../../ui/confirm';
+import { UnsavedWork } from '../../ui/unsaved-work';
 import { PICTURE_LIGHTENER, PICTURE_SHRINKER } from '../../uploads/picture-uploads.service';
 import { Notice, NoticeService } from '../../ui/notices';
 import { CampaignPicturesPage } from './campaign-pictures-page';
@@ -765,6 +766,23 @@ describe('CampaignPicturesPage', () => {
       ]);
     });
 
+    it('tells the other tabs also when the pictures could not be loaded again', async () => {
+      const heard = vi.spyOn(BroadcastChannel.prototype, 'postMessage').mockReturnValue();
+      const page = await adding();
+      page.campaignPictures.mockReturnValueOnce(throwError(() => new Error('away')));
+      await page.choose(file('a.png'));
+      expect(heard).toHaveBeenCalledExactlyOnceWith({ campaign: 'c1', images: [] });
+      expect(told().map((t) => t.text)).toContainEqual(expect.stringContaining('Added 1 picture'));
+      heard.mockRestore();
+    });
+
+    it('cuts long file names', async () => {
+      const page = await adding();
+      page.uploadImage.mockRejectedValue(refusal(400));
+      await page.choose(file('x'.repeat(255)));
+      expect(told()[0].text.length).toBeLessThan(200);
+    });
+
     it('names ten files at most', async () => {
       const page = await adding();
       page.uploadImage.mockRejectedValue(refusal(400));
@@ -803,12 +821,15 @@ describe('CampaignPicturesPage', () => {
       } else {
         page.fixture.destroy();
       }
+      const open = TestBed.inject(UnsavedWork).anyOpen;
+      expect(open(), 'no new version loads over the one under way').toBe(true);
       answer('orc');
       await new Promise((resolve) => setTimeout(resolve));
       await new Promise((resolve) => setTimeout(resolve));
 
       expect(page.uploadImage).toHaveBeenCalledTimes(1);
       expect(told()[0].text).toContain('1 was not tried.');
+      expect(open()).toBe(false);
     });
 
     it.each([
