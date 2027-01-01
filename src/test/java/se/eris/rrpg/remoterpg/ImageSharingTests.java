@@ -515,6 +515,7 @@ class ImageSharingTests {
                     "#00ff00", null, goblinAgain)).token().id();
             UUID unseen = tokens.addToken(gm, sessionId, mapId, Dtos.addToken(TokenType.NPC, "Lurker", null, 105, 105,
                     "#ff0000", null, goblinAgain)).token().id();
+            UUID hiddenObject = object(goblinAgain);
             UUID hiddenMap = maps.addMap(gm, sessionId, null).mapId();
             maps.setImage(gm, sessionId, hiddenMap, goblinAgain, 700, 700);
             tokens.addToken(gm, sessionId, hiddenMap, Dtos.addToken(TokenType.PC, "Scout", null, 35, 35,
@@ -525,6 +526,7 @@ class ImageSharingTests {
 
             assertThat(merged.events()).filteredOn(e -> e.type() == EventType.TOKEN_UPDATED).hasSize(3)
                     .extracting(e -> e.token().id()).contains(seen, unseen);
+            assertThat(told(merged, EventType.OBJECT_UPDATED).object().id()).isEqualTo(hiddenObject);
             assertThat(merged.events().stream().map(filter::forPlayers).filter(Objects::nonNull)).singleElement()
                     .satisfies(event -> {
                         assertThat(event.token().id()).isEqualTo(seen);

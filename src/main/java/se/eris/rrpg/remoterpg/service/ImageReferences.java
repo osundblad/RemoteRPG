@@ -327,12 +327,18 @@ public class ImageReferences {
             }
             land(map).map(land -> replaceOn(land, replaced)).ifPresent(events::add);
         }
+        Map<UUID, UUID> mapOfToken = new HashMap<>();
         for (Token token : tokens.findAllBySessionId(sessionId)) {
             UUID to = to(replaced, token.getImageId());
             if (to != null) {
                 token.setImageId(to);
-                events.add(BoardEvent.tokenUpdated(token.getMapId(), tokenCache.dto(tokens.save(token))));
+                mapOfToken.put(tokens.save(token).getId(), token.getMapId());
             }
+        }
+        if (!mapOfToken.isEmpty()) {
+            // Read all at once when every one is changed: after a change, reading one costs as much as reading all.
+            tokenCache.all(sessionId).stream().filter(token -> mapOfToken.containsKey(token.id()))
+                    .forEach(token -> events.add(BoardEvent.tokenUpdated(mapOfToken.get(token.id()), token)));
         }
         for (MapObject object : objects.findAllBySessionId(sessionId)) {
             UUID to = to(replaced, object.getImageId());

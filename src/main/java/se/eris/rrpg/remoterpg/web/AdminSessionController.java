@@ -367,7 +367,7 @@ public class AdminSessionController {
 
     /**
      * Merges the campaign's pictures that are the same picture more than once (the same bytes, name and type) into
-     * one each; whoever has a map open whose things showed one of the others loads it again.
+     * one each; whoever has the board open is sent what showed one of the others, as it is now.
      */
     @PostMapping("/{sessionId}/images/merge-duplicates")
     public @NonNull ImagesMerged mergeDuplicateImages(@PathVariable UUID sessionId, Principal principal,

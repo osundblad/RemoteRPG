@@ -424,6 +424,11 @@ class TravelShoreTests {
                     .satisfies(party -> assertThat(party.imageId()).isEqualTo(other));
             assertThat(event.playersTravelChange().picture()).as("the GMs' alone").isNull();
         });
+        travelParties.setLook(gm, sessionId, travelId, new PartyLookCommand("The Few", null, null));
+        List<BoardEvent> ofThePictureAlone = references.replace(sessionId, Map.of(other, scan));
+        assertThat(ofThePictureAlone).singleElement()
+                .satisfies(event -> assertThat(filter.forPlayers(event)).isNull());
+        references.replace(sessionId, Map.of(scan, other));
         assertThat(land(gm).picture()).isEqualTo(new TravelPicture(other, 1.5, -20, 30));
     }
 
