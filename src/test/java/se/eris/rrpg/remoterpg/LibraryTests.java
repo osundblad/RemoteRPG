@@ -18,10 +18,12 @@ import se.eris.rrpg.remoterpg.domain.LibraryImage;
 import se.eris.rrpg.remoterpg.domain.LibraryLabel;
 import se.eris.rrpg.remoterpg.domain.Role;
 import se.eris.rrpg.remoterpg.domain.StoredImage;
+import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.TravelPicture;
 import se.eris.rrpg.remoterpg.domain.TravelTerrain;
 import se.eris.rrpg.remoterpg.dto.AddMapCommand;
 import se.eris.rrpg.remoterpg.dto.CreateSessionRequest;
+import se.eris.rrpg.remoterpg.dto.Dtos;
 import se.eris.rrpg.remoterpg.dto.JoinSessionRequest;
 import se.eris.rrpg.remoterpg.dto.LibraryImageDto;
 import se.eris.rrpg.remoterpg.dto.LibraryLabelDto;
@@ -30,6 +32,7 @@ import se.eris.rrpg.remoterpg.dto.LibraryPage;
 import se.eris.rrpg.remoterpg.dto.LibraryPartDto;
 import se.eris.rrpg.remoterpg.dto.LibraryUploadedDto;
 import se.eris.rrpg.remoterpg.dto.NewTravelMap;
+import se.eris.rrpg.remoterpg.dto.RevealMapCommand;
 import se.eris.rrpg.remoterpg.dto.SamplePictureDto;
 import se.eris.rrpg.remoterpg.dto.SessionInfo;
 import se.eris.rrpg.remoterpg.repository.AppUserRepository;
@@ -47,6 +50,7 @@ import se.eris.rrpg.remoterpg.service.LibraryTurnsProbe;
 import se.eris.rrpg.remoterpg.service.MapService;
 import se.eris.rrpg.remoterpg.service.SamplePictures;
 import se.eris.rrpg.remoterpg.service.SessionService;
+import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TrashTimes;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -90,6 +94,8 @@ import static se.eris.rrpg.remoterpg.Refusals.refused;
 @ApplicationTest
 class LibraryTests {
 
+    @Autowired
+    TokenCommands tokens;
     @Autowired
     LibraryService library;
     @Autowired
@@ -1114,19 +1120,29 @@ class LibraryTests {
                     .satisfies(e -> assertThat(status(e)).isEqualTo(HttpStatus.FORBIDDEN));
         }
 
-        /** The copy that is the GMs' alone is not theirs to get: here one a travel map is painted over. */
+        /** They get the campaign's only once a PC they see has it, and never one that lies under a map. */
         @Test
-        void givesAPlayerACopyTheyMaySee() {
+        void givesAPlayerACopyOfTheirOwn_unlessAPcTheySeeHasIt() {
             UUID sessionId = campaign.sessionId();
             UUID traced = library.copyToCampaign(gm, sessionId, lion.id(), ImageType.TOKEN);
-            assertThat(library.copyToCampaign(player, sessionId, lion.id(), ImageType.TOKEN)).isEqualTo(traced);
+            assertThat(library.copyToCampaign(player, sessionId, lion.id(), ImageType.TOKEN)).isNotEqualTo(traced);
             maps.addMap(gm, sessionId, new AddMapCommand("The March", new NewTravelMap(8, 6, GridShape.HEX_FLAT,
                     TravelTerrain.PLAIN, new TravelPicture(traced, 1, 0, 0))));
 
             UUID theirs = library.copyToCampaign(player, sessionId, lion.id(), ImageType.TOKEN);
 
             assertThat(theirs).isNotEqualTo(traced);
-            assertThat(library.copyToCampaign(player, sessionId, lion.id(), ImageType.TOKEN)).isEqualTo(theirs);
+            UUID shown = maps.addMap(gm, sessionId, new AddMapCommand("Shown", null)).mapId();
+            maps.setRevealed(gm, sessionId, shown, new RevealMapCommand(true));
+            for (UUID picture : List.of(theirs, traced)) {
+                tokens.addToken(gm, sessionId, shown, Dtos.addToken(TokenType.PC, "Hero", "", 10, 10,
+                        "#0000ff", player.participantId(), picture));
+                assertThat(library.copyToCampaign(player, sessionId, lion.id(), ImageType.TOKEN)).isEqualTo(theirs);
+            }
+            UUID bo = members.join(new JoinSessionRequest(campaign.joinCode(), "Bo", null), null).info().participantId();
+            assertThat(library.copyToCampaign(new ParticipantPrincipal(bo, sessionId, Role.PLAYER), sessionId, lion.id(),
+                    ImageType.TOKEN))
+                    .as("for one who never brought it, the PC's").isEqualTo(theirs);
         }
 
         @Test

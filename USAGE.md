@@ -3482,7 +3482,8 @@ pictures for maps: objects, tokens and backgrounds. Anyone signed in, with an ac
   campaign gets its own copy the first time (in the folder "Library"), so it stays when the library changes and travels
   with campaign downloads; using it again reuses that copy. A file the campaign already has is not stored again:
   uploaded under the same name, it is that picture; under another, a new picture showing the same file. Players can use
-  library pictures for their own tokens.
+  library pictures for their own tokens; what they bring is a picture of their own (the same one again when they bring
+  it again soon), unless a PC on a map they see has it already.
 - **Admins** (without the sign-in gate, any game master) also change the library:
   - **Upload pictures** (PNG, JPEG, GIF or WebP, up to 20 MB each): they are named after their files and get the
     labels chosen in the filter. The **+** after the filter's **Find a label** creates a label and adds it to the

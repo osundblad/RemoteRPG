@@ -32,6 +32,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -39,8 +40,8 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.BiFunction;
 import java.util.function.LongConsumer;
-import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.zip.ZipException;
@@ -59,6 +60,8 @@ public class ImageService {
     private final KnownPictures known;
     private final ImageDataRepository imageData;
     private final ImageReferences references;
+    /** What players got for what they brought, which they get again. */
+    private final PicturesGiven given;
     private final UndoStash undo;
     private final PlayState state;
     private final GameMapRepository maps;
@@ -76,7 +79,8 @@ public class ImageService {
     public ImageService(StoredImageRepository images, ImageDataRepository imageData, ImageReferences references,
                         UndoStash undo, PlayState state, GameMapRepository maps, GameSessionRepository sessions,
                         @Value("${rrpg.images.player-campaign-limit:1GB}") DataSize playerCampaignLimit,
-                        EntityManager entityManager, KnownPictures known, Limits limits) {
+                        EntityManager entityManager, KnownPictures known, Limits limits, PicturesGiven given) {
+        this.given = given;
         this.limits = limits;
         this.known = known;
         this.images = images;
@@ -126,7 +130,8 @@ public class ImageService {
     /**
      * Stores an uploaded picture in the campaign. The same bytes under the same name, as the same type, are the
      * picture the campaign has already; under another name, a picture of its own that shares the bytes stored. What a
-     * player uploads is for a token, whatever {@code type} says, and never one the campaign has that they may not see.
+     * player uploads is for a token, whatever {@code type} says, and one the campaign has only when they know that it has
+     * it.
      */
     public UUID store(ParticipantPrincipal actor, UUID sessionId, MultipartFile file, ImageType type) {
         return store(actor, sessionId, file, type, null);
@@ -152,14 +157,37 @@ public class ImageService {
         return saveFor(actor, image, upload.data()).getId();
     }
 
-    /** {@link #save} for who uses the picture: a player never gets one the campaign has that they may not see. */
+    /**
+     * {@link #save} for who uses the picture. A player gets one the campaign has only when they know that it has it
+     * ({@link #known}), else one of their own.
+     */
     StoredImage saveFor(ParticipantPrincipal actor, StoredImage image, byte[] data) {
-        return save(image, data, same -> mayUse(actor, same));
+        if (actor.isGm()) {
+            return save(image, data);
+        }
+        Set<UUID> known = known(actor, image.getSessionId());
+        StoredImage saved = save(image, data, (sessionId, dataId) -> known.isEmpty() ? List.of()
+                : images.findBySessionIdAndDataIdAndNameAndTypeAndFloorAndIdIn(sessionId, dataId, image.getName(),
+                StoredImage.storedAs(image.getType()), image.getType() == ImageType.FLOOR, known).stream()
+                .filter(other -> references.isForTokens(sessionId, other.getId())).toList());
+        given.add(actor.participantId(), saved.getId());
+        return saved;
     }
 
-    /** Whether the actor, who is in the campaign of the picture, may see it: a GM any, a player all but the GMs' alone. */
-    boolean mayUse(ParticipantPrincipal actor, StoredImage image) {
-        return actor.isGm() || !references.hiddenFrom(actor.participantId(), image.getSessionId(), image.getId());
+    /**
+     * {@link #save} of a sample picture. A player is never refused one for lack of room, so that they get the one the
+     * campaign has rather than one more, unless it lies under a map, which is none for a token.
+     */
+    StoredImage saveSampleFor(ParticipantPrincipal actor, StoredImage image, byte[] data) {
+        return save(image, data, (sessionId, dataId) -> same(image, dataId).stream()
+                .filter(other -> actor.isGm() || !references.isUnderAMap(sessionId, other.getId())).toList());
+    }
+
+    /** The pictures a player knows the campaign has: they got them, or a PC they see has them. */
+    private Set<UUID> known(ParticipantPrincipal player, UUID sessionId) {
+        Set<UUID> known = new HashSet<>(references.ofShownPcs(sessionId));
+        known.addAll(given.to(player.participantId()));
+        return known;
     }
 
     /** An uploaded picture, read and checked: its bytes and what kind of picture they are. */
@@ -271,11 +299,20 @@ public class ImageService {
      * whatever its size, or fail at it. What is left is checked once more, since that is what browsers get.
      */
     StoredImage save(StoredImage image, byte[] file) {
-        return save(image, file, _ -> true);
+        return save(image, file, (_, dataId) -> same(image, dataId));
     }
 
-    /** {@link #save(StoredImage, byte[])}, returning a picture the campaign has only when it {@code mayBe} that one. */
-    private StoredImage save(StoredImage image, byte[] file, Predicate<StoredImage> mayBe) {
+    /** The campaign's pictures of these bytes with the name and the type of {@code image}. */
+    private List<StoredImage> same(StoredImage image, UUID dataId) {
+        return images.findBySessionIdAndDataIdAndNameAndTypeAndFloor(image.getSessionId(), dataId, image.getName(),
+                StoredImage.storedAs(image.getType()), image.getType() == ImageType.FLOOR);
+    }
+
+    /**
+     * {@link #save(StoredImage, byte[])}, returning a picture the campaign has only when it is one of {@code those}, which
+     * are asked for by the campaign and its bytes.
+     */
+    private StoredImage save(StoredImage image, byte[] file, BiFunction<UUID, UUID, List<StoredImage>> those) {
         byte[] data = PictureOnly.of(file);
         requireSize(data, "The picture");
         UUID sessionId = image.getSessionId();
@@ -289,10 +326,8 @@ public class ImageService {
             entityManager.flush();
             entityManager.detach(stored);
         } else {
-            StoredImage same = images.findBySessionIdAndDataIdAndNameAndTypeAndFloor(sessionId, dataId,
-                            image.getName(), StoredImage.storedAs(image.getType()), image.getType() == ImageType.FLOOR)
-                    .stream()
-                    .filter(other -> samePicture(other, image) && mayBe.test(other))
+            StoredImage same = those.apply(sessionId, dataId).stream()
+                    .filter(other -> samePicture(other, image))
                     .min(KEPT_FIRST)
                     .orElse(null);
             if (same != null) {

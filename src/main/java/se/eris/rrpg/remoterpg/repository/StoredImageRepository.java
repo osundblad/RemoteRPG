@@ -10,6 +10,7 @@ import se.eris.rrpg.remoterpg.dto.ImageDto;
 import se.eris.rrpg.remoterpg.dto.PictureKind;
 
 import java.util.HashMap;
+import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -92,6 +93,11 @@ public interface StoredImageRepository extends JpaRepository<StoredImage, UUID> 
      */
     List<StoredImage> findBySessionIdAndDataIdAndNameAndTypeAndFloor(UUID sessionId, UUID dataId, String name,
                                                                     ImageType stored, boolean floor);
+
+    /** Those of these pictures that {@link #findBySessionIdAndDataIdAndNameAndTypeAndFloor} finds. */
+    List<StoredImage> findBySessionIdAndDataIdAndNameAndTypeAndFloorAndIdIn(UUID sessionId, UUID dataId, String name,
+                                                                            ImageType stored, boolean floor,
+                                                                            Collection<UUID> ids);
 
     /** Every picture of the campaign (their bytes are not read with them). */
     List<StoredImage> findBySessionId(UUID sessionId);

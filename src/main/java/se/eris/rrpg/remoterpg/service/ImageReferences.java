@@ -35,6 +35,7 @@ import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -168,6 +169,32 @@ public class ImageReferences {
         // Asked for every picture a player loads: what shows it is looked for only when it may be the GMs'
         return (!using.isEmpty() || lands.isPaintedOver(sessionId, imageId) || known.isBackground(sessionId, imageId))
                 && !shownTo(playerId, sessionId, imageId, using.isEmpty());
+    }
+
+    /**
+     * Whether a player may give their token the picture: it was stored for one, and is neither a map's background nor one a
+     * travel map is painted over. Any other is the GMs' to show.
+     */
+    @Transactional(readOnly = true)
+    public boolean isForTokens(UUID sessionId, UUID imageId) {
+        return known.isForTokens(sessionId, imageId) && !isUnderAMap(sessionId, imageId);
+    }
+
+    /** Whether the picture is a map's background, or one a travel map is painted over. */
+    @Transactional(readOnly = true)
+    public boolean isUnderAMap(UUID sessionId, UUID imageId) {
+        return !maps.findBySessionIdAndMapImageId(sessionId, imageId).isEmpty()
+                || lands.isPaintedOver(sessionId, imageId);
+    }
+
+    /** The pictures of the PCs on the maps the players have been shown: all of them know that the campaign has those. */
+    @Transactional(readOnly = true)
+    public Set<UUID> ofShownPcs(UUID sessionId) {
+        Set<UUID> shown = maps.findBySessionIdOrderBySortOrder(sessionId).stream().filter(GameMap::isRevealed)
+                .map(GameMap::getId).collect(Collectors.toSet());
+        return tokens.findAllBySessionId(sessionId).stream()
+                .filter(token -> token.getType() == TokenType.PC && shown.contains(token.getMapId()))
+                .map(Token::getImageId).filter(Objects::nonNull).collect(Collectors.toSet());
     }
 
     /**

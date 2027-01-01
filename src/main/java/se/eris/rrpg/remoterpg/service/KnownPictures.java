@@ -66,6 +66,11 @@ public class KnownPictures {
         return kindOf(sessionId, imageId).filter(kind -> kind.stored() == ImageType.BACKGROUND).isPresent();
     }
 
+    /** Whether the campaign has the picture, as one for tokens. */
+    public boolean isForTokens(UUID sessionId, UUID imageId) {
+        return kindOf(sessionId, imageId).filter(kind -> kind.stored() == ImageType.TOKEN).isPresent();
+    }
+
     private Optional<PictureKind> kindOf(UUID sessionId, UUID imageId) {
         Picture picture = new Picture(sessionId, imageId);
         long before;
