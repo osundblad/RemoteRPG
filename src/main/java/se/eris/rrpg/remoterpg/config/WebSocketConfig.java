@@ -18,6 +18,7 @@ import org.springframework.messaging.simp.config.ChannelRegistration;
 import org.springframework.messaging.simp.config.MessageBrokerRegistry;
 import org.springframework.messaging.simp.user.SimpUserRegistry;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
+import org.springframework.util.unit.DataSize;
 import org.springframework.web.socket.WebSocketHandler;
 import org.springframework.web.socket.WebSocketSession;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
@@ -51,10 +52,13 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     private final WaitingFrames waitingFrames;
     private final ClientFrames clientFrames;
     private final String[] extraAllowedOrigins;
+    private final PacedUpgradeStrategy upgrades;
 
     WebSocketConfig(InboundGuard inboundGuard, CampaignOrderInterceptor campaignOrder,
                     ParticipantSockets participantSockets, WaitingFrames waitingFrames, ClientFrames clientFrames,
-                    @Value("${rrpg.allowed-origins:}") String allowedOrigins) {
+                    @Value("${rrpg.allowed-origins:}") String allowedOrigins,
+                    @Value(PacedUpgradeStrategy.READ_PACE) DataSize readPace) {
+        this.upgrades = new PacedUpgradeStrategy(new ReadingWork(), readPace);
         this.inboundGuard = inboundGuard;
         this.campaignOrder = campaignOrder;
         this.participantSockets = participantSockets;
@@ -78,7 +82,7 @@ class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
     public void registerStompEndpoints(StompEndpointRegistry registry) {
         // Same-origin only unless extra origins are configured (needed e.g. for a separate dev server).
         var endpoint = registry.addEndpoint("/ws")
-                .setHandshakeHandler(new DefaultHandshakeHandler(new PacedUpgradeStrategy(new ReadingWork())));
+                .setHandshakeHandler(new DefaultHandshakeHandler(upgrades));
         if (extraAllowedOrigins.length > 0) {
             endpoint.setAllowedOriginPatterns(extraAllowedOrigins);
         }

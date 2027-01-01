@@ -8,6 +8,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
+import { daysText, LimitsService } from '../core/limits';
 import { CampaignDeletionPreview } from '../core/models';
 import { clockTime, dayName, VIEWER_CLOCK } from '../core/session-times';
 import { listed } from '../core/words';
@@ -33,9 +34,8 @@ const MOST_NAMES = 5;
     >
       @if (preview(); as p) {
         <p>
-          It goes to the trash for 30 days, where
-          {{ asAdmin() ? 'an admin' : 'you' }} can restore it with everything in it. After that it
-          is deleted for good.
+          It goes to the trash for {{ trashTime() }}, where {{ asAdmin() ? 'an admin' : 'you' }} can
+          restore it with everything in it. After that it is deleted for good.
         </p>
         @if (asAdmin()) {
           <p class="as-admin">Unless it is your own, its owner can't restore it.</p>
@@ -143,6 +143,9 @@ export class DeleteCampaignDialog {
     return `${dayName(at, this.zone, new Date())}, ${clockTime(at, this.zone)}`;
   });
 
+  private readonly trashDays = inject(LimitsService).trashDays;
+  /** How long it can be restored: "30 days". */
+  protected readonly trashTime = computed(() => daysText(this.trashDays().campaignTrashDays));
   private readonly zone = inject(VIEWER_CLOCK).zone;
   private readonly cancelButton = viewChild.required<ElementRef<HTMLButtonElement>>('cancel');
 

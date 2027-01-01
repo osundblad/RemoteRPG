@@ -51,7 +51,7 @@ import { UnsavedDrafts } from '../ui/unsaved-drafts';
 import { readUploadFiles, UPLOAD_ACCEPT, UploadFiles } from './upload-files';
 import { UploadLabelsDialog } from './upload-labels-dialog';
 import { UploadProgress } from './upload-progress';
-import { LimitsService } from '../core/limits';
+import { daysText, LimitsService } from '../core/limits';
 
 /**
  * What to say when a search of the library finds nothing: what was searched for, by name ({@code name}, trimmed) and by
@@ -256,8 +256,8 @@ interface Deleting {
       <div class="admin">
         @if (trash()) {
           <span class="hint">
-            Deleted pictures wait here for 7 days, where they can be restored; then they are deleted
-            for good.
+            Deleted pictures wait here for {{ trashTime() }}, where they can be restored; then they
+            are deleted for good.
           </span>
         } @else {
           <!-- A button, so the upload is reached and used from the keyboard as every other one is. -->
@@ -561,6 +561,9 @@ interface Deleting {
 })
 export class LibraryBrowser {
   private readonly limits = inject(LimitsService).limits;
+  private readonly trashDays = inject(LimitsService).trashDays;
+  /** How long a deleted picture can be restored: "7 days". */
+  protected readonly trashTime = computed(() => daysText(this.trashDays().libraryTrashDays));
   private readonly libraryApi = inject(LibraryApiService);
   private readonly notices = inject(NoticeService);
   private readonly injector = inject(Injector);
@@ -709,7 +712,7 @@ export class LibraryBrowser {
         : ` The ${deleting.samples} samples come with RemoteRPG and stay.`;
     return deleting.forGood
       ? `Delete ${what} for good? This cannot be undone. Campaigns that use ${them} keep their copies.`
-      : `Delete ${what}? ${one ? 'It waits' : 'They wait'} in the trash for 7 days, where ${them} can be restored. Campaigns that use ${them} keep their copies.${stay}`;
+      : `Delete ${what}? ${one ? 'It waits' : 'They wait'} in the trash for ${this.trashTime()}, where ${them} can be restored. Campaigns that use ${them} keep their copies.${stay}`;
   });
   /** The labels filtered by, in the order of all the labels. */
   protected readonly chosenLabels = computed(() =>

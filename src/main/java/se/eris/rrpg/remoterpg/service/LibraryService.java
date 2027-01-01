@@ -78,8 +78,6 @@ public class LibraryService {
     public static final int MAX_DOWNLOAD = 50;
     /** The most such an archive may hold together. */
     static final long MAX_DOWNLOAD_BYTES = 500L * 1024 * 1024;
-    /** How long a deleted picture waits in the trash before it is deleted for good. */
-    public static final Duration TRASH_TIME = Duration.ofDays(7);
     /** How long emptying the trash waits for others who change the library. */
     private static final Duration TRASH_WAIT = Duration.ofSeconds(1);
 
@@ -91,10 +89,12 @@ public class LibraryService {
     private final LibraryTurns turns;
     /** What is taken now, on top of the most the code takes. */
     private final Limits limits;
+    private final TrashTimes trashTimes;
 
     public LibraryService(LibraryImageRepository library, LibraryLabelRepository labels, StoredImageRepository images,
                           ImageService imageService, SamplePictures samples, LibraryTurns turns,
-                          Limits limits) {
+                          Limits limits, TrashTimes trashTimes) {
+        this.trashTimes = trashTimes;
         this.limits = limits;
         this.library = library;
         this.labels = labels;
@@ -389,9 +389,9 @@ public class LibraryService {
     }
 
     /**
-     * Moves the pictures to the trash, where they wait {@link #TRASH_TIME} before they are deleted for good: they leave
-     * the searches and the label counts, and campaigns can no longer take a copy, but they can be restored. Campaigns
-     * that used them keep their copies. How many went.
+     * Moves the pictures to the trash, where they wait {@link TrashTimes#library} before they are deleted for
+     * good: they leave the searches and the label counts, and campaigns can no longer take a copy, but they can
+     * be restored. Campaigns that used them keep their copies. How many went.
      */
     public int trash(Collection<UUID> imageIds) {
         List<UUID> wanted = batch(imageIds);
@@ -425,16 +425,16 @@ public class LibraryService {
     }
 
     /**
-     * Deletes the pictures that have been in the trash for longer than {@link #TRASH_TIME}, in one statement that looks
-     * at each picture as it is then (one restored meanwhile stays), unless one change of the library takes long; how
-     * many went.
+     * Deletes the pictures that have been in the trash for longer than {@link TrashTimes#library}, in one
+     * statement that looks at each picture as it is then (one restored meanwhile stays), unless one change of
+     * the library takes long; how many went.
      */
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT10M")
     public int emptyTrash() {
         if (!turns.takeWithin(TRASH_WAIT)) {
             return 0; // the next hour does: the other scheduled tasks wait for this one
         }
-        return deleting(() -> library.deleteTrashedBefore(Instant.now().minus(TRASH_TIME)));
+        return deleting(() -> library.deleteTrashedBefore(Instant.now().minus(trashTimes.library())));
     }
 
     /**

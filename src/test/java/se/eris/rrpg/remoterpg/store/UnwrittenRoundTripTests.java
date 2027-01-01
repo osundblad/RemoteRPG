@@ -128,7 +128,7 @@ class UnwrittenRoundTripTests {
     /** A server's writer; each look at the clock is so many milliseconds on. */
     private DelayedWrites server(PlatformTransactionManager with, long step) {
         return new DelayedWrites(writer, with, store, order,
-                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), dir, null), () -> now.addAndGet(step));
+                new StoreProperties(Duration.ofHours(1), Duration.ofMinutes(30), dir, null, null), () -> now.addAndGet(step));
     }
 
     private static Change now(Token token) {

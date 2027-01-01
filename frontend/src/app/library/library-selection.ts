@@ -124,7 +124,7 @@ export function sizeText(image: Pick<LibraryImage, 'width' | 'height'>): string 
 }
 
 /** How many whole days a picture has left in the trash before it is deleted for good (at least 0). */
-export function daysLeft(trashedAt: string, now: number, trashDays = 7): number {
+export function daysLeft(trashedAt: string, now: number, trashDays: number): number {
   const left = Date.parse(trashedAt) + trashDays * 86_400_000 - now;
   return Math.max(0, Math.ceil(left / 86_400_000));
 }

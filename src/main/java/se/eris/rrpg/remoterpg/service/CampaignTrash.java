@@ -22,7 +22,6 @@ import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.io.IOException;
 import java.io.OutputStream;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
@@ -33,18 +32,16 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 /**
- * The deleted campaigns, which wait {@link #KEPT} before they are deleted for good. Everything of a campaign stays as
- * it was meanwhile (its members, their logins and rejoin keys, its invitation code, its planned sessions), so restoring
- * it brings all of it back; but nothing reaches it: {@link GameSessionRepository} and {@link ParticipantRepository}
- * leave it out of all they find, except where they are asked for the trash. Whoever may delete a campaign restores it
- * and deletes it for good; one an admin of the server deleted, only an admin does (see AccessControl.md).
+ * The deleted campaigns, which wait {@link TrashTimes#campaigns} before they are deleted for good. Everything of a
+ * campaign stays as it was meanwhile (its members, their logins and rejoin keys, its invitation code, its planned
+ * sessions), so restoring it brings all of it back; but nothing reaches it: {@link GameSessionRepository} and {@link
+ * ParticipantRepository} leave it out of all they find, except where they are asked for the trash. Whoever may
+ * delete a campaign restores it and deletes it for good; one an admin of the server deleted, only an admin does (see
+ * AccessControl.md).
  */
 @Slf4j
 @Service
 public class CampaignTrash {
-
-    /** How long a deleted campaign can be restored. */
-    public static final Duration KEPT = Duration.ofDays(30);
 
     private final GameSessionRepository campaigns;
     private final ParticipantRepository participants;
@@ -55,10 +52,12 @@ public class CampaignTrash {
     private final PlayState state;
     private final Authorization authorization;
     private final Users accounts;
+    private final TrashTimes times;
 
     public CampaignTrash(GameSessionRepository campaigns, ParticipantRepository participants, AppUserRepository users,
                          Memberships memberships, SessionService sessions, ArchiveService archives,
-                         PlayState state, Authorization authorization, Users accounts) {
+                         PlayState state, Authorization authorization, Users accounts, TrashTimes times) {
+        this.times = times;
         this.accounts = accounts;
         this.authorization = authorization;
         this.archives = archives;
@@ -112,8 +111,8 @@ public class CampaignTrash {
         }).toList();
     }
 
-    private static Instant goneAt(GameSession campaign) {
-        return campaign.getTrashedAt().plus(KEPT);
+    private Instant goneAt(GameSession campaign) {
+        return campaign.getTrashedAt().plus(times.campaigns());
     }
 
     /**
@@ -207,7 +206,7 @@ public class CampaignTrash {
         }
     }
 
-    /** Deletes the campaigns for good that have been in the trash for {@link #KEPT}, looking every hour. */
+    /** Deletes those for good that have been in the trash for {@link TrashTimes#campaigns}, looking every hour. */
     @Scheduled(fixedDelayString = "PT1H", initialDelayString = "PT10M")
     public void empty() {
         empty(Instant.now());
@@ -215,7 +214,7 @@ public class CampaignTrash {
 
     /** {@link #empty()} as at {@code now}: one that cannot be deleted keeps none of the others. */
     void empty(Instant now) {
-        Instant before = now.minus(KEPT);
+        Instant before = now.minus(times.campaigns());
         for (UUID id : campaigns.findIdsTrashedBefore(before)) {
             try {
                 state.inCampaignTurn(id, () -> campaigns.findInTrash(id)

@@ -230,7 +230,7 @@ the answer does not tell which.
   one whose sender was blocked meanwhile is refused. The dialog that asks to confirm a deletion names who is in the
   campaign and who of them is on the board, and its next session; an admin gets that for every campaign (All campaigns
   page).
-- **The trash** (`CampaignTrash`): a deleted campaign waits there for 30 days, then it is deleted for good. All of it
+- **The trash** (`CampaignTrash`): a deleted campaign waits there for 30 days (unless the server is set otherwise), then it is deleted for good. All of it
   stays as it was, its members' logins and keys too, but nothing reaches it: the repositories of the campaigns and of
   the participants leave it out of all they find, except where they are asked for the trash, so no login of it lets
   anybody in, nobody joins or rejoins it, and its calendar feeds show it no more. Its owner restores it, downloads it
@@ -366,7 +366,7 @@ the answer does not tell which.
   may. Those of them who may download several pictures at once also download the whole library, as such archives one
   after the other. An archive tells its pictures' names and labels, which whoever browses the library sees anyway; an
   upload puts on labels only as its uploader may, and one of a picture the library has already adds none and only puts
-  the labels on it. A deleted picture waits in the trash for 7 days, where only those who may change the library see it,
+  the labels on it. A deleted picture waits in the trash for 7 days (unless the server is set otherwise), where only those who may change the library see it,
   get it served and restore it or delete it for good; then it is deleted. Using a picture in a campaign copies it among
   the campaign's images (reused when used again): a GM for objects, tokens and backgrounds, a player for their token,
   within the player limits; a picture in the trash cannot be used. Deleting a library picture leaves the copies. The
