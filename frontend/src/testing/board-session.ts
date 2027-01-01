@@ -120,6 +120,8 @@ export async function boardSession(options: { me?: SessionInfo; api?: object } =
     privately: (e: Partial<BoardEvent>) => handlers.onEvent(e as BoardEvent, 'private'),
     /** The server refuses a command, saying why. */
     refuse: (message: string) => handlers.onError({ status: 400, message }),
+    /** The server refuses the connection: the tab asks whether it is still in the campaign. */
+    turnAway: (message: string) => handlers.onRefused(message),
     /** The connection is lost. */
     lose: () => {
       socket.state.set('connecting');

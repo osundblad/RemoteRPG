@@ -65,6 +65,26 @@ describe('HandoutWindow', () => {
     return { fixture, el, edits, typed, said, set, check, type, tick };
   }
 
+  it('shows it to more players as the window has it, and not while a text is not saved', () => {
+    const { fixture, edits, set, check, type, tick, el } = setup({ playerText: 'Dear Sir' });
+    const audience = ['Revealed to players', 'All players (also those who join later)'];
+    type(el.querySelector('textarea')!, 'The duke lies');
+    tick(check(audience[0]));
+    const shown = { title: 'Letter', playerText: 'The duke lies', gmText: '' };
+    expect(edits).toEqual([{ revealed: true, ...shown }]);
+
+    set({ toAll: false, players: ['p-cara'] });
+    fixture.componentRef.setInput('unsaved', { playerText: 'The duke lies' });
+    fixture.detectChanges();
+    expect(audience.map((label) => check(label).disabled)).toEqual([true, true]);
+    expect([check('Cara').disabled, check('Dan').disabled]).toEqual([false, true]);
+    tick(check('Cara'));
+    expect(edits.at(-1)).toEqual({ players: [] });
+
+    set({ revealed: true });
+    expect(check(audience[0]).disabled).toBe(false); // to hide it
+  });
+
   describe('a recap', () => {
     const connected = {
       available: true,
@@ -165,7 +185,7 @@ describe('HandoutWindow', () => {
     )!;
     expect(open.disabled).toBe(true);
     tick(check('Dan'));
-    expect(edits.at(-1)).toEqual({ players: ['p-dan'] });
+    expect(edits.at(-1)).toMatchObject({ players: ['p-dan'], title: 'Letter' });
 
     set({ toAll: false, players: ['p-dan'] });
     expect(open.disabled).toBe(false);

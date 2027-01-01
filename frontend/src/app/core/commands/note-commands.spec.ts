@@ -246,7 +246,9 @@ describe('NoteCommands', () => {
     /** A GM's session whose board is the one given, until another is served. */
     async function away(first = campaignSnapshot()) {
       let load: Observable<BoardSnapshot> = of(first);
-      const session = await boardSession({ api: { board: () => load } });
+      const session = await boardSession({
+        api: { board: () => load, me: () => throwError(() => new Error('401')) },
+      });
       const told = vi.spyOn(TestBed.inject(NoticeService), 'error');
       return {
         ...session,
@@ -358,6 +360,41 @@ describe('NoteCommands', () => {
       window.dispatchEvent(new Event('pagehide'));
       expect(updates(sent)).toEqual([]);
       expect(notes.unsavedOf('n1')).toEqual({ title: 'Tomb' });
+    });
+
+    it('takes no click until the board of the GM is here, as the players have no text of the GM', async () => {
+      const { store, notes, sent, told, serve } = await away();
+      serve(of(withNote({ gmText: undefined })));
+      store.setViewAsPlayers(true);
+      await vi.advanceTimersByTimeAsync(0);
+      const loading = new Subject<BoardSnapshot>();
+      serve(loading);
+      store.setViewAsPlayers(false);
+      sent.length = 0;
+      notes.updateNote({ noteId: 'n1', revealed: false });
+      vi.advanceTimersByTime(400);
+      expect(updates(sent)).toEqual([]);
+      expect(told).toHaveBeenLastCalledWith(expect.stringContaining('The board is loading'));
+
+      loading.next(withNote({ gmText: 'A ghoul.' }));
+      loading.complete();
+      await vi.advanceTimersByTimeAsync(0);
+      notes.updateNote({ noteId: 'n1', revealed: false });
+      expect(updates(sent)).toEqual([expect.objectContaining({ gmText: 'A ghoul.' })]);
+    });
+
+    it('tells of a text not saved yet whose note another GM deleted, or whose GM was let go', async () => {
+      const { store, notes, told, event, turnAway } = await away();
+      notes.typeNote('n1', { title: 'Tomb' });
+      event({ type: 'NOTE_REMOVED', mapId: 'm1', noteId: 'n1' });
+      notes.leaveNote('n1');
+      expect(told).toHaveBeenLastCalledWith(expect.stringContaining('deleted meanwhile'));
+
+      store.updateBoard(() => campaignSnapshot());
+      notes.typeNote('n1', { title: 'Tomb' });
+      turnAway('You are no longer in this campaign');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(told).toHaveBeenLastCalledWith(expect.stringContaining('was not saved'));
     });
 
     it('lets go of it as the note is deleted, and says so when another GM did', async () => {

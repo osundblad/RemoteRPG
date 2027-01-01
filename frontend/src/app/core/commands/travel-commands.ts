@@ -249,6 +249,11 @@ export class TravelCommands {
     return this.store.unsavedOf(this.siteKey(mapId, id));
   }
 
+  /** Whether it may be shown to the players from a list: not while they would get another text than was typed. */
+  allSaved(mapId: string, id: string): boolean {
+    return this.store.allSaved(this.siteKey(mapId, id));
+  }
+
   settleUnsaved(mapId: string, id: string, settled: 'save' | 'discard'): void {
     if (settled === 'save') {
       this.store.saveUnsaved(this.siteKey(mapId, id));

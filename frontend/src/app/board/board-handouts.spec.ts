@@ -77,6 +77,7 @@ describe('BoardHandouts', () => {
       leave: vi.fn(),
       unsavedOf: vi.fn((): HandoutTexts | null => null),
       settleUnsaved: vi.fn(),
+      allSaved: vi.fn(() => true),
       open: vi.fn(() => true),
       remove: vi.fn(),
     };
@@ -187,6 +188,15 @@ describe('BoardHandouts', () => {
       const [editor] = windows();
       expect(editor.handout().id).toBe(id);
       expect(editor.focusTitle()).toBe(true);
+    });
+
+    it('reveals no handout from the list with a text that is not saved, but hides it', () => {
+      const { manager, commands } = setup([handout('h1', 'Letter')]);
+      commands.allSaved.mockReturnValue(false);
+      manager.setRevealed('h1', true);
+      expect(commands.update).not.toHaveBeenCalled();
+      manager.setRevealed('h1', false);
+      expect(commands.update).toHaveBeenCalledWith({ handoutId: 'h1', revealed: false });
     });
 
     it('has the GM save or discard what could not be saved', () => {

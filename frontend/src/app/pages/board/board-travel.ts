@@ -539,7 +539,11 @@ export class BoardTravel {
 
   /** GM: hides a site from the players, or stops hiding it. */
   setSiteHidden(id: string, hidden: boolean): void {
-    this.withMap((mapId) => this.commands.setSiteHidden(mapId, id, hidden));
+    this.withMap((mapId) => {
+      if (hidden || this.commands.allSaved(mapId, id)) {
+        this.commands.setSiteHidden(mapId, id, hidden);
+      }
+    });
   }
 
   /** Saves what the GM typed last in a site at once, rather than after a pause. */

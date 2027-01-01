@@ -255,7 +255,9 @@ export class BoardHandouts {
 
   /** GM: reveals a handout to its players (in their Handouts, not opened on their screens) or hides it again. */
   setRevealed(id: string, revealed: boolean): void {
-    this.save(id, { revealed });
+    if (!revealed || this.commands.allSaved(id)) {
+      this.save(id, { revealed });
+    }
   }
 
   /** GM: opens a handout on its players' screens, revealing it first if hidden, and tells how many were here. */

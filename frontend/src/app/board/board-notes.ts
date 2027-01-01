@@ -98,7 +98,9 @@ export class BoardNotes {
 
   /** GM: publishes a note to the players, or hides it again, keeping what it says. */
   setRevealed(id: string, revealed: boolean): void {
-    this.noteCommands.updateNote({ noteId: id, revealed });
+    if (!revealed || this.noteCommands.allSaved(id)) {
+      this.noteCommands.updateNote({ noteId: id, revealed });
+    }
   }
 
   protected close(id: string): void {

@@ -1,5 +1,6 @@
 import {
   Component,
+  computed,
   effect,
   ElementRef,
   input,
@@ -19,7 +20,7 @@ import { checkedOf, valueOf } from '../ui/dom-events';
 import { LimitsService } from '../core/limits';
 
 /** What the GM changes in the editor other than by typing. */
-export interface NoteEdit {
+export interface NoteEdit extends NoteTexts {
   revealed: boolean;
 }
 
@@ -53,8 +54,13 @@ export interface NoteEdit {
               (input)="onTitle($event)"
             />
           </label>
-          <label class="reveal">
-            <input type="checkbox" [checked]="revealed()" (change)="onRevealed($event)" />
+          <label class="reveal" [title]="showTitle()">
+            <input
+              type="checkbox"
+              [checked]="revealed()"
+              [disabled]="!!unsaved() && !revealed()"
+              (change)="onRevealed($event)"
+            />
             <span>Revealed to players</span>
           </label>
           <label class="field">
@@ -184,6 +190,11 @@ export class NoteWindow {
   /** The window was pressed somewhere, so it should come to the front. */
   readonly focused = output<void>();
 
+  /** Why it cannot be shown to (more) players now: they would get another text than the window has. */
+  protected readonly showTitle = computed(() =>
+    this.unsaved() ? 'Save or discard what you typed first' : '',
+  );
+
   // Editable copies, reseeded only when a different note is shown so the GM's typing is not clobbered by echoes.
   protected readonly title = signal('');
   protected readonly playerText = signal('');
@@ -230,6 +241,8 @@ export class NoteWindow {
 
   protected onRevealed(event: Event): void {
     this.revealed.set(checkedOf(event));
-    this.changed.emit({ revealed: this.revealed() });
+    const shown = { title: this.title(), playerText: this.playerText(), gmText: this.gmText() };
+    // Revealed as the window has it, should another text be on the board
+    this.changed.emit({ revealed: this.revealed(), ...(this.revealed() ? shown : {}) });
   }
 }

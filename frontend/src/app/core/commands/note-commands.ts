@@ -88,6 +88,11 @@ export class NoteCommands {
     return this.store.unsavedOf(this.keyOf(this.store.activeMap()?.id, noteId));
   }
 
+  /** Whether it may be shown to the players from a list: not while they would get another text than was typed. */
+  allSaved(noteId: string): boolean {
+    return this.store.allSaved(this.keyOf(this.store.activeMap()?.id, noteId));
+  }
+
   settleUnsaved(noteId: string, settled: 'save' | 'discard'): void {
     if (settled === 'save') {
       this.store.saveUnsaved(this.keyOf(this.store.activeMap()?.id, noteId));

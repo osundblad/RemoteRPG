@@ -115,13 +115,14 @@ const FLASH_MS = 900;
               }
             </div>
           }
-          <fieldset class="audience">
+          <fieldset class="audience" [title]="showTitle()">
             <legend class="caps-label">Players</legend>
             <label class="check">
               <input
                 type="checkbox"
                 [checked]="handout().revealed"
-                (change)="changed.emit({ revealed: checked($event) })"
+                [disabled]="!!unsaved() && !handout().revealed"
+                (change)="audienceChanged({ revealed: checked($event) }, checked($event))"
               />
               <span>Revealed to players</span>
             </label>
@@ -134,7 +135,8 @@ const FLASH_MS = 900;
               <input
                 type="checkbox"
                 [checked]="handout().toAll"
-                (change)="changed.emit({ toAll: checked($event) })"
+                [disabled]="!!unsaved() && !handout().toAll"
+                (change)="audienceChanged({ toAll: checked($event) }, checked($event))"
               />
               <span>All players (also those who join later)</span>
             </label>
@@ -156,6 +158,7 @@ const FLASH_MS = 900;
                     <input
                       type="checkbox"
                       [checked]="chosen().has(player.id)"
+                      [disabled]="!!unsaved() && !chosen().has(player.id)"
                       (change)="choose(player.id, checked($event))"
                     />
                     <span>{{ player.displayName }}</span>
@@ -418,6 +421,11 @@ export class HandoutWindow {
   /** The window was pressed somewhere, so it should come to the front. */
   readonly focused = output<void>();
 
+  /** Why it cannot be shown to (more) players now: they would get another text than the window has. */
+  protected readonly showTitle = computed(() =>
+    this.unsaved() ? 'Save or discard what you typed first' : '',
+  );
+
   // The texts being typed, seeded only when another handout is shown, so the GM's typing is not undone by echoes.
   protected readonly title = signal('');
   protected readonly playerText = signal('');
@@ -469,6 +477,12 @@ export class HandoutWindow {
     this.changed.emit({ imageId: image.id });
   }
 
+  /** Shown to more players as the window has it, should another text be on the board. */
+  protected audienceChanged(change: Partial<HandoutEdit>, more: boolean): void {
+    const shown = { title: this.title(), playerText: this.playerText(), gmText: this.gmText() };
+    this.changed.emit({ ...change, ...(more ? shown : {}) });
+  }
+
   /** A player ticked or unticked in the list of whom the handout is for. */
   protected choose(participantId: string, on: boolean): void {
     const chosen = new Set(this.chosen());
@@ -477,6 +491,6 @@ export class HandoutWindow {
     } else {
       chosen.delete(participantId);
     }
-    this.changed.emit({ players: [...chosen] });
+    this.audienceChanged({ players: [...chosen] }, on);
   }
 }

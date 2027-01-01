@@ -45,6 +45,7 @@ function setup(
     typeSite: vi.fn(),
     unsavedOf: vi.fn(() => ({ gmText: 'Wolves' })),
     settleUnsaved: vi.fn(),
+    allSaved: vi.fn(() => true),
     setSiteHidden: vi.fn(),
     setRules: vi.fn(),
     setPartyLook: vi.fn(),
@@ -212,6 +213,9 @@ describe('BoardTravel', () => {
     expect(commands.typeSite).toHaveBeenCalledWith('m1', 'weis', { gmText: 'Wolves' });
     expect(travel.unsavedOf('weis')).toEqual({ gmText: 'Wolves' });
     expect(commands.unsavedOf).toHaveBeenCalledWith('m1', 'weis');
+    commands.allSaved.mockReturnValueOnce(false);
+    travel.setSiteHidden('weis', false);
+    expect(commands.setSiteHidden).not.toHaveBeenCalled();
     travel.settleUnsaved('weis', 'save');
     expect(commands.settleUnsaved).toHaveBeenCalledWith('m1', 'weis', 'save');
     TestBed.tick();

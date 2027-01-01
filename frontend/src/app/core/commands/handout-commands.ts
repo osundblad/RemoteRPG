@@ -58,6 +58,11 @@ export class HandoutCommands {
     return this.store.unsavedOf(this.keyOf(handoutId));
   }
 
+  /** Whether it may be shown to the players from a list: not while they would get another text than was typed. */
+  allSaved(handoutId: string): boolean {
+    return this.store.allSaved(this.keyOf(handoutId));
+  }
+
   settleUnsaved(handoutId: string, settled: 'save' | 'discard'): void {
     if (settled === 'save') {
       this.store.saveUnsaved(this.keyOf(handoutId));

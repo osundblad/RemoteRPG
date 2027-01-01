@@ -76,8 +76,10 @@ const LIVE_ROLLS_KEPT = 20;
 /** Said when what was typed in a window could not be saved. */
 const TEXT_NOT_SAVED =
   'What you typed is not saved: the board is away. Its window has a Save button for when it is back.';
-/** Said when a handout is to be opened with a text that is not saved. */
+/** Said when a thing is to be shown to the players with a text that is not saved. */
 const SAVE_FIRST = 'Save or discard what you typed in it first.';
+/** Said when the thing typed in was deleted, by another GM. */
+const TEXT_DELETED = 'What you typed last was not saved: it was deleted meanwhile.';
 /** Said when a click could not be sent while the board is loaded. */
 const NOT_LOADED =
   'The board is loading: that change was not saved. Make it again once it is here.';
@@ -254,6 +256,8 @@ export class BoardStore {
   private readonly unsaved = signal<ReadonlyMap<string, Typed>>(new Map());
   /** The board is the one of this connection and this view, rather than one from before. */
   private readonly boardFresh = signal(false);
+  /** The board was loaded as the GM sees it, with the texts only for the GM. */
+  private boardOfGm = false;
   /** Whether the GM's texts can be saved: the board here is the GM's, and as the server has it now. */
   readonly maySaveTexts = computed(
     () => this.connection() === 'connected' && this.seesAsGm() && this.boardFresh(),
@@ -850,6 +854,7 @@ export class BoardStore {
       }
       this.board.set(board);
       this.boardFresh.set(true);
+      this.boardOfGm = this.seesAsGm();
       this.safetyChanged({ type: 'loaded', cards: snapshot.safetyCards ?? [] });
       this.savingLoaded(snapshot.unsavedSince ?? null);
       this.showOpening();
@@ -1367,10 +1372,17 @@ export class BoardStore {
     }
   }
 
-  /** Makes a change of a click, with what was typed before it unless that cannot be saved. */
+  /**
+   * Makes a change of a click, with what was typed before it unless that cannot be saved. Not on the players' board,
+   * shown until the GM's is loaded: the whole thing is sent, and there it is without the texts only for the GM.
+   */
   saveEdit<T extends object>(key: string, edit: T, of: EditOf<T>): void {
     if (!this.maySaveTexts()) {
       this.saveTyped(key); // set aside: the click goes without it
+    }
+    if (this.board() && !this.boardOfGm) {
+      this.showError(NOT_LOADED);
+      return;
     }
     of.save({ ...this.takeTyped(key)?.edit, ...edit });
   }
@@ -1379,6 +1391,10 @@ export class BoardStore {
   saveTyped(key: string): void {
     const typed = this.takeTyped(key);
     if (typed && this.maySaveTexts()) {
+      const board = this.board();
+      if (board && !typed.of.on(board)) {
+        this.notices.error(TEXT_DELETED);
+      }
       typed.of.save(typed.edit);
     } else if (typed) {
       this.keepUnsaved(key, typed);
@@ -1434,6 +1450,11 @@ export class BoardStore {
       this.showError(this.connection() === 'connected' ? NOT_LOADED : NOT_SENT);
       return false;
     }
+    return this.allSaved(key);
+  }
+
+  /** Whether all that was typed in the thing of the key is saved or on its way; the GM is told when it is not. */
+  allSaved(key: string): boolean {
     if (this.unsaved().has(key)) {
       this.showError(SAVE_FIRST);
       return false;
@@ -1451,12 +1472,12 @@ export class BoardStore {
 
   private forgetDeleted(key: string): void {
     this.discardUnsaved(key);
-    this.notices.error('What you typed last was not saved: it was deleted meanwhile.');
+    this.notices.error(TEXT_DELETED);
   }
 
   /** Lets go of the texts of a campaign this tab is no longer in, and says so when some were not saved. */
   private forgetTyped(): void {
-    if (this.unsaved().size) {
+    if (this.unsaved().size || this.typed.size) {
       this.notices.error('What you typed last was not saved.');
     }
     [...this.typed.keys()].forEach((key) => this.takeTyped(key));

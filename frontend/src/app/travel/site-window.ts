@@ -1,5 +1,6 @@
 import {
   Component,
+  computed,
   effect,
   ElementRef,
   inject,
@@ -64,10 +65,11 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
               </button>
             }
           </div>
-          <label class="check">
+          <label class="check" [title]="showTitle()">
             <input
               type="checkbox"
               [checked]="site().hidden"
+              [disabled]="!!unsaved() && site().hidden"
               (change)="hiddenChanged.emit(checkedOf($event))"
             />
             <span>Hidden from players, even when the hex is explored</span>
@@ -254,6 +256,11 @@ export class SiteWindow {
   protected readonly limits = inject(LimitsService).limits;
   protected readonly valueOf = valueOf;
   protected readonly checkedOf = checkedOf;
+
+  /** Why it cannot be shown to (more) players now: they would get another text than the window has. */
+  protected readonly showTitle = computed(() =>
+    this.unsaved() ? 'Save or discard what you typed first' : '',
+  );
 
   // What is typed, read anew only when another site is shown, so an echo of the server does not undo the typing.
   protected readonly name = signal('');

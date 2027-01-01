@@ -39,6 +39,7 @@ describe('BoardNotes', () => {
         ...provideBoardStore({
           ...{ updateNote, removeNote, flushNoteUpdate, typeNote, leaveNote, settleUnsaved },
           unsavedOf: (id: string) => (id === 'b' ? { title: 'Brid' } : null),
+          allSaved: (id: string) => id !== 'b',
           maySaveTexts: () => true,
         }),
       ],
@@ -115,6 +116,18 @@ describe('BoardNotes', () => {
       { undoId: removeNote.mock.calls[0][1], label: 'Altar', again: expect.any(Function) },
     ]);
     expect(windows()).toEqual([]);
+  });
+
+  it('reveals no note from the list with a text that is not saved, but hides it', () => {
+    const { notesOf } = create();
+    notesOf.setRevealed('b', true);
+    expect(updateNote).not.toHaveBeenCalled();
+    notesOf.setRevealed('b', false);
+    notesOf.setRevealed('a', true);
+    expect(updateNote.mock.calls).toEqual([
+      [{ noteId: 'b', revealed: false }],
+      [{ noteId: 'a', revealed: true }],
+    ]);
   });
 
   it('has the GM save what could not be saved, in the window of its note only', () => {

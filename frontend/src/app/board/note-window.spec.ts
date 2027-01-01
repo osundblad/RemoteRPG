@@ -65,6 +65,24 @@ describe('NoteWindow', () => {
     expect(changes).toEqual([{ title: 'Altar of bones' }]);
   });
 
+  it('reveals the note as the window has it, and hides it as it is', () => {
+    const { fixture, el } = setup({ title: 'Altar', playerText: 'Dark.', gmText: 'A ghoul.' });
+    const changes: object[] = [];
+    fixture.componentInstance.changed.subscribe((change) => changes.push(change));
+    fixture.componentRef.setInput('note', {
+      ...fixture.componentInstance.note(),
+      playerText: 'From another GM', // the window still has the text of before
+    });
+    fixture.detectChanges();
+    const revealed = el.querySelector('input[type=checkbox]') as HTMLInputElement;
+    revealed.click();
+    revealed.click();
+    expect(changes).toEqual([
+      { revealed: true, title: 'Altar', playerText: 'Dark.', gmText: 'A ghoul.' },
+      { revealed: false },
+    ]);
+  });
+
   it('shows what was not saved, to save once the board is back or to discard', () => {
     const { fixture, el } = setup({ title: 'Altar' });
     const settled: string[] = [];
@@ -80,6 +98,8 @@ describe('NoteWindow', () => {
     fixture.detectChanges();
     expect(title()).toBe('Altar'); // typed in the window itself, it has it already
     expect(button('Save').disabled).toBe(true);
+    const revealed = el.querySelector('input[type=checkbox]') as HTMLInputElement;
+    expect(revealed.disabled).toBe(true); // the players would get the text that is saved
     button('Discard').click();
 
     fixture.componentRef.setInput('maySave', true);
@@ -191,6 +211,8 @@ describe('NoteWindow', () => {
     expect(el.querySelector('app-floating-window')?.textContent).toContain('Tomb');
 
     el.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
-    expect(changed).toEqual([{ revealed: true }]);
+    expect(changed).toEqual([
+      { revealed: true, title: 'Tomb', playerText: 'Dark', gmText: 'A ghoul' },
+    ]);
   });
 });
