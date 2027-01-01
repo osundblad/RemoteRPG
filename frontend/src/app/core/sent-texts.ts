@@ -208,6 +208,20 @@ export class SentTexts<T extends Unnamed> {
     }
   }
 
+  /** What was sent of a thing and not heard back, and what was there before, with those texts of ours. */
+  withOurs(key: string, ours: OwnTexts): OwnTexts {
+    const sent = Object.entries(this.texts.get(key)?.ours ?? {});
+    return {
+      ...ours,
+      ...Object.fromEntries(sent.map(([f, all]) => [f, [...all, ...(ours[f] ?? [])]])),
+    };
+  }
+
+  /** Whether a refusal may have been about a text of the thing; known once the board is loaded after it. */
+  isDoubted(key: string): boolean {
+    return Object.values(this.texts.get(key)?.sentAs ?? {}).some((at) => at <= this.refusedOf);
+  }
+
   /** The server refused something, maybe one of the texts sent so far, and said so. */
   refused(): void {
     this.refusedOf = this.count;

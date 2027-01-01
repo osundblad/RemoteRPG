@@ -1410,16 +1410,23 @@ export class BoardStore {
       return;
     }
     this.send(path, payload);
+    const pause = options.ms ?? THROTTLE_MS;
+    const resume = () => {
+      if (entry.hasPending && this.syncing && this.sentTexts.isDoubted(key)) {
+        entry.timer = setTimeout(resume, pause); // what waits may hold a refused text, as the load will tell
+        return;
+      }
+      this.throttles.delete(key);
+      if (entry.hasPending) {
+        this.throttle(path, entry.pending, options);
+      }
+    };
     const entry: Throttle = {
       path,
+      sent: payload,
       pending: undefined,
       hasPending: false,
-      timer: setTimeout(() => {
-        this.throttles.delete(key);
-        if (entry.hasPending) {
-          this.throttle(path, entry.pending, options);
-        }
-      }, options.ms ?? THROTTLE_MS),
+      timer: setTimeout(resume, pause),
     };
     this.throttles.set(key, entry);
   }
@@ -1510,7 +1517,8 @@ export class BoardStore {
     if (!typed || !thing) {
       return typed;
     }
-    const edit = withoutEmptied(typed.edit, typed.ours, thing, typed.of);
+    const ours = this.sentTexts.withOurs(key, typed.ours);
+    const edit = withoutEmptied(typed.edit, ours, thing, typed.of);
     return Object.keys(edit).length ? { ...typed, edit } : undefined;
   }
 
@@ -1635,18 +1643,26 @@ export class BoardStore {
 
   /**
    * What waits to be sent of things with a text that is not saved is not sent after all: the GM saves the text. But what
-   * shows the thing to fewer players is, with the texts as the board has them.
+   * shows the thing to fewer players is done at once to the thing as the board has it, so that the text saved next goes to them
+   * alone.
    */
   private dropWaiting(texts: readonly MissingText<EditOf<object>>[], board: BoardState): void {
     let dropped = false;
-    for (const { key, of } of texts) {
+    for (const { key, of, edit } of texts) {
       const entry = this.throttles.get(key);
       const thing = of.on(board);
       if (entry?.hasPending) {
-        const hiding = thing && hidingOf(entry.pending as object, thing);
-        entry.hasPending = !!hiding;
-        entry.pending = hiding;
-        dropped ||= !hiding;
+        const [change, sent] = [entry.pending as Fields, entry.sent as Fields];
+        const hiding = thing && hidingOf(change, sent, thing);
+        entry.hasPending = false;
+        entry.pending = undefined;
+        if (hiding) {
+          clearTimeout(entry.timer);
+          this.throttles.delete(key); // sent at once, before another GM changes the thing
+          of.save(hiding);
+        }
+        const done: Fields = { ...sent, ...edit, ...hiding };
+        dropped ||= !!thing && Object.keys(change).some((f) => !isSame(change[f], done[f]));
       }
     }
     if (dropped) {
@@ -1827,6 +1843,8 @@ export interface UntaggedStairs {
 interface Throttle {
   /** Where the values go. */
   path: string;
+  /** The latest value sent. */
+  readonly sent: unknown;
   /** The last value set since the latest send, when {@link hasPending}. */
   pending: unknown;
   hasPending: boolean;
@@ -1897,28 +1915,37 @@ function pickFrom(from: object, fields: object): object {
   return Object.fromEntries(Object.entries(from).filter(([field]) => field in fields));
 }
 
-/** Who sees a note or a handout, and the text they do not. */
+/** The fields of a message, by name. */
+type Fields = Readonly<Record<string, unknown>>;
+
+/** Who sees a note or a handout. */
 interface Audience {
   readonly revealed?: boolean;
   readonly toAll?: boolean;
   readonly players?: readonly string[] | null;
-  readonly gmText?: string | null;
 }
 
-/** The change of the thing with only what it does to who sees it, when that is fewer than now; otherwise nothing. */
-function hidingOf(change: object, thing: object): object | undefined {
-  const [next, now]: Audience[] = [change, thing];
-  const among = (id: string) => now.toAll || !!now.players?.includes(id);
-  const narrower =
-    !next.toAll &&
-    (next.players ?? []).every(among) &&
-    (now.toAll || (next.players ?? []).length < (now.players ?? []).length);
-  if (!now.revealed || (next.revealed && !narrower)) {
+/**
+ * What of the change shows the thing to fewer players than what was sent before it; otherwise nothing. It is taken from
+ * those who see it on the board by now, which may not have what was sent yet, and may have another GM's change.
+ */
+function hidingOf(change: Audience, sent: Audience, thing: Audience): Audience | undefined {
+  if (sent.revealed && !change.revealed) {
+    return { revealed: false };
+  }
+  const left = change.players ?? [];
+  const isNarrower =
+    !change.toAll && (sent.toAll || sent.players?.some((id) => !left.includes(id)));
+  if (!isNarrower) {
     return undefined;
   }
-  const { revealed, toAll, players } = next;
-  const audience = next.revealed ? { revealed, toAll, players } : { revealed };
-  return { ...change, ...pickFrom(thing, change), gmText: now.gmText ?? '', ...audience };
+  const players = thing.toAll ? left : left.filter((id) => thing.players?.includes(id));
+  return { revealed: !!thing.revealed, toAll: false, players };
+}
+
+/** Whether two values of a field of a message are the same. */
+function isSame(one: unknown, other: unknown): boolean {
+  return JSON.stringify(one) === JSON.stringify(other);
 }
 
 /** Whether one of the texts sent is in the thing. */

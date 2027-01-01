@@ -205,7 +205,8 @@ describe('HandoutCommands', () => {
   it.each([
     ['hidden', { revealed: false }, { revealed: false }],
     ['for fewer', { players: ['p1'] }, { revealed: true, players: ['p1'] }],
-    ['for others', { players: ['p3'] }, null],
+    ['for others', { players: ['p2', 'p3'] }, { revealed: true, players: ['p2'] }],
+    ['for more', { players: ['p1', 'p2', 'p3'] }, null],
     ['for all', { toAll: true }, null],
   ])('sends of what waits behind a refused text only that it is %s', async (_, change, sends) => {
     const shown = handout({ revealed: true, toAll: false, players: ['p1', 'p2'], imageId: null });

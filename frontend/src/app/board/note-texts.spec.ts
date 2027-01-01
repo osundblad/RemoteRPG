@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { Observable, of } from 'rxjs';
+import { Observable, of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { boardSession, campaignSnapshot } from '../../testing/board-session';
 import { NoteCommands } from '../core/commands/note-commands';
@@ -64,6 +64,7 @@ describe('The texts of a note window', () => {
         session.event({ type: 'NOTE_UPDATED', mapId: 'm1', note });
         draw();
       },
+      serve: (board: Observable<BoardSnapshot>) => (load = board),
       async dropped(text: string) {
         session.lose();
         vi.advanceTimersByTime(1000);
@@ -148,6 +149,43 @@ describe('The texts of a note window', () => {
       ['Old', false],
     ]);
     expect(el.querySelector('app-unsaved-text')).not.toBeNull();
+  });
+
+  it('are not shown to the players as one is saved right after the note was hidden', async () => {
+    const { el, draw, type, leave, refuse, updates } = await open('Old', true);
+    type('Too long');
+    leave();
+    el.querySelector<HTMLInputElement>('input[type=checkbox]')!.click();
+    refuse('Note text is too long');
+    await vi.advanceTimersByTimeAsync(0);
+    draw();
+    expect(el.querySelector<HTMLInputElement>('input[type=checkbox]')!.checked).toBe(false);
+    type('Shorter');
+    expect(updates().at(-1)).toMatchObject({ playerText: 'Old', revealed: false }); // at once
+    press(el, 'Save');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(updates().at(-1)).toMatchObject({ playerText: 'Shorter', revealed: false });
+    expect(updates().filter((u) => u.revealed && u.playerText === 'Shorter')).toEqual([]);
+  });
+
+  it('wait for the load after a refusal, and hiding is sent though the board has no reveal yet', async () => {
+    const { el, type, refuse, serve, updates } = await open('Old');
+    const load = new Subject<BoardSnapshot>();
+    const box = el.querySelector<HTMLInputElement>('input[type=checkbox]')!;
+    type('New');
+    box.click(); // revealed, with the text
+    box.click(); // and hidden again
+    serve(load);
+    refuse('A token cannot go there');
+    await vi.advanceTimersByTimeAsync(1500);
+    expect(updates().map((u) => u.revealed)).toEqual([true]);
+    load.next(saved('Old')); // overtook the reveal
+    load.complete();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(updates().map((u) => [u.playerText, u.revealed])).toEqual([
+      ['New', true],
+      ['Old', false],
+    ]);
   });
 
   it('are kept in the other field, on its way still, as the refused one is discarded', async () => {

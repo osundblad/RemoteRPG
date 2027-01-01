@@ -565,6 +565,22 @@ describe('NoteCommands', () => {
       expect(updates(sent)).toEqual([expect.objectContaining({ title: '' })]);
     });
 
+    it('stays empty when only an older name of this GM came back', async () => {
+      const { notes, sent, event } = await away(withNote({ title: 'Crypt' }));
+      for (const title of ['A', 'B', '']) {
+        notes.typeNote('n1', { title });
+        if (title) {
+          notes.leaveNote('n1');
+          vi.advanceTimersByTime(1000);
+        }
+      }
+      const [note] = withNote({ title: 'A' }).maps[0].notes;
+      event({ type: 'NOTE_UPDATED', mapId: 'm1', note });
+      sent.length = 0;
+      notes.leaveNote('n1');
+      expect(updates(sent)).toEqual([expect.objectContaining({ title: '' })]);
+    });
+
     it('tells of the text of a note whose deletion was lost too, and of none that is deleted', async () => {
       const { notes, reconnect, lose, serve, told } = await away(withNote({ playerText: 'A' }));
       notes.typeNote('n1', { playerText: 'The butler did it.' });
