@@ -1,3 +1,4 @@
+import { signal, WritableSignal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { provideBoardStore } from '../../testing/board-store';
 import { By } from '@angular/platform-browser';
@@ -23,6 +24,7 @@ describe('BoardNotes', () => {
   let typeNote: ReturnType<typeof vi.fn>;
   let leaveNote: ReturnType<typeof vi.fn>;
   let settleUnsaved: ReturnType<typeof vi.fn>;
+  let boardOfGm: WritableSignal<boolean>;
 
   beforeEach(() => {
     updateNote = vi.fn();
@@ -31,6 +33,7 @@ describe('BoardNotes', () => {
     typeNote = vi.fn();
     leaveNote = vi.fn();
     settleUnsaved = vi.fn();
+    boardOfGm = signal(true);
   });
 
   function create(notes: Note[] = [note('a', 'Altar'), note('b', 'Bridge', true)]) {
@@ -41,6 +44,7 @@ describe('BoardNotes', () => {
           unsavedOf: (id: string) => (id === 'b' ? { title: 'Brid' } : null),
           allSaved: (id: string) => id !== 'b',
           maySaveTexts: () => true,
+          boardOfGm,
         }),
       ],
     });
@@ -128,6 +132,18 @@ describe('BoardNotes', () => {
       [{ noteId: 'b', revealed: false }],
       [{ noteId: 'a', revealed: true }],
     ]);
+  });
+
+  it('shows no editor on the board of the players, until that of the GM is loaded', () => {
+    const { fixture, notesOf, windows } = create();
+    notesOf.open('a');
+    boardOfGm.set(false);
+    expect(windows()).toEqual([]);
+    fixture.componentRef.setInput('isGm', false); // the Player view has its readers
+    expect(windows()).toHaveLength(1);
+    fixture.componentRef.setInput('isGm', true);
+    boardOfGm.set(true);
+    expect(windows()).toHaveLength(1);
   });
 
   it('has the GM save what could not be saved, in the window of its note only', () => {

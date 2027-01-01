@@ -68,6 +68,7 @@ describe('BoardHandouts', () => {
       imageUrl: (id: string) => `/img/${id}`,
       openedHandouts: new Subject<Handout>(),
       maySaveTexts: () => true,
+      boardOfGm: signal(isGm),
       ...boardErrors(),
     };
     const commands = {
@@ -188,6 +189,18 @@ describe('BoardHandouts', () => {
       const [editor] = windows();
       expect(editor.handout().id).toBe(id);
       expect(editor.focusTitle()).toBe(true);
+    });
+
+    it('shows an editor anew as the board of the GM is loaded, with what it says there', () => {
+      const { fixture, manager, windows, store } = setup([handout('h1', 'Letter', { gmText: '' })]);
+      store.boardOfGm.set(false);
+      manager.open('h1');
+      expect(windows()).toEqual([]);
+      fixture.componentRef.setInput('handouts', [handout('h1', 'Letter', { gmText: 'Forged' })]);
+      store.boardOfGm.set(true);
+      windows();
+      const texts = (fixture.nativeElement as HTMLElement).querySelectorAll('textarea');
+      expect([...texts].map((t) => t.value)).toContain('Forged');
     });
 
     it('reveals no handout from the list with a text that is not saved, but hides it', () => {

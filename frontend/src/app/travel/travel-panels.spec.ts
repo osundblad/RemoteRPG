@@ -130,6 +130,7 @@ function setup(
   };
   const store = {
     maySaveTexts: () => true,
+    boardOfGm: signal(true),
     isGm: signal(true),
     me: signal({ participantId: 'p1', sessionId: 's1' }),
     board: signal<Partial<Record<'maps' | 'rests' | 'resources', unknown[]>>>({
@@ -412,6 +413,17 @@ describe('SiteWindows', () => {
     expect(travel.deleteSite).toHaveBeenCalledWith('cave');
     button('Close site')!.click();
     expect(travel.close).toHaveBeenCalledWith('cave');
+  });
+
+  it('shows no editor on the board of the players, until that of the GM is loaded', () => {
+    const { travel, store, show } = setup();
+    travel.openSites.set([cave]);
+    store.boardOfGm.set(false);
+    const { host, fixture } = show(SiteWindows);
+    expect(host.querySelector('app-site-window')).toBeNull();
+    store.boardOfGm.set(true);
+    fixture.detectChanges();
+    expect(host.querySelector('app-site-window')).not.toBeNull();
   });
 });
 

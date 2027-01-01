@@ -66,6 +66,9 @@ export class BoardNotes {
 
   /** The notes to show windows for: the open ids resolved against the notes, dropping any that are gone. */
   protected readonly openNotes = computed<Note[]>(() => {
+    if (this.isGm() && !this.store.boardOfGm()) {
+      return [];
+    }
     const notes = this.notes();
     return this.openIds()
       .map((id) => notes.find((n) => n.id === id))

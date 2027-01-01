@@ -175,6 +175,9 @@ export class BoardHandouts {
   private readonly placing = new Set<string>();
 
   protected readonly openHandouts = computed<Handout[]>(() => {
+    if (this.isGm() && !this.store.boardOfGm()) {
+      return [];
+    }
     const handouts = this.handouts();
     return this.openIds()
       .map((id) => handouts.find((h) => h.id === id))

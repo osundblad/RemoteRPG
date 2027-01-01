@@ -9,7 +9,7 @@ import { SiteWindow } from './site-window';
   selector: 'app-site-windows',
   imports: [SiteWindow],
   template: `
-    @for (site of travel.openSites(); track site.id; let i = $index) {
+    @for (site of sites(); track site.id; let i = $index) {
       <app-site-window
         [site]="site"
         [editable]="travel.mayChange()"
@@ -39,6 +39,9 @@ export class SiteWindows {
   protected readonly store = inject(BoardStore);
   protected readonly journey = inject(BoardJourney);
   protected readonly travel = inject(BoardTravel);
+  protected readonly sites = computed(() =>
+    this.travel.mayChange() && !this.store.boardOfGm() ? [] : this.travel.openSites(),
+  );
   /** The maps a site can lead to: all but the one it is on. */
   protected readonly maps = computed(() =>
     (this.store.board()?.maps ?? []).filter((map) => map.id !== this.store.activeMapId()),

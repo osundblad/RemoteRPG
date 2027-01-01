@@ -256,8 +256,12 @@ export class BoardStore {
   private readonly unsaved = signal<ReadonlyMap<string, Typed>>(new Map());
   /** The board is the one of this connection and this view, rather than one from before. */
   private readonly boardFresh = signal(false);
-  /** The board was loaded as the GM sees it, with the texts only for the GM. */
-  private boardOfGm = false;
+  private readonly loadedAsGm = signal(false);
+  /**
+   * The board was loaded as the GM sees it, with the texts only for the GM. Until it is, as the Player view is left,
+   * the GM's windows are not shown: on the players' board they would lack those texts.
+   */
+  readonly boardOfGm = this.loadedAsGm.asReadonly();
   /** Whether the GM's texts can be saved: the board here is the GM's, and as the server has it now. */
   readonly maySaveTexts = computed(
     () => this.connection() === 'connected' && this.seesAsGm() && this.boardFresh(),
@@ -829,6 +833,7 @@ export class BoardStore {
       return;
     }
     const generation = ++this.syncGeneration;
+    const asGm = this.seesAsGm();
     this.syncing = true;
     this.syncQueued = false; // this load starts after the asks so far, so it answers them
     this.savingTold = false;
@@ -854,7 +859,7 @@ export class BoardStore {
       }
       this.board.set(board);
       this.boardFresh.set(true);
-      this.boardOfGm = this.seesAsGm();
+      this.loadedAsGm.set(asGm);
       this.safetyChanged({ type: 'loaded', cards: snapshot.safetyCards ?? [] });
       this.savingLoaded(snapshot.unsavedSince ?? null);
       this.showOpening();
@@ -1380,7 +1385,7 @@ export class BoardStore {
     if (!this.maySaveTexts()) {
       this.saveTyped(key); // set aside: the click goes without it
     }
-    if (this.board() && !this.boardOfGm) {
+    if (this.board() && !this.boardOfGm()) {
       this.showError(NOT_LOADED);
       return;
     }
