@@ -827,6 +827,12 @@ public class BoardMessageController {
         publisher.publish(sessionId, travelMaps.saveSite(actor, sessionId, mapId, site));
     }
 
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/site/add")
+    public void addSite(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                        @Payload TravelSiteDto site, ParticipantPrincipal actor) {
+        publisher.publish(sessionId, travelMaps.addSite(actor, sessionId, mapId, site));
+    }
+
     @MessageMapping("/session/{sessionId}/map/{mapId}/travel/site/move")
     public void moveSite(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                          @Payload MoveSiteCommand cmd, ParticipantPrincipal actor) {

@@ -47,25 +47,28 @@ class RemovedSitesTests {
     }
 
     @Test
-    void whetherItWasHiddenIsKnownOnItsOwnMap() {
+    void oneNotHiddenIsShownAgain_whereExploredOnlyIfThePlayersKnewIt() {
+        UUID town = UUID.randomUUID();
+        removed.keep(mapId, site(town), true);
+
+        assertThat(removed.mayBeShownAgain(mapId, town, true)).isTrue();
+        assertThat(removed.mayBeShownAgain(mapId, town, false)).isTrue();
+        assertThat(removed.mayBeShownAgain(mapId, siteId, false)).isTrue();
+        assertThat(removed.mayBeShownAgain(mapId, siteId, true)).as("they did not know it").isFalse();
+    }
+
+    @Test
+    void oneHidden_orNotKnownHereAnyMore_isNeverShownAgain() {
         UUID secret = UUID.randomUUID();
         TravelSite cave = site(secret);
         cave.setHidden(true);
         removed.keep(mapId, cave, false);
 
-        assertThat(removed.wasHidden(mapId, secret)).isTrue();
-        assertThat(removed.wasHidden(mapId, siteId)).isFalse();
-        assertThat(removed.wasHidden(UUID.randomUUID(), secret)).isFalse();
-    }
-
-    @Test
-    void whetherThePlayersKnewItIsKnownOnItsOwnMap() {
-        UUID town = UUID.randomUUID();
-        removed.keep(mapId, site(town), true);
-
-        assertThat(removed.wasKnown(mapId, town)).isTrue();
-        assertThat(removed.wasKnown(mapId, siteId)).isFalse();
-        assertThat(removed.wasKnown(UUID.randomUUID(), town)).isFalse();
+        assertThat(removed.mayBeShownAgain(mapId, secret, false)).isFalse();
+        assertThat(removed.mayBeShownAgain(UUID.randomUUID(), siteId, false)).as("of another map").isFalse();
+        when(clock.instant()).thenReturn(START.plus(RemovedSites.KEEP).plusSeconds(1));
+        removed.sweep();
+        assertThat(removed.mayBeShownAgain(mapId, siteId, false)).as("too late").isFalse();
     }
 
     @Test
