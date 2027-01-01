@@ -17,7 +17,6 @@ import se.eris.rrpg.remoterpg.domain.ObjectFrame;
 import se.eris.rrpg.remoterpg.domain.StairsWay;
 import se.eris.rrpg.remoterpg.domain.Stroke;
 import se.eris.rrpg.remoterpg.domain.Token;
-import se.eris.rrpg.remoterpg.domain.TokenType;
 import se.eris.rrpg.remoterpg.domain.Wall;
 import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.Kind;
@@ -181,6 +180,12 @@ public class UndoStash {
                     && strokes.isEmpty() && addedStrokes.isEmpty() && walls.isEmpty() && addedWalls.isEmpty()
                     && handouts.isEmpty() && clocks.isEmpty() && stairsTaken == null
                     && stairsMade.isEmpty() && picture == null;
+        }
+
+        /** Whether it is PCs and NPCs, with their sheets, and nothing else of a map. */
+        boolean isOfTokensAlone() {
+            return !tokens.isEmpty() && objects.isEmpty() && floors.isEmpty() && notes.isEmpty() && strokes.isEmpty()
+                    && addedStrokes.isEmpty() && walls.isEmpty() && addedWalls.isEmpty() && !isAlone();
         }
 
         /** Whether it is undone on its own, so that nothing more is kept under its undo id. */
@@ -425,12 +430,12 @@ public class UndoStash {
         }
     }
 
-    /** The characters of the campaign's PCs that were deleted and may be put back still. */
-    @NonNull Set<UUID> pcs(UUID sessionId) {
+    /** The characters of those of the campaign's deleted tokens that are such, and may be put back still. */
+    @NonNull Set<UUID> characters(UUID sessionId, Predicate<Token> which) {
         Instant oldest = clock.instant().minus(keep);
         return byUndoId.values().stream()
                 .filter(kept -> kept.sessionId.equals(sessionId) && !kept.at.isBefore(oldest))
-                .flatMap(kept -> kept.tokens.stream()).filter(token -> token.getType() == TokenType.PC)
+                .flatMap(kept -> kept.tokens.stream()).filter(which)
                 .map(Token::getCharacterId).collect(Collectors.toSet());
     }
 

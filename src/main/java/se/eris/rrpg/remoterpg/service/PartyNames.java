@@ -25,7 +25,8 @@ import java.util.UUID;
  * What the PCs of a roll, a rest or a changed resource are called in the Dice log, which everybody in the campaign
  * reads. They may stand on a map the players were never shown: the map itself, or, for the party of a travel map, any
  * map with PCs of theirs ({@link TokenCache#pcsOn}). A PC that stands only there is called by its player ("Alice's PC",
- * or "A PC" without one), without its token's id, as nobody has been told more.
+ * or "A PC" without one), without its token's id, as nobody has been told more. An NPC of a party that the players do
+ * not see is left out, as they are not to know that there is one.
  */
 @Component
 class PartyNames {
@@ -40,8 +41,12 @@ class PartyNames {
         this.participants = participants;
     }
 
-    /** The PCs, rolled for or rested on the map, as the log has them, by name and with no results yet. */
-    @NonNull List<RollDto.PcRoll> inLog(GameMap map, List<TokenDto> pcs) {
+    /**
+     * The PCs, rolled for or rested on the map, and the NPCs who rested with them, as the log has them, by name and with
+     * no results yet.
+     */
+    @NonNull List<RollDto.PcRoll> inLog(GameMap map, List<TokenDto> rested) {
+        List<TokenDto> pcs = rested.stream().filter(token -> token.type() == TokenType.PC || sees(map, token)).toList();
         if (!map.isTravel() && map.isRevealed()) {
             return pcs.stream().map(PartyNames::asItIs).toList();
         }
@@ -49,12 +54,16 @@ class PartyNames {
         // A character with several tokens on a map is rolled for once for each: the id tells the lines apart
         Set<UUID> named = new HashSet<>();
         return pcs.stream()
-                .map(pc -> shown.containsKey(pc.characterId()) ? asItIs(shown.get(pc.characterId()))
+                .map(pc -> pc.type() == TokenType.NPC ? asItIs(pc) : shown.containsKey(pc.characterId()) ? asItIs(shown.get(pc.characterId()))
                         : byItsPlayer(pc.ownerParticipantId()))
                 .map(pc -> named.add(pc.tokenId()) ? pc
                         : new RollDto.PcRoll(UUID.randomUUID(), pc.name(), pc.results()))
                 .sorted(Comparator.comparing(RollDto.PcRoll::name, String.CASE_INSENSITIVE_ORDER))
                 .toList();
+    }
+
+    private static boolean sees(GameMap map, TokenDto npc) {
+        return map.isRevealed() && npc.revealed();
     }
 
     /** The PC whose token it is, for a line about it alone: as {@link #inLog} has it, with no results. */

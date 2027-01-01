@@ -25,9 +25,9 @@ import java.util.UUID;
  */
 record TravelKnowledge(Map<Integer, View> hexes, Map<UUID, TravelSiteDto> sites, Map<UUID, TravelPartyDto> parties) {
 
-    /** {@code owners}: whose the PCs in the parties are (see {@link PartyPlayers}). */
+    /** {@code people}: who is in the parties (see {@link PartyPlayers}). */
     static @NonNull TravelKnowledge of(TravelMap land, TravelGrid grid, Collection<Integer> hexes,
-                                       Collection<TravelSite> sites, Map<UUID, UUID> owners) {
+                                       Collection<TravelSite> sites, PartyPlayers.InParties people) {
         Map<Integer, View> known = new LinkedHashMap<>();
         for (int hex : hexes) {
             known.put(hex, View.of(land, grid, hex));
@@ -38,15 +38,15 @@ record TravelKnowledge(Map<Integer, View> hexes, Map<UUID, TravelSiteDto> sites,
                 knownSites.put(site.getId(), TravelSiteDto.from(site).forPlayers());
             }
         }
-        return new TravelKnowledge(known, knownSites, ofParties(land, owners).parties);
+        return new TravelKnowledge(known, knownSites, ofParties(land, people).parties);
     }
 
     /** What they know of the parties alone. */
-    static @NonNull TravelKnowledge ofParties(TravelMap land, Map<UUID, UUID> owners) {
+    static @NonNull TravelKnowledge ofParties(TravelMap land, PartyPlayers.InParties people) {
         Map<UUID, TravelPartyDto> known = new LinkedHashMap<>();
         for (TravelParty party : land.getParties()) {
             if (party.ofPlayers() || !party.hidden() && party.hex() != null && land.isExplored(party.hex())) {
-                known.put(party.id(), TravelPartyDto.forPlayers(party, owners));
+                known.put(party.id(), TravelPartyDto.forPlayers(party, people.players(), people.shown()));
             }
         }
         return new TravelKnowledge(Map.of(), Map.of(), known);

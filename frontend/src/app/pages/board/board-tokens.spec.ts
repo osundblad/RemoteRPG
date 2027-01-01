@@ -4,6 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MapState, Token } from '../../core/models';
 import { ELEVATION_SEND_MS, importableTokens, tokenUpdate } from './board-tokens';
 import { base, newNpc, setupBoardCommands as setup } from '../../../testing/board-commands';
+import { TravelCommands } from '../../core/commands/travel-commands';
+import { travelMap, travelParty } from '../../../testing/travel-map';
 import { NoticeService } from '../../ui/notices';
 import { hexAt, hexCenter } from '../../core/hexes';
 
@@ -33,6 +35,62 @@ describe('importableTokens', () => {
       map('c', [token('c1', 'Rat', 'rat'), token('c2', 'Rat', 'other rat')]),
     ];
     expect(importableTokens(maps, 'a').map((t) => t.id)).toEqual(['b1', 'c2']);
+  });
+});
+
+describe('those only kept in a party of a travel map', () => {
+  const orc: Token = { ...base, id: 'kept', label: 'Orc', characterId: 'orc' };
+  const patrol = travelParty({ id: 'p', kind: 'NPC', name: 'Orc patrol', members: ['orc', 'rat'] });
+  const travel = { ...travelMap(), parties: [travelParty(), patrol] };
+  const march = { id: 'march', name: 'The March', tokens: [orc], travel } as unknown as MapState;
+
+  it('are offered to other maps last, under their party', () => {
+    const rat = { ...base, id: 'rat', label: 'Rat', characterId: 'rat' };
+    const maps = [
+      { ...march, tokens: [{ ...rat, id: 'kept-rat' }, orc] },
+      { id: 'a', name: 'A', tokens: [] },
+      { id: 'mill', name: 'Old mill', tokens: [rat] },
+    ] as unknown as MapState[];
+    expect(importableTokens(maps, 'a').map(({ id, mapName }) => [id, mapName])).toEqual([
+      ['rat', 'Old mill'],
+      ['kept', 'Orc patrol, The March'],
+    ]);
+  });
+
+  it('are named as what is left when a token goes, or that the sheet goes too', () => {
+    const { tokens, undo, maps } = setup();
+    const told = () => undo.deleted.mock.lastCall![1];
+    const pip = maps()[0].tokens[0];
+    maps.update((all) => [
+      { ...all[0], name: 'Old mill', tokens: [{ ...pip, characterId: 'orc' }] },
+      { ...march, tokens: [orc, { ...orc, id: 'alone', label: 'Ogre', characterId: 'ogre' }] },
+    ]);
+    tokens.removeToken('pip');
+    expect(told()).toBe('Pip taken off Old mill. Still in Orc patrol');
+    tokens.removeToken('kept');
+    expect(told()).toBe('Orc taken out of Orc patrol. Still on Old mill');
+    tokens.removeToken('alone');
+    expect(told()).toBe('Ogre deleted, with its sheet');
+  });
+
+  it('are added there, numbered on, as one step and with no place', async () => {
+    const { tokens, undo, maps, store } = setup();
+    const addToParty = vi.spyOn(TestBed.inject(TravelCommands), 'addToParty').mockReturnValue();
+    maps.update((all) => [{ ...all[0], travel, tokens: [{ ...orc, label: 'Orc 4' }] }, all[1]]);
+    const added = await tokens.addToken({
+      ...{ ...newNpc, label: 'Orc', image: null },
+      ...{ count: 2, partyId: 'p' },
+    });
+    expect(added).toEqual(['Orc 5', 'Orc 6']);
+    expect(undo.adding).toHaveBeenCalledWith('m1', true);
+    expect(store.addToken).not.toHaveBeenCalled();
+    expect(addToParty.mock.calls).toEqual(
+      added.map((label) => [
+        ...['m1', 'p'],
+        expect.objectContaining({ type: 'NPC', label, x: 0, y: 0 }),
+        'r-token',
+      ]),
+    );
   });
 });
 
@@ -173,7 +231,10 @@ describe('BoardTokens', () => {
     await tokens.addToken({ ...newNpc, type: 'PC', label: 'Aria', image: null });
 
     // Each add is one step to undo, on the map they went onto, which each command's request id joins.
-    expect(undo.adding.mock.calls).toEqual([['m1'], ['m1']]);
+    expect(undo.adding.mock.calls).toEqual([
+      ['m1', false],
+      ['m1', false],
+    ]);
     expect(store.addToken.mock.calls.map(([, , requestId]) => requestId)).toEqual([
       'r-token',
       'r-token',
@@ -392,7 +453,11 @@ describe('BoardTokens', () => {
 
     const undoId = store.removeToken.mock.calls[0][1];
     expect(store.removeToken).toHaveBeenCalledWith('pip', undoId);
-    expect(undo.deleted).toHaveBeenCalledWith(undoId, 'Pip deleted', expect.any(Function));
+    expect(undo.deleted).toHaveBeenCalledWith(
+      undoId,
+      'Pip deleted, with its sheet',
+      expect.any(Function),
+    );
     undo.deleted.mock.calls[0][2]('again'); // redone
     expect(store.removeToken).toHaveBeenLastCalledWith('pip', 'again');
     expect(selection.selectedId()).toBeNull();

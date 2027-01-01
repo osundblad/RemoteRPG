@@ -12,7 +12,10 @@ import { durationText } from '../../core/game-time';
 import { imageSize, imageSizeFromUrl } from '../../core/commands/map-commands';
 import { moveHides, SiteTexts, TravelCommands } from '../../core/commands/travel-commands';
 import { hexCenter, isHexes } from '../../core/hexes';
+import { NUMBERED_ORDER } from '../../core/name-order';
+import { namesText } from '../../board/pc-arrival';
 import {
+  ImportableToken,
   MapState,
   TravelEncounter,
   Token,
@@ -30,7 +33,7 @@ import { HexFacts, hexFacts } from '../../travel/hex-facts';
 import { Land } from '../../travel/land';
 import { LandGrid } from '../../travel/land-grid';
 import { pictureOver } from '../../travel/paint-over';
-import { firstParty, partyById, partyOf } from '../../travel/parties';
+import { firstParty, partyById, partyOf, peopleIn } from '../../travel/parties';
 import {
   LARGE_MAP_BYTES,
   PicturePlace,
@@ -91,20 +94,41 @@ export class BoardTravel {
   /** Whether the GM has the Paint section open, where no hex is picked: its card would send the party off. */
   readonly painting = signal(false);
 
-  /** The PCs the players control, each character once, by name, wherever they stand, as far as the viewer knows. */
+  /** The PCs and NPCs kept in the parties of the travel map shown: its own tokens, which stand nowhere on it. */
+  readonly kept = computed<readonly Token[]>(() => {
+    const map = this.store.activeMap();
+    return map?.travel ? (map.tokens ?? []) : [];
+  });
+  /**
+   * The PCs in the parties, each character once, by name, as far as the viewer knows: those kept there, and those the
+   * players control, wherever they stand.
+   */
   readonly pcs = computed<Token[]>(() => {
     const characters = new Map<string, Token>();
-    for (const token of (this.store.board()?.maps ?? []).flatMap((map) => map.tokens ?? [])) {
-      if (token.type === 'PC' && token.ownerParticipantId) {
-        // The players are not told which tokens are the same character: theirs of one name are taken to be
-        const who = token.characterId ?? `${token.ownerParticipantId} ${token.label}`;
-        if (!characters.has(who)) {
-          characters.set(who, token);
-        }
+    const kept = this.kept();
+    const elsewhere = (this.store.board()?.maps ?? [])
+      .filter((map) => map.id !== this.store.activeMap()?.id || !map.travel)
+      .flatMap((map) => map.tokens ?? [])
+      .filter((token) => token.ownerParticipantId);
+    for (const token of [...kept, ...elsewhere].filter(({ type }) => type === 'PC')) {
+      // The players are not told which tokens are the same character: theirs of one name are taken to be
+      const { characterId, ownerParticipantId, label, id } = token;
+      const who = characterId ?? (ownerParticipantId ? `${ownerParticipantId} ${label}` : id);
+      if (!characters.has(who)) {
+        characters.set(who, token);
       }
     }
-    return [...characters.values()].sort((a, b) => a.label.localeCompare(b.label));
+    return [...characters.values()].sort(byLabel);
   });
+  /** Everybody in the parties, as far as the viewer knows: the PCs, and then the NPCs, each by name. */
+  readonly people = computed<Token[]>(() => [
+    ...this.pcs(),
+    ...this.kept()
+      .filter(({ type }) => type === 'NPC')
+      .sort(byLabel),
+  ]);
+  /** Those of them whose sheets the viewer may see: for the GM all, for a player their own PCs. */
+  readonly ownPeople = computed(() => (this.store.isGm() ? this.people() : this.ownPcs()));
   /** Those of the viewer: for the GM all of them. */
   readonly ownPcs = computed(() => {
     const me = this.store.isGm() ? null : this.store.me()?.participantId;
@@ -128,7 +152,7 @@ export class BoardTravel {
     const [own] = this.ownPcs();
     return (
       partyById(travel, this.selectedParty()) ??
-      (this.store.isGm() || !own ? firstParty(travel) : partyOf(travel, own))
+      (this.store.isGm() || !own ? firstParty(travel) : partyOf(travel, own, this.kept()))
     );
   });
   /** Whether there is more than one party, so that it has to be said which is meant. */
@@ -242,18 +266,87 @@ export class BoardTravel {
     this.selectParty(party.id);
   }
 
+  /** Who is in a party of the map shown: the PCs, and then the NPCs. */
+  peopleIn(party: TravelParty): Token[] {
+    const travel = this.travel();
+    return travel ? peopleIn(travel, party, this.people(), this.kept()) : [];
+  }
+
+  /** The other maps the PC or NPC stands on, by name, for the GM: none when it is only kept in its party. */
+  mapsOf({ characterId }: Token): string[] {
+    const shown = this.store.activeMapId();
+    return (this.store.board()?.maps ?? [])
+      .filter(
+        (map) =>
+          map.id !== shown &&
+          !!characterId &&
+          map.tokens?.some((t) => t.characterId === characterId),
+      )
+      .map(({ name }) => name);
+  }
+
+  /**
+   * GM: everybody who can be added to the party, or is in it already: those on other maps, under the first one's name,
+   * and those only kept in the parties here; no PCs for a party of NPCs.
+   */
+  addableTo(party: TravelParty): ImportableToken[] {
+    const travel = this.travel();
+    const board = this.store.board();
+    if (!travel || !board) {
+      return [];
+    }
+    const inParties = new Map(this.people().map((who) => [whose(who), who]));
+    const other = board.maps.filter((map) => map.id !== this.store.activeMapId());
+    const from = [
+      ...other.filter((map) => !map.travel),
+      ...other.filter((map) => map.travel),
+    ].flatMap((map) => (map.tokens ?? []).map((token) => ({ token, mapName: map.name })));
+    const here = this.kept().map((token) => ({ token, mapName: 'Only in the parties here' }));
+    const seen = new Set<string>();
+    return [...from, ...here]
+      .filter(({ token }) => token.type === 'NPC' || party.kind === 'PLAYERS')
+      .filter(({ token }) => !seen.has(whose(token)) && seen.add(whose(token)))
+      .map(({ token, mapName }) => {
+        const there = inParties.get(whose(token));
+        const now = there && partyOf(travel, there, this.kept());
+        const { id, label, type } = there ?? token;
+        return {
+          ...{ id, label, type, mapName },
+          ...(now?.id === party.id
+            ? { note: 'already here', here: true }
+            : now
+              ? { note: `in ${now.name}, moves here` }
+              : {}),
+        };
+      });
+  }
+
+  /** GM: has those picked of {@link addableTo} be in the party: who is in another here moves, and others come too. */
+  addFromMaps(party: TravelParty, tokenIds: readonly string[]): void {
+    const map = this.store.activeMap();
+    const moving = this.people().filter(({ id }) => tokenIds.includes(id));
+    const coming = tokenIds.filter((id) => !moving.some((who) => who.id === id));
+    if (moving.length) {
+      this.joinParty(moving, party);
+    }
+    if (map && coming.length) {
+      const requestId = this.undo.adding(map.id)('token');
+      this.commands.bringToParty(map.id, party.id, coming, requestId);
+    }
+  }
+
   /** GM: takes a party off the map; its PCs are in the first again. */
   removeParty(party: TravelParty): void {
     this.doStep({ does: 'remove-party', partyId: party.id }, `${party.name} deleted`);
   }
 
-  /** GM: a PC joins another party. */
-  joinParty(pc: Token, party: TravelParty): void {
-    if (pc.characterId) {
-      const { characterId } = pc;
+  /** GM: PCs or NPCs join another party. */
+  joinParty(who: readonly Token[], party: TravelParty): void {
+    const characterIds = who.flatMap(({ characterId }) => characterId ?? []);
+    if (characterIds.length) {
       this.doStep(
-        { does: 'join', characterId, partyId: party.id },
-        `${pc.label} joined ${party.name}`,
+        { does: 'join', moves: [{ characterIds, partyId: party.id }] },
+        `${namesText(who.map(({ label }) => label))} joined ${party.name}`,
       );
     }
   }
@@ -639,4 +732,9 @@ export class BoardTravel {
 /** Whose token it is: tokens of one character on several maps are the same. */
 export function whose(token: Token): string {
   return token.characterId ?? token.id;
+}
+
+/** As the PCs and NPCs are listed: Orc 2 before Orc 10. */
+function byLabel(a: Token, b: Token): number {
+  return NUMBERED_ORDER.compare(a.label, b.label);
 }

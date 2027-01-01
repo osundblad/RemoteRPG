@@ -375,8 +375,9 @@ or how hurt Total HP is); elsewhere on the PC/NPC, its whole card.
   to add all the NPCs with the name `Orc`.
 - **Copy PCs/NPCs from other maps (GM):** press **+ From map** (after **+ NPC**; grayed out when other maps have
   nothing to copy; press it again to close). The **Copy from other maps** box takes the place of the token details or
-  the add form: tick tokens that live on other maps and press **Copy to this map**. A token already on this map is not
-  offered again (a copy stays the same character as its original, even when either is renamed, and has its owner:
+  the add form: tick tokens under the map they live on, or a whole map at once, and press **Copy to this map**; with more
+  than ten, a field finds them by name. Those that are only in a party of a [travel map](#several-parties) are offered
+  last. A token already on this map is not offered again (a copy stays the same character as its original, even when either is renamed, and has its owner:
   giving one to a player gives them all). Copies keep the look, size, owner, picture and description of the original;
   copied NPCs start hidden from the players.
   Copied PCs go to the PCs placement area, or beside the party, as new ones do, and copied NPCs to the NPCs area.
@@ -2715,8 +2716,8 @@ cannot be changed later. With a map you have already, add it under **Paint over 
 and as many go down as its proportions give. If it has hexes of its own, count them across. A hex by its name on the tab
 marks a travel map. It starts hidden from the players, as other maps do, and counts among the campaign's 20.
 
-What belongs to a scene is not there: no PCs, NPCs, objects, walls, floors, drawings, notes, fights or light. Ping, the
-Ruler, Fit view, Handouts, Clocks, sheets and dice work as elsewhere.
+What belongs to a scene is not there: no objects, walls, floors, drawings, notes, fights or light, and PCs and NPCs are
+not on the land but [in its parties](#who-is-in-a-party). Ping, the Ruler, Fit view, Handouts, Clocks, sheets and dice work as elsewhere.
 
 **Travel** and **Paint**, on the left, stand in for **Play**, each with the **Ruler** and **Fit view**, which centers the whole
 map in the window. Drag the map with **Travel**, or with the hand in **Paint**, to move it about.
@@ -2793,7 +2794,7 @@ view** shows you the map as they see it.
 ![The same land as the players see it: only the explored hexes are there](help/travel-player.jpg)
 
 **Parties**, on the right, has the party's sheets and its **Rest**: the PCs that players control, on whichever map they
-stand. **Roll for all PCs** rolls for them too. In the Dice log, which everybody reads, a PC that stands only on maps you have
+stand, and whoever else you [add to it](#who-is-in-a-party). **Roll for all PCs** rolls for them too. In the Dice log, which everybody reads, a PC that stands only on maps you have
 not shown the players is called by its player, such as "Alice's PC". Map files and campaign downloads take the land and its sites along; a map file leaves out what is explored and
 where the party is.
 
@@ -2803,7 +2804,7 @@ The party on a [travel map](#travel-maps) may split up. The first party has ever
 the right, lists them, and there the GM makes another:
 
 - **+ Party** asks for its name and which PCs are in it. It starts in the hex of the first party. To move a PC later,
-  pick another party beside its name; the trash can takes a party off the map, and its PCs are in the first again.
+  pick another party beside its name; the trash can takes a party off the map, and whoever is in it is in the first again.
 - **Click a party** to select it, or press **Select** on the card of its hex. The selected one is ringed on the map: it is
   the one that travels, rests, and goes where you press **Place ... here**. Meeting something, **Take everyone there** and
   **Back to the journey** are about the party on its way too.
@@ -2818,6 +2819,28 @@ the right, lists them, and there the GM makes another:
 eye, and only in a hex they have explored.
 
 Adding, moving, waiting and deleting can all be undone. A map has at most 20 parties.
+
+### Who is in a party
+
+A PC that a player controls is in a party by itself. The GM adds anybody else: a guide, a hired guard, a PC whose player
+is away, or the orcs of a patrol. Click the party in **Parties** and press **+ Add**:
+
+- **+ From map** has PCs and NPCs of your other maps come along: tick them, or a whole map at once, and press **Add**. They
+  are the same characters, with the same sheets and hit points, and also stay on their maps. Those in another party of
+  this map move here.
+- **+ PC** and **+ NPC** make new ones, with a picture, a **Count** and a form to roll as on any map, and **+ From file** reads
+  a sheet file. They are on no map until you copy them to one with its own **+ From map**.
+
+A party of NPCs takes only NPCs. A party holds at most 50, besides the PCs that players control.
+
+- **Click a name** to open the sheet. The row has the hit points where the campaign keeps them, and a drop for who is hurt.
+  The pencil changes the name, picture and the like, and for an NPC the party too.
+- **The ×** takes somebody out of the party who is on another map as well, and stays there. Somebody who is on no other map has
+  a trash can instead, which deletes them with their sheet. Both can be undone. Deleting a party of NPCs deletes those who
+  are only in it.
+- **What the players see:** the PCs of the players' parties, and an NPC there once you open its eye. They are never told who is
+  in a party of NPCs, nor how many, even when they see its marker.
+- **Rest** is for everybody in a players' party, the NPCs too. **Roll for all PCs** is for its PCs.
 
 ### Encounters while traveling (GM)
 

@@ -252,7 +252,7 @@ class TravelExploringTests {
             BoardEvent event = look(" The company ", wagon);
 
             assertThat(heard(event).parties().getFirst()).isEqualTo(new TravelPartyDto(travelId, TravelPartyKind.PLAYERS, null,
-                    "The company", wagon, false, null, List.of(), List.of()));
+                    "The company", wagon, false, null, List.of(), List.of(), List.of()));
             assertThat(land(player).parties().getFirst()).isEqualTo(heard(event).parties().getFirst());
             assertThat(references.all(sessionId).get(wagon)).singleElement().satisfies(use -> {
                 assertThat(use.kind()).isEqualTo(PictureUse.Kind.PARTY);
@@ -672,7 +672,7 @@ class TravelExploringTests {
 
     /** The first party of a map as the GM has it before it is placed. */
     private static TravelPartyDto unplaced(UUID mapId) {
-        return new TravelPartyDto(mapId, TravelPartyKind.PLAYERS, null, "The party", null, false, 0L, List.of(), null);
+        return new TravelPartyDto(mapId, TravelPartyKind.PLAYERS, null, "The party", null, false, 0L, List.of());
     }
 
     private static TravelSiteDto site(int hex, boolean hidden, UUID localMapId) {

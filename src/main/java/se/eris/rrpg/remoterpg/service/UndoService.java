@@ -35,7 +35,9 @@ import se.eris.rrpg.remoterpg.security.ParticipantPrincipal;
 import se.eris.rrpg.remoterpg.store.PlayState;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -72,6 +74,7 @@ public class UndoService {
     private final StairsTags tags;
     /** Whose the PCs in the parties of the travel maps are. */
     private final PartyPlayers partyPlayers;
+    private final TravelParties travelParties;
 
     public UndoService(BoardAccess access, TokenRepository tokens, StrokeRepository strokes,
                        WallRepository walls, NoteRepository notes,
@@ -79,8 +82,10 @@ public class UndoService {
                        CharacterSheets sheets,
                        CampaignStateRepository states, ParticipantRepository participants, UndoStash undo,
                        TokenCache tokenCache, PlayState state, MapRoom room, HandoutCommands handouts,
-                       ClockCommands clocks, StairsCommands stairs, StairsTags tags, PartyPlayers partyPlayers) {
+                       ClockCommands clocks, StairsCommands stairs, StairsTags tags, PartyPlayers partyPlayers,
+                       TravelParties travelParties) {
         this.partyPlayers = partyPlayers;
+        this.travelParties = travelParties;
         this.stairs = stairs;
         this.tags = tags;
         this.tokenCache = tokenCache;
@@ -136,9 +141,14 @@ public class UndoService {
             return events;
         }
         requireMayPutBack(actor, sessionId, kept);
-        Back back = whatComesBack(kept);
+        GameMap map = access.anyMapFor(actor, sessionId, mapId);
+        Back back = whatComesBack(map, kept);
         requireRoomFor(actor, sessionId, mapId, back);
         forgetOnceSaved(cmd.undoId(), kept);
+        if (!back.tokens().isEmpty() && map.isTravel()) {
+            travelParties.requireRoomAgain(map, back.tokens());
+            partyPlayers.hideAmongNpcs(map, back.tokens());
+        }
         Runnable partyNews = partyPlayers.news(sessionId, back.tokens());
         List<BoardEvent> events = putBack(sessionId, mapId, kept, back);
         partyNews.run();
@@ -164,6 +174,10 @@ public class UndoService {
     /** Refuses the undo when the actor may no longer see its map or make such changes on it. */
     private void requireMayPutBack(ParticipantPrincipal actor, UUID sessionId, UndoStash.Deleted kept) {
         UUID mapId = kept.mapId();
+        if (actor.isGm() && kept.isOfTokensAlone()) {
+            access.gmAnyMap(actor, sessionId, mapId); // also who was in the parties of a travel map
+            return;
+        }
         access.mapFor(actor, sessionId, mapId);
         if (!kept.objects.isEmpty() || !kept.floors.isEmpty() || !kept.notes.isEmpty() || !kept.walls.isEmpty()
                 || kept.picture != null) {
@@ -178,11 +192,11 @@ public class UndoService {
      * What of the kept deletion comes back. A piece of a drawing or wall that was itself erased by the same deletion
      * stays gone: what it was cut from comes back. What another campaign has is none of this one's.
      */
-    private @NonNull Back whatComesBack(UndoStash.Deleted kept) {
+    private @NonNull Back whatComesBack(GameMap map, UndoStash.Deleted kept) {
         UUID mapId = kept.mapId();
         UUID sessionId = kept.sessionId;
         return new Back(
-                tokens.stillGone(sessionId, kept.tokens),
+                tokensComingBack(map, kept),
                 objects.stillGone(sessionId, kept.objects),
                 floors.stillGone(sessionId, kept.floors),
                 notes.stillGone(sessionId, kept.notes),
@@ -194,6 +208,21 @@ public class UndoService {
                         .filter(st -> !kept.addedStrokes.contains(st.getId())).toList()),
                 kept.addedStrokes.stream().map(id -> strokes.findByIdAndMapId(id, mapId)).flatMap(Optional::stream)
                         .toList());
+    }
+
+    /**
+     * The kept tokens that are still gone. In the parties of a travel map each character is there once: one that was
+     * added again meanwhile does not come back beside that, and of one deleted twice under the same id the last does.
+     */
+    private @NonNull List<Token> tokensComingBack(GameMap map, UndoStash.Deleted kept) {
+        List<Token> gone = tokens.stillGone(kept.sessionId, kept.tokens);
+        if (gone.isEmpty() || !map.isTravel()) {
+            return gone;
+        }
+        Map<UUID, Token> byCharacter = new LinkedHashMap<>();
+        gone.forEach(token -> byCharacter.put(token.getCharacterId(), token));
+        tokens.findByMapIdOrderByCreatedAt(map.getId()).forEach(token -> byCharacter.remove(token.getCharacterId()));
+        return List.copyOf(byCharacter.values());
     }
 
     /**

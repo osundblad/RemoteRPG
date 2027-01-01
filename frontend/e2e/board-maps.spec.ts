@@ -1028,6 +1028,84 @@ test('the party splits up, each part with its own time, and NPCs are shown only 
   await expect.poll(async () => (await partiesOf(player)).length).toBe(3);
 });
 
+test('NPCs of another map join the parties, and the players are told of one only when its eye is opened', async ({
+  browser,
+}) => {
+  const gm = await (await browser.newContext()).newPage();
+  await gm.goto('/');
+  await createGame(gm, 'The Company');
+  await expectConnected(gm);
+  await dismissGettingStarted(gm);
+  const code = await joinCodeOf(gm);
+  await gm.keyboard.press('Escape');
+  await gm.getByRole('button', { name: 'New NPC' }).click();
+  for (const name of ['Guide', 'Orc']) {
+    await gm.getByLabel('Name', { exact: true }).fill(name);
+    await gm.getByRole('button', { name: 'Add to board' }).click();
+    await expect.poll(async () => JSON.stringify((await snapshotOf(gm)).maps[0])).toContain(name);
+  }
+  await gm.getByRole('button', { name: 'Add map' }).click();
+  await gm.getByRole('menuitem', { name: 'Travel map...' }).click();
+  await gm
+    .locator('app-new-travel-map-dialog')
+    .getByLabel('Name', { exact: true })
+    .fill('The land');
+  await gm.getByRole('button', { name: 'Make map' }).click();
+  await expect(gm.getByRole('radiogroup', { name: 'How to paint' })).toBeVisible();
+  await gm.getByRole('button', { name: 'Show The land to players' }).click();
+  const player = await (await browser.newContext()).newPage();
+  await player.goto(`/#/join/${code}`);
+  await joinAs(player, 'Alice');
+  await expectConnected(player);
+  const parties = gm.locator('app-parties-panel');
+  const keptBy = async (page: Page) =>
+    (await snapshotOf(page)).maps
+      .filter((m: { travel?: unknown }) => m.travel)
+      .flatMap((m: { tokens: { label: string }[] }) => m.tokens.map(({ label }) => label));
+
+  // The guide of the first map comes along, hidden from the players as it is there.
+  await show(gm, 'Parties');
+  await parties.getByRole('button', { name: 'Add to The party' }).click();
+  await parties.getByRole('checkbox', { name: 'Guide (NPC)' }).check();
+  await parties.getByRole('button', { name: 'Add 1' }).click();
+  await expect.poll(() => keptBy(gm)).toEqual(['Guide']);
+  await expect(parties.getByRole('checkbox', { name: 'Guide (NPC)' })).toBeDisabled();
+  expect(await keptBy(player)).toEqual([]);
+  await parties.getByRole('button', { name: 'Show Guide' }).click();
+  await expect.poll(() => keptBy(player)).toEqual(['Guide']);
+  await player.getByRole('tab', { name: 'The land' }).click();
+  await show(player, 'Parties');
+  await expect(player.locator('app-parties-panel').getByText('Guide')).toBeVisible();
+
+  // Those of a patrol are never told of, whether they come from another map or are made there.
+  await gm.getByRole('button', { name: '+ NPC party' }).click();
+  await gm.getByRole('form', { name: 'New party' }).getByLabel('Name').fill('Patrol');
+  await gm.getByRole('form', { name: 'New party' }).getByRole('button', { name: 'Add' }).click();
+  await parties.getByRole('button', { name: 'Add to Patrol' }).click();
+  await parties.getByRole('checkbox', { name: 'Orc (NPC)' }).check();
+  await parties.getByRole('button', { name: 'Add 1' }).click();
+  await expect.poll(() => keptBy(gm)).toEqual(['Guide', 'Orc']);
+  await parties.getByRole('button', { name: 'New NPC' }).click();
+  await parties.getByLabel('Name', { exact: true }).fill('Ogre');
+  await parties.getByLabel('Count').fill('2');
+  await parties.getByRole('button', { name: 'Add to Patrol', exact: true }).last().click();
+  await expect.poll(async () => (await keptBy(gm)).length).toBe(4);
+  await gm.getByRole('button', { name: 'Stop hiding Patrol' }).click();
+  const told = JSON.stringify(await snapshotOf(player));
+  expect(told).not.toContain('Orc');
+  expect(told).not.toContain('Ogre');
+
+  // Taken out, the orc stays on its own map; undone, it is in the patrol again.
+  await parties.getByRole('button', { name: 'Take Orc out of Patrol' }).click();
+  await expect.poll(async () => (await keptBy(gm)).length).toBe(3);
+  await gm
+    .locator('app-notice-card')
+    .filter({ hasText: 'Orc taken out of Patrol. Still on' })
+    .getByRole('button', { name: 'Undo' })
+    .click();
+  await expect.poll(async () => (await keptBy(gm)).length).toBe(4);
+});
+
 test('the GM paints a land over a picture the players are never told of, with a road on the bank of a river and a site at its mouth', async ({
   browser,
 }) => {

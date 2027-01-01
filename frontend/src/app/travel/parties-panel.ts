@@ -1,25 +1,55 @@
-import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
+import {
+  afterNextRender,
+  Component,
+  computed,
+  effect,
+  ElementRef,
+  inject,
+  Injector,
+  linkedSignal,
+  signal,
+  untracked,
+} from '@angular/core';
 import { ImageSelector } from '../board/image-selector';
+import { AddButtons } from '../board/panels/add-buttons';
+import { AddTokenPanel, NewTokenStart } from '../board/panels/add-token-panel';
+import { LIST_FILTER_FROM } from '../board/panels/entity-row-styles';
+import { FromMapForm } from '../board/panels/from-map-form';
 import { offeredRests, RestButton } from '../board/panels/rest-button';
+import { SelectedTokenPanel } from '../board/panels/selected-token-panel';
+import { THUMBNAIL_SIZE } from '../core/api-urls';
+import { hasTool } from '../core/board-tools';
+import { playersMayAdd } from '../core/player-rules';
 import { BoardStore } from '../core/board.store';
 import { durationText } from '../core/game-time';
 import { LimitsService } from '../core/limits';
-import type { Token, TravelParty, TravelPartyKind } from '../core/models';
+import type { Token, TokenType, TravelParty, TravelPartyKind } from '../core/models';
 import { BoardActions } from '../pages/board/board-actions';
 import { BoardTravel } from '../pages/board/board-travel';
 import { valueOf } from '../ui/dom-events';
 import { Icon } from '../ui/icon';
-import { MAX_PARTIES, partyOf, pcsIn, playerParties } from './parties';
+import { NoticeService } from '../ui/notices';
+import { MAX_PARTIES, partyOf, playerParties } from './parties';
 
 /**
- * The Parties section of a travel map, in the place PCs/NPCs have on other maps: each party with its PCs, whose sheets
- * open with a click. For the GM a click on a party selects it, to travel, rest and be placed, and here its name,
+ * The Parties section of a travel map, in the place PCs/NPCs have on other maps: each party with its PCs and NPCs, whose
+ * sheets open with a click; for the GM those of the selected one, where they are added, edited and taken out, and a line
+ * for each of the others. For the GM a click on a party selects it, to travel, rest and be placed, and here its name,
  * picture and PCs are changed, new parties are made, those behind the in-game time wait for it, and NPCs are shown to
  * the players or hidden. With one party alone there is nothing to select.
  */
 @Component({
   selector: 'app-parties-panel',
-  imports: [Icon, ImageSelector, RestButton],
+  imports: [
+    AddButtons,
+    AddTokenPanel,
+    FromMapForm,
+    Icon,
+    ImageSelector,
+    RestButton,
+    SelectedTokenPanel,
+  ],
+  host: { '(keydown.escape)': 'escape()' },
   template: `
     <ul class="plain-list" aria-label="Parties on this map">
       @for (party of parties(); track party.id) {
@@ -75,11 +105,7 @@ import { MAX_PARTIES, partyOf, pcsIn, playerParties } from './parties';
                   type="button"
                   class="trash"
                   [attr.aria-label]="'Delete ' + party.name"
-                  [title]="
-                    party.kind === 'NPC'
-                      ? 'Take it off the map'
-                      : 'Take the party off the map; its PCs are in ' + parties()[0].name + ' again'
-                  "
+                  [title]="deleteTitle(party)"
                   (click)="travel.removeParty(party)"
                 >
                   <app-icon name="trash" [size]="16" />
@@ -127,45 +153,205 @@ import { MAX_PARTIES, partyOf, pcsIn, playerParties } from './parties';
               }
             </span>
           }
-          @for (pc of pcsOf(party); track pc.id) {
-            <div class="pc">
-              <span class="dot" [style.background]="pc.color"></span>
-              @if (own(pc)) {
-                <button
-                  type="button"
-                  class="small sheet ellipsis"
-                  title="Open the sheet"
-                  (click)="actions.openSheetWindow(pc.id)"
-                >
-                  {{ pc.label }}
-                </button>
-              } @else {
-                <span class="sheet ellipsis">{{ pc.label }}</span>
-              }
-              @if (travel.mayChange() && pc.characterId && players().length > 1) {
-                <select
-                  [attr.aria-label]="'The party ' + pc.label + ' is in'"
-                  title="Join another party"
-                  (change)="join(pc, valueOf($event))"
-                >
-                  @for (other of players(); track other.id) {
-                    <option [value]="other.id" [selected]="other.id === party.id">
-                      {{ other.name }}
-                    </option>
-                  }
-                </select>
-              }
-            </div>
-          } @empty {
-            @if (party.kind === 'PLAYERS') {
-              <span class="hint">No PCs that players control.</span>
+          @let people = peopleOf(party);
+          @if (!travel.isGm() || selected) {
+            @if (people.length > filterFrom) {
+              <input
+                type="search"
+                [attr.aria-label]="'Find in ' + party.name"
+                placeholder="Find by name"
+                [value]="filter()"
+                (input)="filter.set(valueOf($event))"
+              />
             }
+            @for (who of found(people); track who.id) {
+              <div class="person" [class.hidden-person]="hiddenFromPlayers(who, party)">
+                @if (who.imageId) {
+                  <img
+                    class="picture"
+                    [src]="actions.imageUrl(who.imageId, thumbnailSize)"
+                    alt=""
+                  />
+                } @else {
+                  <span class="dot" [style.background]="who.color"></span>
+                }
+                @if (who.type === 'NPC') {
+                  <app-icon name="npc" [size]="14" />
+                }
+                @if (own(who)) {
+                  <button
+                    type="button"
+                    class="small sheet ellipsis"
+                    title="Open the sheet"
+                    (click)="actions.openSheetWindow(who.id)"
+                  >
+                    {{ who.label }}
+                  </button>
+                } @else {
+                  <span class="sheet ellipsis">{{ who.label }}</span>
+                }
+                @if (woundsShown() && who.wounds?.length) {
+                  <span
+                    class="wounds"
+                    role="img"
+                    [class.down]="isDown(who)"
+                    [attr.aria-label]="isDown(who) ? 'Badly wounded' : 'Wounded'"
+                  >
+                    <app-icon
+                      [name]="isDown(who) ? 'blood-drop-full' : 'state-bleeding'"
+                      [size]="12"
+                    />
+                  </span>
+                }
+                @if (hitPointsOf(who); as hp) {
+                  <span class="hp">HP {{ hp.current }}/{{ hp.max }}</span>
+                }
+                @if (
+                  travel.mayChange() && who.type === 'PC' && who.characterId && players().length > 1
+                ) {
+                  <select
+                    [attr.aria-label]="'The party ' + who.label + ' is in'"
+                    title="Join another party"
+                    (change)="join(who, valueOf($event))"
+                  >
+                    @for (other of players(); track other.id) {
+                      <option [value]="other.id" [selected]="other.id === party.id">
+                        {{ other.name }}
+                      </option>
+                    }
+                  </select>
+                }
+                @if (travel.mayChange() && who.type === 'NPC' && party.kind === 'PLAYERS') {
+                  <button
+                    type="button"
+                    class="action"
+                    [attr.aria-label]="(who.revealed ? 'Hide ' : 'Show ') + who.label"
+                    [title]="
+                      who.revealed
+                        ? 'The players see it in their party. Click to hide it'
+                        : 'Hidden from players. Click to show it in their party'
+                    "
+                    (click)="actions.setTokenRevealed(who.id, !who.revealed)"
+                  >
+                    <app-icon [name]="who.revealed ? 'eye' : 'eye-off'" [size]="14" />
+                  </button>
+                }
+                @if (mayEdit(who)) {
+                  <button
+                    type="button"
+                    class="action extra"
+                    [attr.aria-label]="'Edit ' + who.label"
+                    [attr.aria-expanded]="editingPerson() === who.id"
+                    title="Its name, look and more"
+                    (click)="editingPerson.set(editingPerson() === who.id ? null : who.id)"
+                  >
+                    <app-icon name="edit" [size]="14" />
+                  </button>
+                }
+                @if (takingOut(who, party); as way) {
+                  <button
+                    type="button"
+                    [class]="way.deletes ? 'trash extra' : 'action extra'"
+                    [attr.aria-label]="way.label"
+                    [title]="way.title"
+                    (click)="actions.removeToken(who.id)"
+                  >
+                    @if (way.deletes) {
+                      <app-icon name="trash" [size]="16" />
+                    } @else {
+                      <span class="cross" aria-hidden="true">×</span>
+                    }
+                  </button>
+                }
+              </div>
+              @if (editingPerson() === who.id && mayEdit(who)) {
+                @if (who.type === 'NPC' && travel.mayChange()) {
+                  <label class="field"
+                    >Party
+                    <select (change)="join(who, valueOf($event))">
+                      @for (other of parties(); track other.id) {
+                        <option [value]="other.id" [selected]="other.id === party.id">
+                          {{ other.name }}
+                        </option>
+                      }
+                    </select>
+                  </label>
+                }
+                <app-selected-token-panel
+                  [token]="who"
+                  [players]="participants()"
+                  [isGm]="travel.isGm()"
+                  [editing]="true"
+                  [inParty]="true"
+                  [paused]="!travel.isGm() && !!board()?.settings?.playersFrozen"
+                  (done)="editingPerson.set(null)"
+                />
+              }
+            } @empty {
+              @if (people.length) {
+                <span class="hint">Nobody matches that.</span>
+              } @else if (travel.mayChange()) {
+                <span class="hint">Nobody in it yet. + Add brings in PCs and NPCs.</span>
+              } @else if (party.kind === 'PLAYERS') {
+                <span class="hint">No PCs that players control.</span>
+              }
+            }
+            @if (!travel.isGm() && mayAddOnMaps() && party.id === travel.party()?.id) {
+              <span class="hint">The GM adds PCs to the party.</span>
+            }
+            @if (travel.mayChange()) {
+              <button
+                type="button"
+                class="small add"
+                [attr.aria-label]="'Add to ' + party.name"
+                [attr.aria-expanded]="addingTo() === party.id"
+                (click)="toggleAdd(party)"
+              >
+                + Add
+              </button>
+              @if (addingTo() === party.id) {
+                <div class="adding">
+                  <app-add-buttons
+                    [types]="party.kind === 'NPC' ? ['NPC'] : ['PC', 'NPC']"
+                    [offerCopy]="true"
+                    [canCopy]="canBring()"
+                    [copyTitle]="'Have PCs and NPCs of other maps be in ' + party.name + ' too'"
+                    [active]="addStart()?.mode ?? null"
+                    (picked)="addStart.set({ mode: $event })"
+                    (filePicked)="addStart.set({ mode: 'IMPORT', file: $event })"
+                  />
+                  @if (addStart(); as start) {
+                    @if (start.mode === 'COPY') {
+                      <app-from-map-form
+                        [people]="addable()"
+                        [heading]="'Add to ' + party.name"
+                        [hint]="bringHint(party)"
+                        action="Add"
+                        [counts]="true"
+                        (picked)="bring(party, $event)"
+                      />
+                    } @else {
+                      <app-add-token-panel
+                        [isGm]="true"
+                        [players]="participants()"
+                        [start]="start"
+                        [party]="party"
+                        (canceled)="closeAdd(party)"
+                      />
+                    }
+                  }
+                </div>
+              }
+            }
+          } @else {
+            <span class="hint">{{ summaryOf(people) }}</span>
           }
           @if (selected && party.kind === 'PLAYERS' && restMap(); as mapId) {
             <app-rest-button
               [rests]="board()?.rests ?? []"
               [resources]="board()?.resources ?? []"
               [pcs]="namesOf(party)"
+              [partyName]="party.name"
               [mapId]="mapId"
               [partyId]="party.id"
               [time]="board()?.settings?.time ?? null"
@@ -268,7 +454,7 @@ import { MAX_PARTIES, partyOf, pcsIn, playerParties } from './parties';
       color: var(--muted);
     }
     .head,
-    .pc,
+    .person,
     .behind {
       display: flex;
       align-items: center;
@@ -295,7 +481,7 @@ import { MAX_PARTIES, partyOf, pcsIn, playerParties } from './parties';
       justify-content: space-between;
       color: var(--warning);
     }
-    .pc select {
+    .person select {
       flex: 0 1 6rem;
       min-width: 0;
     }
@@ -303,6 +489,46 @@ import { MAX_PARTIES, partyOf, pcsIn, playerParties } from './parties';
       width: 0.7em;
       height: 0.7em;
       border-radius: 50%;
+    }
+    .picture {
+      flex: none;
+      width: 1.5em;
+      height: 1.5em;
+      border-radius: 50%;
+      object-fit: cover;
+    }
+    .hidden-person .sheet {
+      color: var(--muted);
+    }
+    .hp {
+      flex: none;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .wounds {
+      display: inline-flex;
+      color: var(--hurt);
+    }
+    .wounds.down {
+      color: var(--error-strong);
+    }
+    /* What is used now and then shows on the row pointed at, or that has the focus; on a touch screen always. */
+    @media (hover: hover) {
+      .person:not(:hover, :focus-within) .extra:not([aria-expanded='true']) {
+        opacity: 0;
+      }
+    }
+    .cross {
+      font-size: 1.1em;
+      line-height: 1;
+    }
+    .add {
+      align-self: flex-start;
+    }
+    .adding {
+      display: flex;
+      flex-direction: column;
+      gap: var(--space-sm);
     }
     /* Small and without a box, to fit the row; the trashcan keeps the colors of every trashcan. */
     .action,
@@ -342,6 +568,7 @@ import { MAX_PARTIES, partyOf, pcsIn, playerParties } from './parties';
 })
 export class PartiesPanel {
   private readonly store = inject(BoardStore);
+  private readonly notices = inject(NoticeService);
   protected readonly travel = inject(BoardTravel);
   protected readonly actions = inject(BoardActions);
   protected readonly limits = inject(LimitsService).limits;
@@ -387,23 +614,195 @@ export class PartiesPanel {
     return this.travel.mayChange() && offered ? this.store.activeMapId() : null;
   });
 
-  protected pcsOf(party: TravelParty): Token[] {
-    return pcsIn(this.travel.travel()!, party, this.travel.pcs());
+  protected readonly filterFrom = LIST_FILTER_FROM;
+  /**
+   * Which party of which map is selected. A computed of its own, so that what belongs to it (the filter, the open form)
+   * lasts while that party changes, as it does with everybody added.
+   */
+  private readonly selected = computed(
+    () => `${this.store.activeMapId()} ${this.travel.party()?.id}`,
+  );
+  protected readonly filter = linkedSignal<string, string>({
+    source: this.selected,
+    computation: () => '',
+  });
+  protected readonly thumbnailSize = THUMBNAIL_SIZE;
+  /** The PC or NPC whose editor is open; null for none. */
+  protected readonly editingPerson = signal<string | null>(null);
+  /** The party that somebody is being added to, which is the selected one, and how; null for none. */
+  protected readonly addingTo = linkedSignal<string, string | null>({
+    source: this.selected,
+    computation: () => null,
+  });
+  protected readonly addStart = signal<NewTokenStart | null>(null);
+  /** Who can come to the party selected from other maps and parties, and who is there already. */
+  protected readonly addable = computed(() => {
+    const party = this.travel.party();
+    return party && this.addingTo() ? this.travel.addableTo(party) : [];
+  });
+  protected readonly canBring = computed(() => this.addable().some((who) => !who.here));
+
+  protected readonly participants = computed(() =>
+    (this.board()?.participants ?? []).filter((p) => p.role === 'PLAYER'),
+  );
+  protected readonly mayAddOnMaps = computed(() => playersMayAdd(this.board()?.settings));
+  protected readonly woundsShown = computed(() => !!this.board()?.hitPoints?.enabled);
+  private readonly totalHp = computed(() => {
+    const hp = this.board()?.hitPoints;
+    return !!hp?.enabled && hp.totalHpUsed && hasTool(this.board()?.settings, 'SHEET');
+  });
+  private readonly hitPoints = computed(
+    () =>
+      new Map(
+        this.totalHp()
+          ? this.store.sheets().flatMap((sheet) => sheet.tokenIds.map((id) => [id, sheet.total]))
+          : [],
+      ),
+  );
+
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
+
+  constructor() {
+    // The hit points are the sheets', which are read once for everybody in the parties.
+    effect(() => {
+      const ids = this.totalHp() ? this.travel.ownPeople().map(({ id }) => id) : [];
+      if (ids.length) {
+        untracked(() => void this.actions.ensureSheets(ids));
+      }
+    });
+  }
+
+  protected peopleOf(party: TravelParty): Token[] {
+    return this.travel.peopleIn(party);
+  }
+
+  protected found(people: Token[]): Token[] {
+    const typed = this.filter().trim().toLocaleLowerCase();
+    return people.length > LIST_FILTER_FROM
+      ? people.filter(({ label }) => label.toLocaleLowerCase().includes(typed))
+      : people;
   }
 
   protected namesOf(party: TravelParty): string[] {
-    return this.pcsOf(party).map((pc) => pc.label);
+    return this.peopleOf(party).map(({ label }) => label);
   }
 
-  protected own(pc: Token): boolean {
-    return this.travel.ownPcs().includes(pc);
+  /** The line of a party that is not selected: "2 PCs, 4 NPCs, 1 hurt". */
+  protected summaryOf(people: readonly Token[]): string {
+    const count = (type: TokenType) => people.filter((who) => who.type === type).length;
+    const some = (n: number, what: string) => (n ? [`${n} ${what}${n > 1 ? 's' : ''}`] : []);
+    const hurt = people.filter((who) => {
+      const hp = this.hitPointsOf(who);
+      return (this.woundsShown() && !!who.wounds?.length) || (!!hp && hp.current < hp.max);
+    }).length;
+    const parts = [...some(count('PC'), 'PC'), ...some(count('NPC'), 'NPC')];
+    return parts.length ? [...parts, ...(hurt ? [`${hurt} hurt`] : [])].join(', ') : 'Nobody in it';
   }
 
-  protected join(pc: Token, partyId: string): void {
-    const party = this.players().find(({ id }) => id === partyId);
-    if (party && partyOf(this.travel.travel()!, pc).id !== partyId) {
-      this.travel.joinParty(pc, party);
+  protected hitPointsOf(who: Token): { max: number; current: number } | null {
+    return this.hitPoints().get(who.id) ?? null;
+  }
+
+  protected isDown(who: Token): boolean {
+    return (who.wounds ?? []).some((wound) => wound.down);
+  }
+
+  protected hiddenFromPlayers(who: Token, party: TravelParty): boolean {
+    return this.travel.isGm() && who.type === 'NPC' && party.kind === 'PLAYERS' && !who.revealed;
+  }
+
+  protected own(who: Token): boolean {
+    return this.travel.ownPeople().includes(who);
+  }
+
+  /** The GM edits everybody, a player their own PCs. */
+  protected mayEdit(who: Token): boolean {
+    return this.travel.mayChange() || (!this.store.isGm() && this.own(who));
+  }
+
+  /**
+   * GM: how somebody kept in the party leaves it: taken out while they are on another map too, else deleted. Null for a
+   * PC that is in some party anyway, as a player controls it and it is on another map.
+   */
+  protected takingOut(
+    who: Token,
+    party: TravelParty,
+  ): { deletes: boolean; label: string; title: string } | null {
+    if (!this.travel.mayChange() || !this.travel.kept().some(({ id }) => id === who.id)) {
+      return null;
     }
+    const [other] = this.travel.mapsOf(who);
+    if (!other) {
+      const label = `Delete ${who.label} and its sheet`;
+      return { deletes: true, label, title: `${label}: it is on no other map` };
+    }
+    const label = `Take ${who.label} out of ${party.name}`;
+    return who.type === 'PC' && who.ownerParticipantId
+      ? null
+      : { deletes: false, label, title: `${label}. It stays on ${other}` };
+  }
+
+  protected deleteTitle(party: TravelParty): string {
+    if (party.kind === 'PLAYERS') {
+      return `Take the party off the map; who is in it is in ${this.parties()[0].name} again`;
+    }
+    const people = this.peopleOf(party);
+    const only = people.filter((who) => !this.travel.mapsOf(who).length).length;
+    const gone = only === 1 ? 'the NPC that is' : `the ${only} NPCs that are`;
+    return only ? `Delete ${party.name} and ${gone} only in it` : 'Take it off the map';
+  }
+
+  protected join(who: Token, partyId: string): void {
+    const party = this.parties().find(({ id }) => id === partyId);
+    if (party && partyOf(this.travel.travel()!, who).id !== partyId) {
+      this.travel.joinParty([who], party);
+    }
+  }
+
+  /** Opens the ways to add: on those of other maps when there are any to bring, else on a new PC or NPC. */
+  protected toggleAdd(party: TravelParty): void {
+    if (this.addingTo() === party.id) {
+      this.closeAdd(party);
+      return;
+    }
+    this.addingTo.set(party.id);
+    const mode = this.canBring() ? 'COPY' : party.kind === 'NPC' ? 'NPC' : 'PC';
+    this.addStart.set({ mode });
+    if (mode === 'COPY') {
+      this.focus('app-from-map-form input:not(:disabled)'); // the other forms take the focus themselves
+    }
+  }
+
+  /** Escape closes the ways to add, as Cancel does. */
+  protected escape(): void {
+    const party = this.travel.party();
+    if (party && this.addingTo() === party.id) {
+      this.closeAdd(party);
+    }
+  }
+
+  protected closeAdd(party: TravelParty): void {
+    this.addingTo.set(null);
+    this.focus(`[aria-label="Add to ${CSS.escape(party.name)}"]`);
+  }
+
+  private focus(selector: string): void {
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), {
+      injector: this.injector,
+    });
+  }
+
+  protected bringHint(party: TravelParty): string {
+    const same =
+      'The same PC or NPC, with the same sheet and hit points; they also stay on their maps. ' +
+      'For another of its kind, use + NPC.';
+    return party.kind === 'NPC' ? `PCs go in the players' parties. ${same}` : same;
+  }
+
+  protected bring(party: TravelParty, tokenIds: readonly string[]): void {
+    this.travel.addFromMaps(party, tokenIds);
+    this.notices.info(`${tokenIds.length} added to ${party.name}`);
   }
 
   protected start(kind: TravelPartyKind): void {

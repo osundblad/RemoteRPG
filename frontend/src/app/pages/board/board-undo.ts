@@ -233,7 +233,12 @@ export class BoardUndo {
       case 'restore-added':
         this.tableCommands.restoreDeleted(step.undoId);
         return {
-          back: { kind: 'take-added', mapId: step.mapId, things: step.things },
+          back: {
+            kind: 'take-added',
+            mapId: step.mapId,
+            things: step.things,
+            ...(step.fresh ? { fresh: true } : {}),
+          },
           notice: { text: `Undone: ${step.label} removed`, action: 'Undo' },
         };
       case 'remove-objects': {
@@ -500,7 +505,8 @@ export class BoardUndo {
       const now = there[thing.of].find((t) => t.id === thing.id);
       if (now) {
         const moved = thing.of !== 'note' && (now.x !== thing.x || now.y !== thing.y);
-        const used = moved || fighting.has(thing.id);
+        const used =
+          moved || fighting.has(thing.id) || (!!step.fresh && this.isOnOtherMap(map, thing.id));
         left.push({ thing, name: now.name, used });
       }
     }
@@ -531,9 +537,23 @@ export class BoardUndo {
           : this.noteCommands.removeNote(id, undoId),
     );
     return {
-      back: { kind: 'restore-added', mapId: step.mapId, label, undoId, things },
+      back: {
+        kind: 'restore-added',
+        mapId: step.mapId,
+        label,
+        undoId,
+        things,
+        ...(step.fresh ? { fresh: true } : {}),
+      },
       notice: { text: `${label} removed`, action: 'Redo' },
     };
+  }
+
+  /** Whether the character of a token of the map has one on another map too. */
+  private isOnOtherMap(map: MapState, tokenId: string): boolean {
+    const who = map.tokens.find((t) => t.id === tokenId)?.characterId;
+    const others = (this.store.board()?.maps ?? []).filter((m) => m.id !== map.id);
+    return !!who && others.some((m) => m.tokens.some((t) => t.characterId === who));
   }
 
   /**
@@ -691,9 +711,12 @@ export class BoardUndo {
   /**
    * PCs/NPCs or objects are about to be added on {@code mapId} (the shown map by default): gives the request id to send
    * with each command that adds them, so that Ctrl+Z takes away what they added, as one step, and Ctrl+Shift+Z puts it
-   * back (a {@link RecordAdding}).
+   * back (a {@link RecordAdding}). {@code fresh}: they are new to a party of a travel map.
    */
-  adding(mapId = this.store.activeMap()?.id): (of: 'token' | 'object') => string | undefined {
+  adding(
+    mapId = this.store.activeMap()?.id,
+    fresh = false,
+  ): (of: 'token' | 'object') => string | undefined {
     if (!mapId) {
       return () => undefined;
     }
@@ -701,6 +724,7 @@ export class BoardUndo {
       kind: 'take-added',
       mapId,
       things: [],
+      ...(fresh ? { fresh } : {}),
     };
     // Kept now, in the order things were done; it is filled in as the server says what was added.
     this.history.push(step);

@@ -79,6 +79,8 @@ import se.eris.rrpg.remoterpg.dto.MoveStrokesCommand;
 import se.eris.rrpg.remoterpg.dto.MoveTokenCommand;
 import se.eris.rrpg.remoterpg.dto.MoveWallsCommand;
 import se.eris.rrpg.remoterpg.dto.OpenHandoutCommand;
+import se.eris.rrpg.remoterpg.dto.AddToPartyCommand;
+import se.eris.rrpg.remoterpg.dto.BringToPartyCommand;
 import se.eris.rrpg.remoterpg.dto.PartyLookCommand;
 import se.eris.rrpg.remoterpg.dto.PartyMemberCommand;
 import se.eris.rrpg.remoterpg.dto.PartyTimeCommand;
@@ -163,6 +165,7 @@ import se.eris.rrpg.remoterpg.service.StoredPositions.Kind;
 import se.eris.rrpg.remoterpg.service.TableSignals;
 import se.eris.rrpg.remoterpg.service.TokenCommands;
 import se.eris.rrpg.remoterpg.service.TravelMaps;
+import se.eris.rrpg.remoterpg.service.PartyPeople;
 import se.eris.rrpg.remoterpg.service.TravelParties;
 import se.eris.rrpg.remoterpg.service.TurnTracker;
 import se.eris.rrpg.remoterpg.service.UndoService;
@@ -224,6 +227,7 @@ public class BoardMessageController {
     /** The land on the travel maps. */
     private final TravelMaps travelMaps;
     private final TravelParties travelParties;
+    private final PartyPeople partyPeople;
 
     public BoardMessageController(TokenCommands tokenCommands, BoardSettings boardSettings, TurnTracker turnTracker,
                                   NoteCommands noteCommands, ObjectCommands objectCommands,
@@ -236,7 +240,8 @@ public class BoardMessageController {
                                   CommandThrottles throttles, CombatTracker combats, SheetRolls sheetRolls,
                                   HandoutCommands handoutCommands, TableSignals signals, SafetyCards safetyCards,
                                   ClockCommands clockCommands, AbandonedDrags abandoned, TravelMaps travelMaps,
-                                  TravelParties travelParties) {
+                                  TravelParties travelParties, PartyPeople partyPeople) {
+        this.partyPeople = partyPeople;
         this.travelParties = travelParties;
         this.travelMaps = travelMaps;
         this.abandoned = abandoned;
@@ -794,13 +799,41 @@ public class BoardMessageController {
     @MessageMapping("/session/{sessionId}/map/{mapId}/travel/party/remove")
     public void removeParty(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                             @Payload RemovePartyCommand cmd, ParticipantPrincipal actor) {
-        publisher.publish(sessionId, travelParties.remove(actor, sessionId, mapId, cmd));
+        travelParties.remove(actor, sessionId, mapId, cmd).forEach(publisher.to(sessionId));
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/travel/party/member")
     public void joinParty(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
                           @Payload PartyMemberCommand cmd, ParticipantPrincipal actor) {
-        publisher.publish(sessionId, travelParties.join(actor, sessionId, mapId, cmd));
+        travelParties.join(actor, sessionId, mapId, cmd).forEach(publisher.to(sessionId));
+    }
+
+    /** A new PC or NPC in a party; with a request id, as {@link #addToken}, the tab is told its id. */
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/party/people/add")
+    @SendToUser(destinations = ADDED_QUEUE, broadcast = false)
+    public @Nullable AddedDto addToParty(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                         @Payload AddToPartyCommand cmd,
+                                         @Header(name = REQUEST_ID_HEADER, required = false) @Nullable String requestId,
+                                         ParticipantPrincipal actor) {
+        return inParty(sessionId, requestId, () -> partyPeople.add(actor, sessionId, mapId, cmd));
+    }
+
+    /** PCs and NPCs of other maps in a party too; with a request id, as {@link #addToken}. */
+    @MessageMapping("/session/{sessionId}/map/{mapId}/travel/party/people/bring")
+    @SendToUser(destinations = ADDED_QUEUE, broadcast = false)
+    public @Nullable AddedDto bringToParty(@DestinationVariable UUID sessionId, @DestinationVariable UUID mapId,
+                                           @Payload BringToPartyCommand cmd,
+                                           @Header(name = REQUEST_ID_HEADER, required = false) @Nullable String requestId,
+                                           ParticipantPrincipal actor) {
+        return inParty(sessionId, requestId, () -> partyPeople.bring(actor, sessionId, mapId, cmd));
+    }
+
+    private @Nullable AddedDto inParty(UUID sessionId, @Nullable String requestId,
+                                       Supplier<List<BoardEvent>> change) {
+        UUID request = requestId(requestId);
+        List<BoardEvent> events = change.get();
+        events.forEach(publisher.to(sessionId));
+        return request == null ? null : AddedDto.of(request, events);
     }
 
     @MessageMapping("/session/{sessionId}/map/{mapId}/travel/party/hidden")

@@ -22,6 +22,7 @@ import {
   SheetInput,
   TableForm,
   TokenType,
+  TravelParty,
 } from '../../core/models';
 import { errorText } from '../../core/api-error';
 import { THUMBNAIL_SIZE } from '../../core/api-urls';
@@ -52,11 +53,12 @@ import { BoardActions } from '../../pages/board/board-actions';
 import { isHexes } from '../../core/hexes';
 import { ImageColorSelector } from '../image-color-selector';
 import { lengthText } from '../distances';
-import { tokenSizeChoices } from '../token-size-choices';
+import { NO_SCALE, tokenSizeChoices } from '../token-size-choices';
+import { FromMapForm } from './from-map-form';
 import { InfoTip } from '../../ui/info-tip';
 import { SegmentedControl } from '../../ui/segmented-control';
 import { StickyActions } from '../../ui/sticky-actions';
-import { checkedOf, valueOf } from '../../ui/dom-events';
+import { valueOf } from '../../ui/dom-events';
 import { LimitsService } from '../../core/limits';
 
 /**
@@ -87,27 +89,18 @@ export interface NewTokenStart {
  */
 @Component({
   selector: 'app-add-token-panel',
-  imports: [Icon, ImageColorSelector, InfoTip, RouterLink, SegmentedControl, StickyActions],
+  imports: [
+    FromMapForm,
+    Icon,
+    ImageColorSelector,
+    InfoTip,
+    RouterLink,
+    SegmentedControl,
+    StickyActions,
+  ],
   template: `
     @if (copying()) {
-      <fieldset class="import">
-        <legend class="title ellipsis">Copy from other maps</legend>
-        @for (t of importable(); track t.id) {
-          <label class="field check">
-            <input
-              type="checkbox"
-              [checked]="chosen().has(t.id)"
-              (change)="toggle(t.id, checkedOf($event))"
-            />
-            {{ t.label }} ({{ t.type }}) &mdash; {{ t.mapName }}
-          </label>
-        } @empty {
-          <p class="hint">There are no tokens on other maps to copy.</p>
-        }
-        <button type="button" [disabled]="!chosen().size" (click)="importChosen()">
-          Copy to this map
-        </button>
-      </fieldset>
+      <app-from-map-form [people]="importable()" (picked)="actions.importTokens($event)" />
     } @else {
       <fieldset>
         <legend class="title ellipsis">New {{ type() }}</legend>
@@ -131,7 +124,13 @@ export interface NewTokenStart {
             <label class="field"
               >Type
               <select (change)="type.set(valueOf($event) === 'NPC' ? 'NPC' : 'PC')">
-                <option value="PC" [selected]="type() === 'PC'">PC</option>
+                <option
+                  value="PC"
+                  [selected]="type() === 'PC'"
+                  [disabled]="party()?.kind === 'NPC'"
+                >
+                  PC
+                </option>
                 <option value="NPC" [selected]="type() === 'NPC'">NPC</option>
               </select>
             </label>
@@ -349,7 +348,7 @@ export interface NewTokenStart {
         <div class="field" [title]="'How many ' + cells() + ' across each token added is'">
           <span
             >Size ({{ cells() }})
-            @if (lengthText(size(), actions.square()); as length) {
+            @if (!party() && lengthText(size(), actions.square()); as length) {
               <span class="length">· {{ length }}</span>
             }
           </span>
@@ -387,7 +386,11 @@ export interface NewTokenStart {
         }
         @if (isGm() && type() === 'NPC') {
           <p class="hint">
-            New NPCs are hidden from the players until you click the crossed-out eye on their row.
+            {{
+              party()?.kind === 'NPC'
+                ? 'The players are never told who is in a party of NPCs.'
+                : 'New NPCs are hidden from the players until you click the crossed-out eye on their row.'
+            }}
           </p>
         }
         <app-image-color-selector
@@ -417,7 +420,7 @@ export interface NewTokenStart {
             [disabled]="!canSubmit() || adding()"
             (click)="submit()"
           >
-            {{ adding() ? 'Rolling...' : 'Add to board' }}
+            {{ adding() ? 'Rolling...' : 'Add to ' + (party()?.name ?? 'board') }}
           </button>
         </div>
         @if (added(); as text) {
@@ -583,33 +586,12 @@ export class AddTokenPanel {
   protected readonly actions = inject(BoardActions);
   /** The creatures' pictures are shown small: a small copy is asked for, the one the token list shows too. */
   protected readonly thumbnailSize = THUMBNAIL_SIZE;
+  /** The party of the travel map shown that they are added to; null on other maps, where they are put on the board. */
+  readonly party = input<Pick<TravelParty, 'id' | 'kind' | 'name'> | null>(null);
   /** Cancel was pressed: the form is to close without adding anything. */
   readonly canceled = output<void>();
 
-  protected readonly chosen = signal(new Set<string>());
-
-  protected toggle(id: string, on: boolean): void {
-    this.chosen.update((set) => {
-      const next = new Set(set);
-      if (on) {
-        next.add(id);
-      } else {
-        next.delete(id);
-      }
-      return next;
-    });
-  }
-
-  protected readonly checkedOf = checkedOf;
   protected readonly valueOf = valueOf;
-
-  protected importChosen(): void {
-    const ids = [...this.chosen()];
-    if (ids.length) {
-      this.actions.importTokens(ids);
-      this.chosen.set(new Set());
-    }
-  }
 
   /**
    * Set by the New PC, New NPC and Copy from map buttons; each press is a new object, so pressing the same button again
@@ -799,11 +781,13 @@ export class AddTokenPanel {
   });
   /** The sizes to pick from, with how wide each is on this map. */
   protected readonly sizeChoices = computed(() =>
-    tokenSizeChoices(this.actions.square(), this.actions.gridShape()),
+    this.party()
+      ? tokenSizeChoices(NO_SCALE)
+      : tokenSizeChoices(this.actions.square(), this.actions.gridShape()),
   );
-  /** What sizes are counted in: squares, or hexes on a hex map. */
+  /** What sizes are counted in: squares, or hexes on a hex map; not the miles wide ones of a travel map. */
   protected readonly cells = computed(() =>
-    isHexes(this.actions.gridShape()) ? 'hexes' : 'squares',
+    isHexes(this.actions.gridShape()) && !this.party() ? 'hexes' : 'squares',
   );
   protected readonly lengthText = lengthText;
 
@@ -1120,7 +1104,9 @@ export class AddTokenPanel {
       this.importProblems.set(read.problems);
       return;
     }
-    if (read.type) {
+    if (this.party()?.kind === 'NPC') {
+      this.type.set('NPC');
+    } else if (read.type) {
       this.type.set(this.isGm() ? read.type : 'PC');
     }
     if (read.name) {
@@ -1166,6 +1152,7 @@ export class AddTokenPanel {
    */
   protected async submit(): Promise<void> {
     const gm = this.isGm();
+    const party = this.party();
     const npc = gm && this.type() === 'NPC';
     const source = npc ? this.source() : null;
     const count = npc ? (this.rangeCount() ?? this.count()) : 1;
@@ -1212,11 +1199,12 @@ export class AddTokenPanel {
         size: this.size(),
         count,
         ...(made ? { rolled: made } : {}),
+        ...(party ? { partyId: party.id } : {}),
       })
       .then((labels) => {
-        if (made && labels.length) {
+        if ((made || party) && labels.length) {
           const tables = brought ? broughtParts(brought, this.store.board()?.hitPoints) : [];
-          this.added.set(addedText(labels, made, tables));
+          this.added.set(addedText(labels, made ?? [], tables));
         }
       });
     if (source) {

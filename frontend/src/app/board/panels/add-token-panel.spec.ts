@@ -228,13 +228,13 @@ describe('AddTokenPanel', () => {
     );
     expect(root.querySelector('input[aria-label="Name"]')).toBeNull();
     const boxes = root.querySelectorAll<HTMLInputElement>('input[type=checkbox]');
-    expect(boxes.length).toBe(2);
+    expect(boxes.length).toBe(3); // the whole map, and each
     const copy = [...root.querySelectorAll('button')].find(
       (b) => b.textContent?.trim() === 'Copy to this map',
     ) as HTMLButtonElement;
     expect(copy.disabled).toBe(true);
 
-    boxes[1].click();
+    boxes[2].click();
     fixture.detectChanges();
     expect(copy.disabled).toBe(false);
     copy.click();
