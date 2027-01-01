@@ -327,7 +327,7 @@ describe('BoardHandouts', () => {
         { ...handout('a', 'Altar'), imageId: 'img9' },
       ]);
       const small = new File(['x'], 'letter.jpg');
-      vi.spyOn(TestBed.inject(PictureUploads), 'lighter').mockResolvedValue(small);
+      vi.spyOn(TestBed.inject(PictureUploads), 'smaller').mockResolvedValue(small);
       manager.open('a');
       windows()[0].fileChosen.emit(new File(['xxx'], 'letter.png'));
       await settle();
@@ -346,12 +346,12 @@ describe('BoardHandouts', () => {
       expect(told).toBe(!given);
     });
 
-    it('takes a file chosen while the original of the one before is uploaded', async () => {
+    it('leaves the original of a picture when a file was chosen while it was uploaded', async () => {
       const { store, manager, windows, images, commands, settle } = setup([
         { ...handout('a', 'Altar'), imageId: 'img9' },
       ]);
-      const lighter = vi.spyOn(TestBed.inject(PictureUploads), 'lighter');
-      lighter.mockResolvedValueOnce(new File(['x'], 'a.jpg')).mockResolvedValue(null);
+      const smaller = vi.spyOn(TestBed.inject(PictureUploads), 'smaller');
+      smaller.mockResolvedValueOnce(new File(['x'], 'a.jpg')).mockResolvedValue(null);
       manager.open('a');
       windows()[0].fileChosen.emit(new File(['xxx'], 'a.png'));
       await settle();
@@ -367,12 +367,8 @@ describe('BoardHandouts', () => {
       await settle();
       uploaded[1]('b');
       await settle();
-      expect(commands.update.mock.calls.map(([c]) => c.imageId)).toEqual([
-        'img9',
-        'original of a',
-        'b',
-      ]);
-      expect(notices.notices().map((n) => n.text)).toEqual([]);
+      expect(commands.update.mock.calls.map(([c]) => c.imageId)).toEqual(['img9', 'b']);
+      expect(notices.notices().map((n) => n.text)).toEqual([PICTURE_CHANGED_SINCE]);
     });
 
     it('leaves a picture taken away while another was uploaded', async () => {

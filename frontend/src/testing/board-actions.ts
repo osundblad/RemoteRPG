@@ -167,6 +167,7 @@ export function boardActionsDouble(): BoardActionsDouble {
     updateObject: vi.fn(),
     rotateObjectTo: vi.fn(),
     setObjectPicture: vi.fn(done),
+    setObjectImage: vi.fn(),
     removeObjects: vi.fn(),
     reorderObjects: vi.fn(),
     restackObjects: vi.fn(),

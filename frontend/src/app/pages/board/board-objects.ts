@@ -4,7 +4,7 @@ import { offsetTo } from '../../board/geometry';
 import { GRID_SIZE } from '../../board/pixi/board-context';
 import { ObjectMove } from '../../board/board-canvas';
 import { restacked, stackEnds, StackPlace } from '../../board/object-menu';
-import { NewObject, ObjectPictureFile } from '../../board/panels/object-panel';
+import { NewObject, ObjectImage, ObjectPictureFile } from '../../board/panels/object-panel';
 import { objectCommand } from '../../core/commands/object-commands';
 import { objectRect } from '../../board/object-footprint';
 import { placementAreas, areaSpots } from '../../board/placement-areas';
@@ -13,10 +13,10 @@ import { BoardStore } from '../../core/board.store';
 import { isHexes } from '../../core/hexes';
 import { gridSnap } from '../../board/grid-snap';
 import { ObjectCommands } from '../../core/commands/object-commands';
-import { MapObject, UpdateObjectCommand } from '../../core/models';
+import { MapObject } from '../../core/models';
 import { expandRange } from '../../core/range-names';
 import { uploadFailure } from '../../core/upload-failure';
-import { PictureUploads } from '../../uploads/picture-uploads.service';
+import { PicturePlace, PictureUploads } from '../../uploads/picture-uploads.service';
 import { mapOfMove } from './board-commands';
 import { BoardPlacing } from './board-placing';
 import { BoardSelection } from './board-selection';
@@ -130,44 +130,41 @@ export class BoardObjects {
     }
   }
 
-  /** Changes an object; a picture chosen for it, or taken away, counts over one still being uploaded. */
-  updateObject(command: UpdateObjectCommand): void {
-    const { objectId, imageId, overheadImageId } = command;
-    const before = this.store.activeMap()?.objects.find((o) => o.id === objectId);
-    if (before && imageId !== before.imageId) {
-      this.pictures.choose(pictureOf(objectId));
-    }
-    if (before && overheadImageId !== before.overheadImageId) {
-      this.pictures.choose(pictureOf(objectId, true));
-    }
-    this.objectCommands.updateObject(command);
-  }
-
   /** Uploads a picture file and makes it the object's, beneath the tokens or over them. */
   async setObjectPicture({ objectId, file, overhead }: ObjectPictureFile): Promise<void> {
-    const mapId = this.store.activeMap()?.id; // another may be shown once the picture is there
     try {
-      // The whole object is sent, so the board has to be as the server has it, which this sees to.
-      const imageId = await this.pictures.uploadFor(
-        this.pictures.choose(pictureOf(objectId, overhead)),
-        file,
-        'OBJECT',
-        (original, small) => this.swapPicture(small, original),
-      );
-      if (!imageId) {
-        return; // another was chosen since
-      }
-      const map = this.store.board()?.maps.find((m) => m.id === mapId);
-      const object = map?.objects.find((o) => o.id === objectId);
-      if (object) {
-        this.objectCommands.updateObject(
-          objectCommand(object, overhead ? { overheadImageId: imageId } : { imageId }),
-          mapId,
-        );
-      }
+      await this.pictures.uploadTo(this.pictureOf(objectId, overhead), file);
     } catch (e) {
       this.store.showError(uploadFailure('object image', e));
     }
+  }
+
+  /** Makes a picture the campaign has the object's, beneath the tokens or over them, or (null) takes it away. */
+  setObjectImage({ objectId, imageId, overhead }: ObjectImage): void {
+    this.pictures.set(this.pictureOf(objectId, overhead), imageId);
+  }
+
+  /** The picture of an object of the map shown now, also once another is shown. */
+  private pictureOf(objectId: string, overhead = false): PicturePlace {
+    const mapId = this.store.activeMap()?.id;
+    const object = () =>
+      this.store
+        .board()
+        ?.maps.find((m) => m.id === mapId)
+        ?.objects.find((o) => o.id === objectId);
+    return {
+      key: `object ${objectId}${overhead ? ' over the tokens' : ''}`,
+      type: 'OBJECT',
+      now: () => (overhead ? object()?.overheadImageId : object()?.imageId),
+      put: (imageId) => {
+        const now = object();
+        if (now) {
+          const change = overhead ? { overheadImageId: imageId } : { imageId };
+          this.objectCommands.updateObject(objectCommand(now, change), mapId);
+        }
+      },
+      useOriginal: (original, small) => this.swapPicture(small, original),
+    };
   }
 
   /** Gives the objects that have one picture, on any map, beneath the tokens or over them, another; whether any had. */
@@ -368,9 +365,4 @@ export class BoardObjects {
       );
     }
   }
-}
-
-/** What a picture of the object is chosen for: beneath the tokens, or over them. */
-function pictureOf(objectId: string, overhead = false): string {
-  return `object ${objectId}${overhead ? ' over the tokens' : ''}`;
 }

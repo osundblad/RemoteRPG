@@ -4,8 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardStore } from '../core/board.store';
 import { CampaignImages } from '../core/commands/campaign-images';
 import { NoticeService } from '../ui/notices';
-import type { shrinkPicture } from './shrink-picture';
-import { MAX_ORIGINAL_BYTES, PICTURE_SHRINKER, TokenUploads } from './token-uploads.service';
+import type { shrinkPicture } from '../tokens/shrink-picture';
+import { MAX_ORIGINAL_BYTES, PICTURE_SHRINKER, PictureUploads } from './picture-uploads.service';
 
 const shrink = vi.fn<typeof shrinkPicture>();
 const small = new File(['x'.repeat(2048)], 'orc.webp');
@@ -22,6 +22,8 @@ function setup(tokenPictureSize?: number) {
           me,
           board: signal({ settings: { tokenPictureSize } }),
           requireSessionId: () => me()!.sessionId,
+          boardIsCurrent: () => true,
+          viewAsPlayers: signal(false),
         },
       },
       { provide: CampaignImages, useValue: { uploadImage } },
@@ -29,22 +31,22 @@ function setup(tokenPictureSize?: number) {
     ],
   });
   return {
-    uploads: TestBed.inject(TokenUploads),
+    uploads: TestBed.inject(PictureUploads),
     notices: TestBed.inject(NoticeService),
     uploadImage,
     enter: (sessionId: string | null) => me.set(sessionId ? { sessionId } : null),
-    useOriginal: vi.fn(),
+    useOriginal: vi.fn(() => true),
   };
 }
 
-describe('TokenUploads', () => {
+describe('PictureUploads, for tokens', () => {
   beforeEach(() => {
     shrink.mockReset().mockResolvedValue(small);
   });
 
   it('uploads the smaller picture, saying so, and the original when asked', async () => {
     const { uploads, notices, uploadImage, useOriginal } = setup(512);
-    expect(await uploads.upload(original, useOriginal)).toBe('id of orc.webp');
+    expect(await uploads.upload(original, 'TOKEN', useOriginal)).toBe('id of orc.webp');
     expect(shrink).toHaveBeenCalledWith(original, 512);
     expect(uploadImage.mock.calls).toEqual([[small, 'TOKEN']]);
     const [notice] = notices.notices();
@@ -60,7 +62,7 @@ describe('TokenUploads', () => {
 
   it('says so when the original could not be uploaded', async () => {
     const { uploads, notices, uploadImage, useOriginal } = setup();
-    await uploads.upload(original, useOriginal);
+    await uploads.upload(original, 'TOKEN', useOriginal);
     uploadImage.mockRejectedValueOnce(new Error('away'));
     notices.act(notices.notices()[0].id);
     await vi.waitFor(() => expect(notices.notices()[0]?.kind).toBe('error'));
@@ -69,14 +71,18 @@ describe('TokenUploads', () => {
 
   it('does not offer an original that is too large', async () => {
     const { uploads, notices, useOriginal } = setup();
-    await uploads.upload(new File([new Uint8Array(MAX_ORIGINAL_BYTES + 1)], 'a.png'), useOriginal);
+    await uploads.upload(
+      new File([new Uint8Array(MAX_ORIGINAL_BYTES + 1)], 'a.png'),
+      'TOKEN',
+      useOriginal,
+    );
     expect(notices.notices()[0].action).toBeNull();
   });
 
   it('uploads a picture that is fine as it is without a word, at the default size', async () => {
     shrink.mockResolvedValue(null);
     const { uploads, notices, uploadImage, useOriginal } = setup();
-    expect(await uploads.upload(original, useOriginal)).toBe('id of orc.png');
+    expect(await uploads.upload(original, 'TOKEN', useOriginal)).toBe('id of orc.png');
     expect(shrink).toHaveBeenCalledWith(original, 256);
     expect(uploadImage).toHaveBeenCalledWith(original, 'TOKEN');
     expect(notices.notices()).toEqual([]);
@@ -86,7 +92,7 @@ describe('TokenUploads', () => {
     'uploads the original to the campaign it was chosen in alone (now in %s)',
     async (now) => {
       const { uploads, notices, uploadImage, useOriginal, enter } = setup();
-      await uploads.upload(original, useOriginal);
+      await uploads.upload(original, 'TOKEN', useOriginal);
       enter(now);
       notices.act(notices.notices()[0].id);
       await vi.waitFor(() => expect(notices.notices()[0]?.kind).toBe('error'));
@@ -100,7 +106,7 @@ describe('TokenUploads', () => {
     const { uploads, notices, uploadImage, useOriginal, enter } = setup();
     let made!: (file: File) => void;
     shrink.mockReturnValue(new Promise((resolve) => (made = resolve)));
-    const uploading = uploads.upload(original, useOriginal);
+    const uploading = uploads.upload(original, 'TOKEN', useOriginal);
     enter('another');
     made(small);
     await expect(uploading).rejects.toThrow('no longer open');
@@ -114,7 +120,7 @@ describe('TokenUploads', () => {
       enter('another');
       return 'late';
     });
-    await expect(uploads.upload(original, useOriginal)).rejects.toThrow('no longer open');
+    await expect(uploads.upload(original, 'TOKEN', useOriginal)).rejects.toThrow('no longer open');
   });
 
   it('refuses the rest of many pictures once their campaign is left', async () => {

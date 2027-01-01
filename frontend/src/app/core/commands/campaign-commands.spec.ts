@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { boardSession } from '../../../testing/board-session';
+import { boardSession, GM } from '../../../testing/board-session';
 import { CampaignStat, DerivedValue, Participant } from '../models';
 import { RejoinKeysService } from '../rejoin-keys.service';
 import { CampaignCommands } from './campaign-commands';
@@ -200,5 +200,22 @@ describe('CampaignCommands', () => {
       role: 'GM',
       sessionId: 's1',
     });
+  });
+
+  it('shows the hit location tables added in the campaign they were added to alone', async () => {
+    const answer = new Subject<object>();
+    const added = { added: ['Kentaurer'], full: [], hitPoints: { tables: ['of s1'] } };
+    const { store, reconnect } = await boardSession({
+      api: { addHitLocationTables: () => answer },
+    });
+    const adding = TestBed.inject(CampaignCommands).addHitLocationTables([]);
+    store.enter({ ...GM, sessionId: 's2' });
+    await reconnect(); // which loads the board of that one
+    answer.next(added);
+    answer.complete();
+    expect(await adding).toBe(added);
+    expect(store.board()).not.toBeNull();
+    expect(store.board()!.hitPoints).not.toEqual(added.hitPoints);
+    store.goHome();
   });
 });

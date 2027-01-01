@@ -84,10 +84,11 @@ export class CampaignCommands {
    * and what was left out for want of room. Rejects with the server's error when a table is not accepted.
    */
   async addHitLocationTables(tables: HitLocationTable[]): Promise<AddedHitLocationTables> {
-    const added = await firstValueFrom(
-      this.campaignApi.addHitLocationTables(this.store.requireSessionId(), tables),
-    );
-    this.store.updateBoard((board) => ({ ...board, hitPoints: added.hitPoints }));
+    const campaign = this.store.requireSessionId();
+    const added = await firstValueFrom(this.campaignApi.addHitLocationTables(campaign, tables));
+    if (this.store.me()?.sessionId === campaign) {
+      this.store.updateBoard((board) => ({ ...board, hitPoints: added.hitPoints }));
+    }
     return added;
   }
 

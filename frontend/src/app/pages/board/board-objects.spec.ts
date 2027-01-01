@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { describe, expect, it, vi } from 'vitest';
-import { MapObject, MapState, UpdateObjectCommand } from '../../core/models';
+import { MapObject, MapState } from '../../core/models';
 import { NewObject } from '../../board/panels/object-panel';
 import { setupBoardCommands as setup } from '../../../testing/board-commands';
 import { NoticeService } from '../../ui/notices';
@@ -77,11 +77,14 @@ describe('BoardObjects', () => {
     maps.update(([m1, m2]) => [{ ...m1, objects: [inn] } as unknown as MapState, m2]);
     const file = new File(['x'], 'inn.png');
     const change = (to: object) =>
-      objects.updateObject({ objectId: 'inn', ...inn, ...to } as unknown as UpdateObjectCommand);
+      maps.update(([m1, m2]) => [
+        { ...m1, objects: [{ ...inn, ...to }] } as unknown as MapState,
+        m2,
+      ]);
 
     const inside = objects.setObjectPicture({ objectId: 'inn', file });
     await vi.waitFor(() => expect(store.uploadImage).toHaveBeenCalled());
-    change({ imageId: null });
+    objects.setObjectImage({ objectId: 'inn', imageId: 'old' }); // the one it has, chosen again
     await upload('late');
     await inside;
     expect(store.updateObject).toHaveBeenCalledOnce(); // the change alone
@@ -89,7 +92,7 @@ describe('BoardObjects', () => {
     // Another change of the object, or of its other picture, is no choice of this one.
     const roof = objects.setObjectPicture({ objectId: 'inn', file, overhead: true });
     change({ name: 'Old inn' });
-    change({ imageId: 'chosen' });
+    objects.setObjectImage({ objectId: 'inn', imageId: 'chosen' });
     await upload('new roof');
     await roof;
     expect(store.updateObject).toHaveBeenLastCalledWith(

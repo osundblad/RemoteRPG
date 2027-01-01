@@ -66,7 +66,13 @@ describe('tokenUpdate', () => {
 
 describe('BoardTokens', () => {
   it('puts the original on the tokens just added, on Use the original, and on no other with the picture', async () => {
-    const { tokens, store, maps, upload, tokenUploads } = setup();
+    const { tokens, store, maps, upload, shrink } = setup();
+    shrink.mockResolvedValueOnce(new File(['x'], 'orc.webp'));
+    const useOriginal = async () => {
+      const notices = TestBed.inject(NoticeService);
+      notices.act(notices.notices().find((n) => n.action?.label === 'Use the original')!.id);
+      await upload('original');
+    };
     const token = (id: string, label: string, imageId: string): Token => ({
       ...base,
       id,
@@ -86,7 +92,7 @@ describe('BoardTokens', () => {
       token('new2', 'Orc 2', 'another since'),
       token('other', 'Wolf', 'small'),
     );
-    tokenUploads.upload.mock.calls[0][1]('original', 'small');
+    await useOriginal();
 
     expect(store.updateToken).toHaveBeenCalledOnce();
     expect(store.updateToken.mock.calls[0][0]).toMatchObject({
@@ -99,7 +105,13 @@ describe('BoardTokens', () => {
     ['still has the smaller picture', 'small', 1],
     ['has got another since', 'another', 0],
   ])('puts the original on a token that %s', async (_when, imageId, times) => {
-    const { tokens, store, maps, upload, tokenUploads } = setup();
+    const { tokens, store, maps, upload, shrink } = setup();
+    shrink.mockResolvedValueOnce(new File(['x'], 'orc.webp'));
+    const useOriginal = async () => {
+      const notices = TestBed.inject(NoticeService);
+      notices.act(notices.notices().find((n) => n.action?.label === 'Use the original')!.id);
+      await upload('original');
+    };
     const show = (shown: string | null) =>
       maps.update((list) =>
         list.map((m) =>
@@ -114,8 +126,28 @@ describe('BoardTokens', () => {
     store.updateToken.mockClear();
 
     show(imageId);
-    tokenUploads.upload.mock.calls[0][1]('original', 'small');
+    await useOriginal();
     expect(store.updateToken).toHaveBeenCalledTimes(times);
+  });
+
+  it('leaves the picture taken from a token while another was uploaded', async () => {
+    const { tokens, store, upload } = setup();
+    const setting = tokens.setTokenPicture('pip', new File(['x'], 'spoiler.png'));
+    await vi.waitFor(() => expect(store.uploadImage).toHaveBeenCalled());
+    tokens.clearTokenPicture('pip');
+    await upload('spoiler');
+    await setting;
+    expect(store.updateToken.mock.calls.map(([t]) => t.imageId)).toEqual([null]);
+  });
+
+  it('sends no token as a board that is being loaded has it', async () => {
+    const { tokens, store, upload } = setup();
+    const setting = tokens.setTokenPicture('pip', new File(['x'], 'pip.png'));
+    store.boardIsCurrent.set(false);
+    await upload('img');
+    await setting;
+    expect(store.updateToken).not.toHaveBeenCalled();
+    expect(store.latestError()?.text).toContain('hoose the picture again');
   });
 
   it('puts new tokens where the view was when asked, on that map, even when another one is shown by the time the picture is up', async () => {

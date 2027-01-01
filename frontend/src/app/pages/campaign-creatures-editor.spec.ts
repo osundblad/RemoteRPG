@@ -1,4 +1,4 @@
-import { PICTURE_SHRINKER } from '../tokens/token-uploads.service';
+import { PICTURE_SHRINKER } from '../uploads/picture-uploads.service';
 import dragonbaneSettings from '../../../../src/test/resources/data/Drakar & Demoner/campaign settings.yaml' with {
   loader: 'text',
 };
@@ -625,6 +625,20 @@ describe('CampaignCreaturesEditor', () => {
     fixture.detectChanges();
     expect(uploadImage).not.toHaveBeenCalled();
     expect(names()).toEqual(before);
+  });
+
+  it('leaves the picture taken from a creature while another was uploaded', async () => {
+    const { fixture, uploadImage } = await create();
+    const editor = fixture.componentInstance;
+    const wolf = () => editor['draft']().find((r) => r.creature.name === 'Wolf')!;
+    let uploaded!: (id: string) => void;
+    uploadImage.mockReturnValueOnce(new Promise((resolve) => (uploaded = resolve)));
+    const uploading = editor['uploadPicture'](wolf().key, new File(['x'], 'late.png'));
+    await vi.waitFor(() => expect(uploadImage).toHaveBeenCalled());
+    editor['setPicture'](wolf().key, null);
+    uploaded('late');
+    await uploading;
+    expect(wolf().creature.imageId).toBeNull();
   });
 
   it('gives a creature its original picture when asked', async () => {

@@ -1,5 +1,4 @@
-import { TokenUploads } from '../app/tokens/token-uploads.service';
-import { PICTURE_LIGHTENER } from '../app/uploads/picture-uploads.service';
+import { PICTURE_LIGHTENER, PICTURE_SHRINKER } from '../app/uploads/picture-uploads.service';
 import { computed, signal } from '@angular/core';
 import type { BoardTool } from '../app/core/board-tools';
 import { TestBed } from '@angular/core/testing';
@@ -142,13 +141,8 @@ export function setupBoardCommands() {
     strokesPlaced: vi.fn(),
     elevationChanged: vi.fn(),
   };
-  /** Uploads through the store, as it is; a test presses Use the original by calling what it was given. */
-  const tokenUploads = {
-    upload: vi.fn((_file: File, _useOriginal: (original: string, small: string) => void) =>
-      store.uploadImage(),
-    ),
-  };
-  /** Makes no picture smaller unless a test has it do so. */
+  /** Makes no picture smaller unless a test has it do so, nor a token's. */
+  const shrink = vi.fn(async (_file: File, _size: number): Promise<File | null> => null);
   const lighten = vi.fn(async (_file: File, _large: number): Promise<File | null> => null);
   TestBed.configureTestingModule({
     providers: [
@@ -163,7 +157,7 @@ export function setupBoardCommands() {
       ...provideBoardStore(store),
       { provide: BoardUndo, useValue: undo },
       { provide: BoardView, useValue: view },
-      { provide: TokenUploads, useValue: tokenUploads },
+      { provide: PICTURE_SHRINKER, useValue: shrink },
       { provide: PICTURE_LIGHTENER, useValue: lighten },
     ],
   });
@@ -190,7 +184,7 @@ export function setupBoardCommands() {
     tools,
     upload,
     lighten,
-    tokenUploads,
+    shrink,
   };
 }
 

@@ -29,7 +29,7 @@ import { expandRange, isRange } from '../../core/range-names';
 import { mayRemoveToken } from '../../core/token-rules';
 import { playersMayAdd } from '../../core/player-rules';
 import { uploadFailure } from '../../core/upload-failure';
-import { TokenUploads } from '../../tokens/token-uploads.service';
+import { PicturePlace, PictureUploads } from '../../uploads/picture-uploads.service';
 import { NoticeService } from '../../ui/notices';
 import { mapOfMove } from './board-commands';
 import { BoardPlacing } from './board-placing';
@@ -58,7 +58,7 @@ export const ELEVATION_SEND_MS = 400;
 @Injectable()
 export class BoardTokens {
   private readonly store = inject(BoardStore);
-  private readonly uploads = inject(TokenUploads);
+  private readonly pictures = inject(PictureUploads);
   private readonly tokenCommands = inject(TokenCommands);
   private readonly placing = inject(BoardPlacing);
   private readonly selection = inject(BoardSelection);
@@ -250,11 +250,13 @@ export class BoardTokens {
     let imageId: string | null = token.imageId;
     if (token.image) {
       try {
-        imageId = await this.uploads.upload(token.image, (original, small) =>
-          this.allTokens()
-            .filter((t) => t.imageId === small && labels.includes(t.label) && !had.has(t.id))
-            .forEach((t) => this.changeToken(t.id, { imageId: original })),
-        );
+        imageId = await this.pictures.upload(token.image, 'TOKEN', (original, small) => {
+          const have = this.allTokens().filter(
+            (t) => t.imageId === small && labels.includes(t.label) && !had.has(t.id),
+          );
+          have.forEach((t) => this.changeToken(t.id, { imageId: original }));
+          return have.length > 0;
+        });
       } catch (e) {
         this.store.showError(uploadFailure('token image', e));
         return [];
@@ -370,17 +372,8 @@ export class BoardTokens {
   }
 
   async setTokenPicture(tokenId: string, file: File): Promise<void> {
-    if (!this.allTokens().some((t) => t.id === tokenId)) {
-      return;
-    }
     try {
-      const imageId = await this.uploads.upload(file, (original, small) => {
-        if (this.allTokens().find((t) => t.id === tokenId)?.imageId === small) {
-          this.changeToken(tokenId, { imageId: original });
-        }
-      });
-      // Read the token again after the upload: its label or color may have changed meanwhile.
-      this.changeToken(tokenId, { imageId });
+      await this.pictures.uploadTo(this.pictureOf(tokenId), file);
     } catch (e) {
       this.store.showError(uploadFailure('token image', e));
     }
@@ -388,7 +381,17 @@ export class BoardTokens {
 
   /** Reuses an already stored token image as the token's picture (no re-upload). */
   setTokenImage(tokenId: string, imageId: string): void {
-    this.changeToken(tokenId, { imageId });
+    this.pictures.set(this.pictureOf(tokenId), imageId);
+  }
+
+  /** A token's picture, whichever map it is on. */
+  private pictureOf(tokenId: string): PicturePlace {
+    return {
+      key: `token ${tokenId}`,
+      type: 'TOKEN',
+      now: () => this.allTokens().find((t) => t.id === tokenId)?.imageId,
+      put: (imageId) => this.changeToken(tokenId, { imageId }),
+    };
   }
 
   /**
@@ -561,7 +564,7 @@ export class BoardTokens {
   }
 
   clearTokenPicture(tokenId: string): void {
-    this.changeToken(tokenId, { imageId: null });
+    this.pictures.set(this.pictureOf(tokenId), null);
   }
 
   /**

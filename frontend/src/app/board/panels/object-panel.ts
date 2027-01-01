@@ -35,7 +35,7 @@ import { valueOf } from '../../ui/dom-events';
 import { RetryingPicture } from '../../ui/retrying-picture';
 import { SteadyDoubleClick } from '../../ui/steady-double-click';
 
-export type { ObjectPictureFile } from './object/object-editor';
+export type { ObjectImage, ObjectPictureFile } from './object/object-editor';
 export type { NewObject } from './object/new-object-form';
 
 /**

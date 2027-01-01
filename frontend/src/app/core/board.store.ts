@@ -306,11 +306,16 @@ export class BoardStore {
   );
 
   /**
-   * Whether the board here is the GM's as the server has it, with no load of it under way, during which what others
-   * change waits. Asked before a whole thing of the board is sent back after a wait: what has changed since would be undone.
+   * Whether the board here is the one its user works on, a GM's own or a player's, as the server has it, with no load
+   * of it under way, during which what others change waits; not while a GM looks at the players' (Player view). Asked before a whole thing of the board is sent back after a wait: what has changed since would be undone.
    */
   boardIsCurrent(): boolean {
-    return this.maySaveTexts() && !this.syncing;
+    return (
+      this.connection() === 'connected' &&
+      !this.viewAsPlayers() &&
+      this.boardFresh() &&
+      !this.syncing
+    );
   }
 
   /** The real role: decides the join code, admin and the answers to players' requests. */

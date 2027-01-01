@@ -66,7 +66,7 @@ export class BoardMapFiles {
     let small: File | null;
     let imageId: string | null;
     try {
-      small = await this.pictures.lighter(file, LARGE_MAP_BYTES, campaign);
+      small = await this.pictures.smaller(file, 'BACKGROUND', campaign, LARGE_MAP_BYTES);
       if (!isLatest()) {
         this.pictures.tellGivenUp(file); // another was chosen while this one was made smaller
         return;
@@ -108,11 +108,13 @@ export class BoardMapFiles {
     mapId: string,
     campaign: string,
   ): Promise<boolean> {
+    const unchanged = this.pictures.sameChoice(pictureOfMap(mapId));
     const size = await imageSize(made.file).catch(() => null);
     const asUploaded = () => {
       const map = this.store.board()?.maps.find((m) => m.id === mapId);
       const still =
         !!map &&
+        unchanged() && // the board hears of a picture chosen here a moment later
         map.mapImageId === made.imageId &&
         [map.imageOffsetX, map.imageOffsetY, map.originX, map.originY].every((at) => at === 0) &&
         map.imageScale === 1 &&

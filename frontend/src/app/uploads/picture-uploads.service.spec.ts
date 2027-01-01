@@ -12,6 +12,8 @@ import {
   PICTURE_CHANGED_SINCE,
   PICTURE_LIGHTENER,
   PictureUploads,
+  PicturePlace,
+  PutPicture,
   UseOriginal,
 } from './picture-uploads.service';
 
@@ -43,6 +45,14 @@ function setup() {
     boardIsCurrent,
     useOriginal: vi.fn<UseOriginal>(() => true),
   };
+}
+
+/** A thing with a picture, which is as it was last put. */
+function placeFor(more: Partial<PicturePlace> = {}) {
+  const shown = signal<string | null | undefined>(null);
+  const put = vi.fn((imageId: string | null, _how: PutPicture): unknown => shown.set(imageId));
+  const place: PicturePlace = { key: 'handout a', type: 'HANDOUT', now: shown, put, ...more };
+  return { place, shown, puts: () => put.mock.calls.map(([imageId]) => imageId), put };
 }
 
 describe('PictureUploads', () => {
@@ -138,25 +148,80 @@ describe('PictureUploads', () => {
     expect(uploadImage.mock.calls.filter(([file]) => file === original)).toHaveLength(1);
   });
 
-  it.each(['made smaller', 'uploaded'])(
-    'gives no picture for a thing another was chosen for while it was %s, and says so',
+  it('gives a place its picture, and the original when asked while it still has it', async () => {
+    const { uploads, notices, uploadImage } = setup();
+    const { place, shown, puts } = placeFor();
+    await uploads.uploadTo(place, original);
+    expect(uploadImage.mock.calls).toEqual([[small, 'HANDOUT']]);
+    expect(shown()).toBe('id of cave.jpg');
+    const { id } = notices.notices()[0];
+    notices.act(id);
+    await vi.waitFor(() => expect(shown()).toBe('id of cave.png'));
+
+    await uploads.uploadTo(place, original);
+    shown.set('from another GM');
+    notices.act(notices.notices()[0].id);
+    await vi.waitFor(() => expect(notices.notices()[0]?.text).toBe(PICTURE_CHANGED_SINCE));
+    expect(puts()).toEqual(['id of cave.jpg', 'id of cave.png', 'id of cave.jpg']);
+  });
+
+  it.each(['made smaller', 'uploaded', 'put in place'])(
+    'leaves what was chosen for the place while another was %s, and says so',
     async (when) => {
-      const { uploads, notices, uploadImage, useOriginal } = setup();
-      const choose = () => uploads.choose('handout a');
-      if (when === 'uploaded') {
-        uploadImage.mockImplementationOnce(async () => (choose(), 'late'));
+      const { uploads, notices, uploadImage } = setup();
+      const { place, shown, put } = placeFor();
+      const remove = () => uploads.set(place, null);
+      if (when === 'made smaller') {
+        lighten.mockImplementationOnce(async () => (remove(), small));
+      } else if (when === 'uploaded') {
+        uploadImage.mockImplementationOnce(async () => (remove(), 'late'));
       } else {
-        lighten.mockImplementationOnce(async () => (choose(), small));
+        // One that waits for something itself asks once more.
+        put.mockImplementationOnce(async (_imageId, { isLatest }) => (remove(), isLatest()));
       }
-      expect(
-        await uploads.uploadFor(uploads.choose('handout a'), original, 'HANDOUT', useOriginal),
-      ).toBeNull();
-      expect(uploadImage).toHaveBeenCalledTimes(when === 'uploaded' ? 1 : 0);
-      expect(notices.notices().map((n) => n.text)).toEqual([
-        'cave.png was not used, as something else was chosen after it.',
+      await uploads.uploadTo(place, original);
+      expect(shown()).toBeNull();
+      expect(uploadImage).toHaveBeenCalledTimes(when === 'made smaller' ? 0 : 1);
+      expect(notices.notices()).toMatchObject([
+        { text: 'cave.png was not used, as something else was chosen after it.', action: null },
       ]);
     },
   );
+
+  it('leaves what was chosen while the original was uploaded, though that does not show yet', async () => {
+    const { uploads, notices, uploadImage } = setup();
+    const { place, puts } = placeFor();
+    await uploads.uploadTo(place, original);
+    uploadImage.mockImplementationOnce(async () => (uploads.choose(place.key), 'the original'));
+    notices.act(notices.notices()[0].id);
+    await vi.waitFor(() => expect(notices.notices()[0]?.text).toBe(PICTURE_CHANGED_SINCE));
+    expect(puts()).toEqual(['id of cave.jpg']);
+  });
+
+  it('puts an original in place without counting over one being uploaded', async () => {
+    const { uploads, notices, uploadImage } = setup();
+    const { place, shown, puts } = placeFor();
+    await uploads.uploadTo(place, original);
+    let uploaded!: (id: string) => void;
+    lighten.mockResolvedValue(null);
+    uploadImage.mockReturnValueOnce(new Promise((resolve) => (uploaded = resolve)));
+    const next = uploads.uploadTo(place, new File(['x'], 'b.png'));
+    await vi.waitFor(() => expect(uploadImage).toHaveBeenCalledTimes(2));
+    notices.act(notices.notices()[0].id);
+    await vi.waitFor(() => expect(shown()).toBe('id of cave.png'));
+    uploaded('b');
+    await next;
+    expect(puts()).toEqual(['id of cave.jpg', 'id of cave.png', 'b']);
+  });
+
+  it('puts nothing in a place that is gone, and says nothing', async () => {
+    const { uploads, notices } = setup();
+    const { place, shown, put } = placeFor();
+    shown.set(undefined);
+    await uploads.uploadTo(place, original);
+    expect(put).not.toHaveBeenCalled();
+    expect(notices.notices()).toEqual([]);
+  });
 
   it('takes a choice for another thing, or in another campaign, for none of this one', async () => {
     const { uploads, me } = setup();
@@ -170,23 +235,21 @@ describe('PictureUploads', () => {
     expect(isLatest()).toBe(false);
   });
 
-  it('offers no original of a picture the board could not take', async () => {
-    const { uploads, notices, boardIsCurrent, useOriginal } = setup();
+  it.each([
+    [false, 'the board was not loaded just then'],
+    [true, 'Player view was on just then'],
+  ])('sends nothing from a board that is not current (Player view: %s)', async (view, why) => {
+    const { uploads, notices, boardIsCurrent, viewAsPlayers } = setup();
     boardIsCurrent.set(false);
-    await expect(
-      uploads.uploadFor(uploads.choose('object o'), original, 'OBJECT', useOriginal),
-    ).rejects.toThrow('Choose the picture again');
+    viewAsPlayers.set(view);
+    const { place, put } = placeFor();
+    await expect(uploads.uploadTo(place, original)).rejects.toThrow(why);
+    expect(put).not.toHaveBeenCalled();
     expect(notices.notices()).toEqual([]);
-    const elsewhere = { onBoard: false };
-    expect(
-      await uploads.uploadFor(
-        uploads.choose('campaign'),
-        original,
-        'BACKGROUND',
-        useOriginal,
-        elsewhere,
-      ),
-    ).toBe('id of cave.jpg');
+
+    const elsewhere = placeFor({ onBoard: false });
+    await uploads.uploadTo(elsewhere.place, original);
+    expect(elsewhere.shown()).toBe('id of cave.jpg');
   });
 
   it('says so when the original could not be put back', async () => {

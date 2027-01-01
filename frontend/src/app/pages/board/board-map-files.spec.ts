@@ -483,6 +483,15 @@ describe('BoardMapFiles', () => {
         expect(notices.notices().at(-1)?.text).toBe(MAP_CHANGED_SINCE);
       });
 
+      it('leaves a map whose picture was taken away just now, before the board shows it', async () => {
+        const { mapFiles, shownMap, upload, notices, swapMapImage } = await asked({});
+        shownMap.set('m1');
+        await mapFiles.clearBackground();
+        await upload('img-original');
+        expect(swapMapImage).not.toHaveBeenCalled();
+        expect(notices.notices().at(-1)?.text).toBe(MAP_CHANGED_SINCE);
+      });
+
       it('leaves a map lined up while the original is on its way as it is', async () => {
         const { maps, upload, notices, swapMapImage } = await asked({});
         maps.update(([m1, m2]) => [{ ...m1, imageScale: 1.4 }, m2]);
