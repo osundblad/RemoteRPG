@@ -1,6 +1,7 @@
 import { Component, computed, input, output } from '@angular/core';
 import { Note } from '../core/models';
 import { Icon } from '../ui/icon';
+import { UnsavedMark } from '../ui/unsaved-text';
 
 /** Note titles in alphabetical order: ignoring case, numbers by value (Room 2 before Room 10). */
 const NOTE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
@@ -11,7 +12,7 @@ const NOTE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
  */
 @Component({
   selector: 'app-note-list',
-  imports: [Icon],
+  imports: [Icon, UnsavedMark],
   template: `
     <ul class="plain-list note-list" aria-label="Notes on this map">
       @for (note of sortedNotes(); track note.id) {
@@ -26,6 +27,9 @@ const NOTE_ORDER = new Intl.Collator(undefined, { sensitivity: 'base', numeric: 
           <span class="note-title ellipsis" [class.untitled]="!note.title">{{
             note.title || 'Untitled note'
           }}</span>
+          @if (unsaved().has(note.id)) {
+            <app-unsaved-mark />
+          }
           @if (isGm()) {
             <button
               type="button"
@@ -121,6 +125,8 @@ export class NoteList {
   readonly notes = input<readonly Note[]>([]);
   /** Whether the viewer sees as the GM: sees every note, with the reveal and delete buttons. */
   readonly isGm = input(false);
+  /** GM: the ids of the things with a text that is not saved. */
+  readonly unsaved = input<ReadonlySet<string>>(new Set());
   /** A note was double-clicked (or Enter pressed on it): open its window. */
   readonly opened = output<string>();
   /** GM: the eye of a note was clicked, to publish it to the players or hide it again. */

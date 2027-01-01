@@ -152,6 +152,22 @@ describe('FloatingWindow', () => {
     expect(listeners.size).toBe(0);
   });
 
+  it('moves back inside the browser window once the corner it was resized by is let go of', () => {
+    const { fixture, window, position, press, onPage } = setup();
+    vi.spyOn(globalThis, 'innerWidth', 'get').mockReturnValue(500);
+    vi.spyOn(globalThis, 'innerHeight', 'get').mockReturnValue(400);
+    press(window);
+    vi.spyOn(window, 'getBoundingClientRect').mockReturnValue(new DOMRect(120, 100, 450, 200));
+    onPage('pointermove', 570, 300);
+    expect(position()).toEqual(['120px', '100px']);
+    onPage('pointerup', 570, 300);
+    expect(position()).toEqual(['42px', '100px']);
+
+    press(window);
+    fixture.destroy();
+    expect(() => document.dispatchEvent(new PointerEvent('pointerup'))).not.toThrow();
+  });
+
   it('moves back inside the browser window when that shrinks', () => {
     const { fixture, window, position } = setup();
     vi.spyOn(window, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 300, 200));

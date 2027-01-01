@@ -18,6 +18,7 @@ import {
   viewChild,
 } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
+import { LostTextNotices } from './board/lost-text-notices';
 import { BoardCanvas, NoteHover } from '../board/board-canvas';
 import { Icon } from '../ui/icon';
 import { keepCardBelowTopRow, placeNoticesOverBoard } from './board/board-notice-area';
@@ -331,6 +332,7 @@ interface SheetSource {
         (noteDeleteRequested)="notes()?.delete($event)"
         [handouts]="store.board()?.handouts ?? []"
         [unreadHandouts]="handoutReads.unread()"
+        [unsavedIds]="store.unsavedIds()"
         (handoutOpened)="handouts()?.open($event)"
         (handoutAdded)="handouts()?.add()"
         (handoutRevealChange)="handouts()?.setRevealed($event.id, $event.revealed)"
@@ -1097,6 +1099,11 @@ export class BoardPage implements BoardView {
   });
 
   constructor() {
+    new LostTextNotices({
+      note: () => this.notes(),
+      handout: () => this.handouts(),
+      site: () => this.travel,
+    });
     effect(() => {
       const painting = this.painting();
       untracked(() => {
