@@ -64,6 +64,7 @@ public class ImageService {
     private final ImageReferences references;
     /** What players got for what they brought, which they get again. */
     private final PicturesGiven given;
+    private final FogService fog;
     private final UndoStash undo;
     private final PlayState state;
     private final GameMapRepository maps;
@@ -81,7 +82,9 @@ public class ImageService {
     public ImageService(StoredImageRepository images, ImageDataRepository imageData, ImageReferences references,
                         UndoStash undo, PlayState state, GameMapRepository maps, GameSessionRepository sessions,
                         @Value("${rrpg.images.player-campaign-limit:1GB}") DataSize playerCampaignLimit,
-                        EntityManager entityManager, KnownPictures known, Limits limits, PicturesGiven given) {
+                        EntityManager entityManager, KnownPictures known, Limits limits, PicturesGiven given,
+                        FogService fog) {
+        this.fog = fog;
         this.given = given;
         this.limits = limits;
         this.known = known;
@@ -606,13 +609,25 @@ public class ImageService {
             return new MergedImages(0, List.of());
         }
         state.writeAtCommit(sessionId); // so that the database never has a thing whose picture is gone
-        List<BoardEvent> events = references.replace(sessionId, replaced);
+        List<BoardEvent> events = replacePictures(sessionId, replaced);
         images.deleteAll(merged);
-        state.afterCommit(() -> {
-            undo.replaceImages(sessionId, replaced);
-            known.deleted(sessionId);
-        });
+        state.afterCommit(() -> known.deleted(sessionId));
         return new MergedImages(merged.size(), events);
+    }
+
+    /**
+     * Points everything that shows a picture {@code replaced} maps, and things deleted lately that did, at the one it
+     * maps it to. What explored land shows is the same as before for the undo of a map's picture, which would start
+     * the fog over for anything else that is changed there.
+     */
+    private List<BoardEvent> replacePictures(UUID sessionId, Map<UUID, UUID> replaced) {
+        Set<UUID> boards = undo.mapsOfBoards(sessionId);
+        Map<UUID, String> before = fog.shownOnExploredLand(sessionId, boards);
+        List<BoardEvent> events = references.replace(sessionId, replaced);
+        Map<String, String> shownNow = new HashMap<>();
+        fog.shownOnExploredLand(sessionId, boards).forEach((mapId, shown) -> shownNow.put(before.get(mapId), shown));
+        state.afterCommit(() -> undo.replaceImages(sessionId, replaced, shownNow));
+        return events;
     }
 
     /** What a picture's name ends with once a smaller one has its place. */
@@ -653,21 +668,17 @@ public class ImageService {
         if (upload.data().length >= imageData.sizeOf(original.getDataId())) {
             throw Errors.badRequest("The new file is no smaller than the picture's");
         }
-        boolean mayShrink = original.getType() == ImageType.TOKEN
-                && uses.stream().allMatch(use -> OF_TOKENS.contains(use.kind()))
-                && !undo.showsBesidesTokens(sessionId, imageId);
-        requirePixels(mayShrink, sizeOfStored(original), PictureHeader.read(upload.data()));
+        requirePixels(shown(original, uses), sizeOfStored(original), PictureHeader.read(upload.data()));
         StoredImage smaller = new StoredImage(sessionId, original.getName(), original.getType(), upload.contentType());
         smaller.setFolder(original.getFolder());
         smaller.setLibraryImageId(original.getLibraryImageId());
         UUID smallerId = save(smaller, upload.data(), (_, _) -> List.of()).getId();
         original.setName(nameOfOriginal(original.getName()));
         if (references.isUnderAMap(sessionId, imageId) && original.getType() != ImageType.FLOOR) {
-            original.setType(ImageType.BACKGROUND);
-            state.afterCommit(() -> known.deleted(sessionId)); // which knows its type
+            changeType(original, ImageType.BACKGROUND);
         }
         original.setLibraryImageId(null); // chosen from the library again, the picture is the smaller one
-        return new MadeSmaller(smallerId, imageId, swap(sessionId, imageId, smallerId));
+        return new MadeSmaller(smallerId, imageId, replacePictures(sessionId, Map.of(imageId, smallerId)));
     }
 
     /**
@@ -687,10 +698,18 @@ public class ImageService {
                 || !original.getName().equals(nameOfOriginal(smaller.getName()))) {
             throw Errors.conflict("The pictures have been changed since");
         }
+        Fewer fewer = Fewer.of(sizeOfStored(original), sizeOfStored(smaller));
+        if (fewer == null || !fewer.sameShape()) {
+            throw Errors.conflict("The pictures have been changed since");
+        }
+        List<PictureUse> uses = references.all(sessionId).getOrDefault(smallerId, List.of());
+        if (!fewer.none() && shown(smaller, uses) != Shown.BY_TOKENS) {
+            throw Errors.conflict("Something else than a token shows the smaller picture since, or did lately");
+        }
         original.setName(smaller.getName());
-        original.setType(smaller.getType());
+        changeType(original, smaller.getType());
         original.setLibraryImageId(smaller.getLibraryImageId());
-        List<BoardEvent> events = swap(sessionId, smallerId, originalId);
+        List<BoardEvent> events = replacePictures(sessionId, Map.of(smallerId, originalId));
         images.delete(smaller);
         entityManager.flush(); // the picture gone first, so its bytes are seen as unused
         imageData.deleteIfUnused(smaller.getDataId());
@@ -698,12 +717,28 @@ public class ImageService {
         return events;
     }
 
-    /** Points everything that shows {@code from}, and things deleted lately that did, at {@code to}. */
-    private List<BoardEvent> swap(UUID sessionId, UUID from, UUID to) {
-        Map<UUID, UUID> replaced = Map.of(from, to);
-        List<BoardEvent> events = references.replace(sessionId, replaced);
-        state.afterCommit(() -> undo.replaceImages(sessionId, replaced));
-        return events;
+    /** Gives the picture another type, as what shows it changes too: until memory has both, no player gets it. */
+    private void changeType(StoredImage image, ImageType type) {
+        if (image.getType() == type) {
+            return;
+        }
+        known.changingType(image.getId(), true);
+        state.afterCompletion(() -> known.changingType(image.getId(), false));
+        image.setType(type);
+        state.afterCommit(() -> known.deleted(image.getSessionId())); // which knows its type
+    }
+
+    /** Whether nothing but tokens shows the picture, nor anything else that undo can bring back. */
+    private Shown shown(StoredImage image, List<PictureUse> uses) {
+        if (image.getType() != ImageType.TOKEN || !uses.stream().allMatch(use -> OF_TOKENS.contains(use.kind()))) {
+            return Shown.BY_OTHERS;
+        }
+        return undo.showsBesidesTokens(image.getSessionId(), image.getId()) ? Shown.BY_UNDO : Shown.BY_TOKENS;
+    }
+
+    /** What shows a picture: tokens alone, which any size will do for, undo's other things too, or other things. */
+    private enum Shown {
+        BY_TOKENS, BY_UNDO, BY_OTHERS
     }
 
     /**
@@ -724,20 +759,52 @@ public class ImageService {
         return null;
     }
 
-    private static void requirePixels(boolean mayShrink, PictureHeader.@Nullable Size was,
+    private static void requirePixels(Shown shown, PictureHeader.@Nullable Size was,
                                       PictureHeader.@Nullable Size now) {
-        if (was == null || now == null) {
+        Fewer fewer = Fewer.of(was, now);
+        if (was == null || now == null || fewer == null) {
             throw Errors.badRequest("The picture's size cannot be read");
         }
         if (was.redrawn() || now.redrawn()) {
             throw Errors.badRequest(MOVES);
         }
-        // Whichever way they lie: a photo may say how it is to be turned, and is written anew as it is shown
-        int fewer = Math.min(was.width(), was.height()) - Math.min(now.width(), now.height());
-        int fewerAlong = Math.max(was.width(), was.height()) - Math.max(now.width(), now.height());
-        boolean same = fewer == 0 && fewerAlong == 0;
-        if (!same && !(mayShrink && fewer >= 0 && fewerAlong >= 0)) {
+        if (fewer.none()) {
+            return;
+        }
+        if (shown == Shown.BY_OTHERS || fewer.across() < 0 || fewer.along() < 0) {
             throw Errors.badRequest("The new file must have as many pixels as the picture");
+        }
+        if (!fewer.sameShape()) {
+            throw Errors.badRequest("The new file must have the picture's shape");
+        }
+        if (shown == Shown.BY_UNDO) {
+            throw Errors.conflict("Undo could still bring the picture back on a map, an object or a handout, so it "
+                    + "keeps its pixels for now");
+        }
+    }
+
+    /**
+     * How many pixels fewer a picture has than another on its shorter side, {@code across}, and {@code along} its
+     * longer, and whether it has the same shape but for the last pixel. Whichever way they lie: a photo may say how it
+     * is to be turned, and is written anew as it is shown.
+     */
+    private record Fewer(int across, int along, boolean sameShape) {
+
+        /** Null when the size of one cannot be read. */
+        static @Nullable Fewer of(PictureHeader.@Nullable Size was, PictureHeader.@Nullable Size now) {
+            if (was == null || now == null) {
+                return null;
+            }
+            long across = Math.min(was.width(), was.height());
+            long along = Math.max(was.width(), was.height());
+            long newAcross = Math.min(now.width(), now.height());
+            long newAlong = Math.max(now.width(), now.height());
+            return new Fewer((int) (across - newAcross), (int) (along - newAlong),
+                    Math.abs(across * newAlong - along * newAcross) <= along);
+        }
+
+        boolean none() {
+            return across == 0 && along == 0;
         }
     }
 
