@@ -71,6 +71,18 @@ describe('BoardObjects', () => {
     );
   });
 
+  it('sends no object as a board that is not loaded has it, and says to choose the picture again', async () => {
+    const { objects, store, maps, upload } = setup();
+    const inn = { id: 'inn', name: 'Inn', imageId: null, overheadImageId: null, revealed: true };
+    maps.update(([m1, m2]) => [{ ...m1, objects: [inn] } as unknown as MapState, m2]);
+    const done = objects.setObjectPicture({ objectId: 'inn', file: new File(['x'], 'inn.png') });
+    store.maySaveTexts.set(false);
+    await upload('img');
+    await done;
+    expect(store.updateObject).not.toHaveBeenCalled();
+    expect(store.latestError()?.text).toContain('Choose the picture again');
+  });
+
   it('puts the original of a picture made smaller where that still is, when asked', async () => {
     const { objects, store, maps, shownMap, upload, lighten } = setup();
     const all = [

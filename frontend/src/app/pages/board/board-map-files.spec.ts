@@ -337,6 +337,19 @@ describe('BoardMapFiles', () => {
       ]);
     });
 
+    it('counts again when the picture chosen after it could not be set', async () => {
+      const { mapFiles, pictures, lighten } = withPictures();
+      let finish!: (small: File) => void;
+      lighten.mockReturnValueOnce(new Promise((resolve) => (finish = resolve)));
+      const first = mapFiles.uploadMap(new File(['x'], 'large.png'));
+      pictures.setMapImageFromExisting.mockRejectedValueOnce(new Error('gone'));
+      await mapFiles.chooseBackground('img-2');
+      const small = new File(['x'], 'small.jpg');
+      finish(small);
+      await first;
+      expect(pictures.setMapImage).toHaveBeenCalledExactlyOnceWith(small, 'm1', expect.any(String));
+    });
+
     it('is uploaded without an error when the campaign is left just then', async () => {
       const { mapFiles, pictures, lighten, store } = withPictures();
       lighten.mockResolvedValueOnce(new File(['x'], 'cave.jpg'));

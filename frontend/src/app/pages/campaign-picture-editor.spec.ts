@@ -40,7 +40,9 @@ describe('CampaignPictureEditor', () => {
         ...provideBoardStore({
           me: signal({ sessionId: 's1' }),
           requireSessionId: () => 's1',
-          viewAsPlayers: signal(false),
+          // As when the GM comes here from Player view: this picture does not depend on the board.
+          viewAsPlayers: signal(true),
+          maySaveTexts: () => false,
           board,
           setCampaignPicture,
           uploadImage,

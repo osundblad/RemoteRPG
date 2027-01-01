@@ -136,6 +136,10 @@ export class BoardObjects {
       const imageId = await this.pictures.upload(file, 'OBJECT', (original, small) =>
         this.swapPicture(small, original),
       );
+      if (!this.store.maySaveTexts()) {
+        // The whole object is sent, which the board here may lack or have as it was.
+        throw new Error('the board was not loaded just then. Choose the picture again');
+      }
       const map = this.store.board()?.maps.find((m) => m.id === mapId);
       const object = map?.objects.find((o) => o.id === objectId);
       if (object) {

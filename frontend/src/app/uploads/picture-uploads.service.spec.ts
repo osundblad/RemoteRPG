@@ -7,6 +7,7 @@ import type { lightenPicture } from '../tokens/shrink-picture';
 import { NoticeService } from '../ui/notices';
 import {
   LARGE_MAP_BYTES,
+  BOARD_NOT_LOADED,
   LEAVE_PLAYER_VIEW,
   PICTURE_CHANGED_SINCE,
   PICTURE_LIGHTENER,
@@ -21,12 +22,13 @@ const original = new File(['x'.repeat(10_240)], 'cave.png');
 function setup() {
   const uploadImage = vi.fn(async (file: File, _type: string) => `id of ${file.name}`);
   const viewAsPlayers = signal(false);
+  const maySaveTexts = signal(true);
   const me = signal<{ sessionId: string } | null>({ sessionId: 'mine' });
   TestBed.configureTestingModule({
     providers: [
       {
         provide: BoardStore,
-        useValue: { me, viewAsPlayers, requireSessionId: () => me()!.sessionId },
+        useValue: { me, viewAsPlayers, maySaveTexts, requireSessionId: () => me()!.sessionId },
       },
       { provide: CampaignImages, useValue: { uploadImage } },
       { provide: PICTURE_LIGHTENER, useValue: lighten },
@@ -38,6 +40,7 @@ function setup() {
     uploadImage,
     me,
     viewAsPlayers,
+    maySaveTexts,
     useOriginal: vi.fn<UseOriginal>(() => true),
   };
 }
@@ -66,7 +69,7 @@ describe('PictureUploads', () => {
   it('sends one that is fine as it is without a word; a map may be larger', async () => {
     lighten.mockResolvedValue(null);
     const { uploads, notices, uploadImage, useOriginal } = setup();
-    await uploads.upload(original, 'BACKGROUND', useOriginal, LARGE_MAP_BYTES);
+    await uploads.upload(original, 'BACKGROUND', useOriginal, { large: LARGE_MAP_BYTES });
     expect(lighten).toHaveBeenCalledWith(original, 5 * 1024 * 1024);
     expect(uploadImage.mock.calls).toEqual([[original, 'BACKGROUND']]);
     expect(notices.notices()).toEqual([]);
@@ -80,28 +83,42 @@ describe('PictureUploads', () => {
     await vi.waitFor(() => expect(notices.notices()[0]?.text).toBe(PICTURE_CHANGED_SINCE));
   });
 
-  it('puts no original in place in Player view, which does not show everything, but offers it again', async () => {
-    const { uploads, notices, uploadImage, viewAsPlayers, useOriginal } = setup();
+  it('puts no original on a board that is not the GM’s, or is not loaded, but offers it again', async () => {
+    const { uploads, notices, uploadImage, viewAsPlayers, maySaveTexts, useOriginal } = setup();
+    const offered = (text: string) => ({ text, action: { label: 'Use the original' } });
     await uploads.upload(original, 'OBJECT', useOriginal);
     viewAsPlayers.set(true);
+    maySaveTexts.set(false);
     notices.act(notices.notices()[0].id);
-    const [again] = notices.notices();
-    expect(again).toMatchObject({ text: LEAVE_PLAYER_VIEW, action: { label: 'Use the original' } });
+    expect(notices.notices()).toMatchObject([offered(LEAVE_PLAYER_VIEW)]);
+    // Player view is left, but the board is still the players'.
+    viewAsPlayers.set(false);
+    notices.act(notices.notices()[0].id);
+    expect(notices.notices()).toMatchObject([offered(BOARD_NOT_LOADED)]);
     expect(uploadImage).toHaveBeenCalledOnce();
 
-    // Nor when that is chosen while the original is on its way.
-    viewAsPlayers.set(false);
+    // Nor when the connection is lost while the original is on its way.
+    maySaveTexts.set(true);
     uploadImage.mockImplementationOnce(async () => {
-      viewAsPlayers.set(true);
+      maySaveTexts.set(false);
       return 'original';
     });
-    notices.act(again.id);
-    await vi.waitFor(() =>
-      expect(notices.notices()[0]?.text).toBe(
-        'Could not upload the picture: leave Player view first',
-      ),
-    );
+    notices.act(notices.notices()[0].id);
+    await vi.waitFor(() => expect(notices.notices()).toMatchObject([offered(BOARD_NOT_LOADED)]));
     expect(useOriginal).not.toHaveBeenCalled();
+
+    maySaveTexts.set(true);
+    notices.act(notices.notices()[0].id);
+    await vi.waitFor(() => expect(useOriginal).toHaveBeenCalledOnce());
+  });
+
+  it('puts an original that is not for the board in place whatever that shows', async () => {
+    const { uploads, notices, viewAsPlayers, maySaveTexts, useOriginal } = setup();
+    viewAsPlayers.set(true);
+    maySaveTexts.set(false);
+    await uploads.upload(original, 'BACKGROUND', useOriginal, { onBoard: false });
+    notices.act(notices.notices()[0].id);
+    await vi.waitFor(() => expect(useOriginal).toHaveBeenCalledOnce());
   });
 
   it('says so when the original could not be put back', async () => {

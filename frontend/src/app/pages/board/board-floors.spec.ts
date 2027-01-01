@@ -42,6 +42,7 @@ describe('BoardFloors', () => {
       me: signal({ sessionId: 's1' }),
       requireSessionId: () => 's1',
       viewAsPlayers: signal(false),
+      maySaveTexts: () => true,
       activeMap: map,
       board: computed(() => ({ maps: [map()] })),
       activeMapId: computed(() => map()?.id),

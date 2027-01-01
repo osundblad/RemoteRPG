@@ -172,7 +172,6 @@ describe('CampaignCreaturesEditor', () => {
           board,
           me,
           requireSessionId: () => me().sessionId,
-          viewAsPlayers: () => false,
           isGm: signal(true),
           addHitLocationTables,
           imageUrl: (id: string) => `/images/${id}`,

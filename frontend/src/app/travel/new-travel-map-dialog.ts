@@ -410,7 +410,7 @@ export class NewTravelMapDialog {
           picture.file!,
           'BACKGROUND',
           (original, small) => this.travel.swapPicture(small, original),
-          LARGE_MAP_BYTES,
+          { large: LARGE_MAP_BYTES },
         ));
       if (asked === this.asked) {
         const grid = new LandGrid(wanted.travel.shape, wanted.travel.columns, wanted.travel.rows);

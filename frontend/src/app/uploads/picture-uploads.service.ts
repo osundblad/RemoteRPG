@@ -29,8 +29,17 @@ export type UseOriginal = (original: string, small: string) => boolean | Promise
 export const PICTURE_CHANGED_SINCE =
   'The picture has been changed since the upload, so it was left as it is.';
 
-/** Said when the original is asked for in Player view, in which the board shown lacks what players do not see. */
+/** Said when the original is asked for in Player view, in which the board lacks what players do not see. */
 export const LEAVE_PLAYER_VIEW = 'Leave Player view to use the original picture.';
+/** Said when it is asked for while the board here is not as the server has it. */
+export const BOARD_NOT_LOADED =
+  'The board is being loaded. Use the original picture once it is there.';
+
+/** How a picture is uploaded: what is large for it, and whether it is for something on the board. */
+export interface UploadOptions {
+  large?: number;
+  onBoard?: boolean;
+}
 
 /**
  * Uploads pictures for everything but tokens (which have a size of their own, see TokenUploads): maps, objects, floors,
@@ -53,14 +62,18 @@ export class PictureUploads {
     file: File,
     type: ImageType,
     useOriginal: UseOriginal,
-    large = LARGE_BYTES,
+    { large = LARGE_BYTES, onBoard = true }: UploadOptions = {},
   ): Promise<string> {
     const campaign = this.store.requireSessionId();
     const small = await this.lighter(file, large);
     const imageId = await this.send(small ?? file, type, campaign);
     if (small) {
-      this.tell(file, small.size, () =>
-        this.putBack(file, type, campaign, (original) => useOriginal(original, imageId)),
+      this.tell(
+        file,
+        small.size,
+        () =>
+          this.putBack(file, type, campaign, (original) => useOriginal(original, imageId), onBoard),
+        { onBoard },
       );
     }
     return imageId;
@@ -79,17 +92,24 @@ export class PictureUploads {
 
   /**
    * Says that the picture was made smaller, with a button that puts the original back ({@code putBack}), unless that is
-   * larger than {@code most} or than the server takes.
+   * larger than {@code most} or than the server takes. The button stays while the original cannot be put on the board
+   * ({@code onBoard}).
    */
-  tell(file: File, bytes: number, putBack: () => Promise<void>, most = Infinity): void {
+  tell(
+    file: File,
+    bytes: number,
+    putBack: () => Promise<boolean>,
+    { most = Infinity, onBoard = false } = {},
+  ): void {
     const offered = file.size <= most && !this.limits.sizeProblem('uploadBytes', file.size);
     const say = (text: string) =>
-      this.notices.info(text, offered ? { label: 'Use the original', run } : undefined);
-    const run = () => {
-      if (this.store.viewAsPlayers()) {
-        say(LEAVE_PLAYER_VIEW);
-      } else {
-        void putBack();
+      this.notices.info(
+        text,
+        offered ? { label: 'Use the original', run: () => void run() } : undefined,
+      );
+    const run = async () => {
+      if ((onBoard && !this.store.maySaveTexts()) || !(await putBack())) {
+        say(this.store.viewAsPlayers() ? LEAVE_PLAYER_VIEW : BOARD_NOT_LOADED);
       }
     };
     say(`Picture made smaller: ${fileSize(file.size)} to ${fileSize(bytes)}.`);
@@ -97,18 +117,21 @@ export class PictureUploads {
 
   /**
    * Uploads the original to the campaign it was chosen in and hands its id to {@code use}; says why when it cannot, and
-   * when {@code use} gives false, that the picture has been changed since.
+   * when {@code use} gives false, that the picture has been changed since. Gives false when it is for the board
+   * ({@code onBoard}) and that is not the GM's, or not as the server has it: what it shows would be sent back with the
+   * picture, so nothing is changed then.
    */
   async putBack(
     file: File,
     type: ImageType,
     campaign: string,
     use: (original: string) => void | boolean | Promise<void | boolean>,
-  ): Promise<void> {
+    onBoard = false,
+  ): Promise<boolean> {
     try {
       const original = await this.send(file, type, campaign);
-      if (this.store.viewAsPlayers()) {
-        throw new Error('leave Player view first');
+      if (onBoard && !this.store.maySaveTexts()) {
+        return false;
       }
       if ((await use(original)) === false) {
         this.notices.info(PICTURE_CHANGED_SINCE);
@@ -116,6 +139,7 @@ export class PictureUploads {
     } catch (e) {
       this.notices.error(uploadFailure('picture', e));
     }
+    return true;
   }
 
   /** Uploads the file to the campaign, which has to be the one the tab is in, also once the picture is there. */

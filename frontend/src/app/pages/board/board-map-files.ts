@@ -51,18 +51,25 @@ export class BoardMapFiles {
   /** The latest choice of a picture for each map, or of none: one that takes long to make smaller gives way to it. */
   private readonly latestChoice = new Map<string | undefined, symbol>();
 
-  /** Notes a choice of a picture for the map, or of none; what it gives tells whether it is still the latest. */
-  private choose(mapId: string | undefined): () => boolean {
+  /** Notes a choice of a picture for the map, or of none: one that fails is withdrawn, for the one before to count. */
+  private choose(mapId: string | undefined): { isLatest: () => boolean; withdraw: () => void } {
+    const before = this.latestChoice.get(mapId);
     const choice = Symbol();
     this.latestChoice.set(mapId, choice);
-    return () => this.latestChoice.get(mapId) === choice;
+    const isLatest = () => this.latestChoice.get(mapId) === choice;
+    const withdraw = () => {
+      if (isLatest() && before) {
+        this.latestChoice.set(mapId, before);
+      }
+    };
+    return { isLatest, withdraw };
   }
 
   /** Uploads a picture as the shown map's background, in a smaller file when its own is large, with Undo. */
   async uploadMap(file: File): Promise<void> {
     const map = this.store.activeMap();
     const campaign = this.store.requireSessionId();
-    const isLatest = this.choose(map?.id);
+    const { isLatest, withdraw } = this.choose(map?.id);
     const undoId = crypto.randomUUID();
     let small: File | null;
     let imageId: string;
@@ -77,13 +84,16 @@ export class BoardMapFiles {
       }
       imageId = await this.mapCommands.setMapImage(small ?? file, map?.id, undoId);
     } catch (e) {
+      withdraw();
       this.store.showError(uploadFailure('map', e));
       return;
     }
     this.undo.deleted(undoId, pictureChanged(map), this.pictureAgain(imageId), map?.id);
     if (small && map) {
       const made = { file: small, imageId };
-      this.pictures.tell(file, small.size, () => this.useOriginal(file, made, map.id, campaign));
+      this.pictures.tell(file, small.size, () => this.useOriginal(file, made, map.id, campaign), {
+        onBoard: true,
+      });
     }
   }
 
@@ -97,7 +107,7 @@ export class BoardMapFiles {
     made: { file: File; imageId: string },
     mapId: string,
     campaign: string,
-  ): Promise<void> {
+  ): Promise<boolean> {
     const size = await imageSize(made.file).catch(() => null);
     const asUploaded = () => {
       const map = this.store.board()?.maps.find((m) => m.id === mapId);
@@ -114,16 +124,17 @@ export class BoardMapFiles {
       return still;
     };
     if (!size || !asUploaded()) {
-      return;
+      return true; // said why
     }
-    await this.pictures.putBack(original, 'BACKGROUND', campaign, async (imageId) => {
+    const put = async (imageId: string) => {
       // Looked at again: a large original takes a while to upload.
       if (asUploaded()) {
         const undoId = crypto.randomUUID();
         await this.mapCommands.swapMapImage(mapId, imageId, size, undoId);
         this.undo.deleted(undoId, 'Map picture replaced', this.pictureAgain(imageId), mapId);
       }
-    });
+    };
+    return this.pictures.putBack(original, 'BACKGROUND', campaign, put, true);
   }
 
   /** Offers a map as a file for download; whether that worked (the reason is shown when not). */
@@ -230,11 +241,12 @@ export class BoardMapFiles {
   /** Makes a picture the campaign has the shown map's background, with Undo. */
   async chooseBackground(imageId: string): Promise<void> {
     const map = this.store.activeMap();
-    this.choose(map?.id);
+    const { withdraw } = this.choose(map?.id);
     const undoId = crypto.randomUUID();
     try {
       await this.mapCommands.setMapImageFromExisting(imageId, undoId);
     } catch {
+      withdraw();
       this.store.showError('Could not set the background from the chosen image.');
       return;
     }
@@ -244,11 +256,12 @@ export class BoardMapFiles {
   /** Removes the shown map's picture, with Undo. */
   async clearBackground(): Promise<void> {
     const map = this.store.activeMap();
-    this.choose(map?.id);
+    const { withdraw } = this.choose(map?.id);
     const undoId = crypto.randomUUID();
     try {
       await this.mapCommands.clearMapImage(undoId);
     } catch {
+      withdraw();
       this.store.showError('Could not remove the background.');
       return;
     }

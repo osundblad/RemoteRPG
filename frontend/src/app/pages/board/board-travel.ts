@@ -348,7 +348,7 @@ export class BoardTravel {
         file,
         'BACKGROUND',
         (original, small) => this.commands.swapPicture(small, original),
-        LARGE_MAP_BYTES,
+        { large: LARGE_MAP_BYTES },
       );
       await this.paintOver(mapId, imageId, size);
     } catch (e) {

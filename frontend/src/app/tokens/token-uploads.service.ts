@@ -41,7 +41,7 @@ export class TokenUploads {
           this.pictures.putBack(file, 'TOKEN', campaign, (original) =>
             useOriginal(original, imageId),
           ),
-        MAX_ORIGINAL_BYTES,
+        { most: MAX_ORIGINAL_BYTES },
       );
     }
     return imageId;

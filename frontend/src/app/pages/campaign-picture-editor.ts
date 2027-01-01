@@ -156,13 +156,18 @@ export class CampaignPictureEditor {
   /** Uploads the file as one of the campaign's pictures, and makes it the campaign's picture. */
   protected async upload(file: File): Promise<void> {
     await this.saveRun.run(async () => {
-      const imageId = await this.pictures.upload(file, 'BACKGROUND', async (original, small) => {
-        const still = this.currentId() === small;
-        if (still) {
-          await this.campaignCommands.setCampaignPicture(original);
-        }
-        return still;
-      });
+      const imageId = await this.pictures.upload(
+        file,
+        'BACKGROUND',
+        async (original, small) => {
+          const still = this.currentId() === small;
+          if (still) {
+            await this.campaignCommands.setCampaignPicture(original);
+          }
+          return still;
+        },
+        { onBoard: false },
+      );
       await this.campaignCommands.setCampaignPicture(imageId);
     }, 'Could not upload the picture.');
   }

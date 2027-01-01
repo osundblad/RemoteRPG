@@ -4,14 +4,20 @@ import { stubPictureSizes } from '../../testing/picture-sizes';
 import { ImageSelector } from '../board/image-selector';
 import { CampaignImages } from '../core/commands/campaign-images';
 import { TravelCommands } from '../core/commands/travel-commands';
-import { LARGE_MAP_BYTES, PictureUploads, UseOriginal } from '../uploads/picture-uploads.service';
+import {
+  LARGE_MAP_BYTES,
+  PictureUploads,
+  UploadOptions,
+  UseOriginal,
+} from '../uploads/picture-uploads.service';
 import { By } from '@angular/platform-browser';
 import { NewTravelMapDialog } from './new-travel-map-dialog';
 
 describe('NewTravelMapDialog', () => {
   function create() {
     const uploadImage = vi.fn(
-      async (_file: File, _type: string, _useOriginal: UseOriginal, _large?: number) => 'up-1',
+      async (_file: File, _type: string, _useOriginal: UseOriginal, _options?: UploadOptions) =>
+        'up-1',
     );
     const swapPicture = vi.fn(() => true);
     TestBed.configureTestingModule({
@@ -127,8 +133,8 @@ describe('NewTravelMapDialog', () => {
       expect(confirmed).toHaveBeenCalledOnce();
       expect(confirmed.mock.lastCall![0].travel.picture).toMatchObject({ imageId: 'up-1' });
       // A map's picture may be larger than others; its original goes where it lies.
-      const [, type, useOriginal, large] = uploadImage.mock.calls[0];
-      expect([type, large]).toEqual(['BACKGROUND', LARGE_MAP_BYTES]);
+      const [, type, useOriginal, options] = uploadImage.mock.calls[0];
+      expect([type, options]).toEqual(['BACKGROUND', { large: LARGE_MAP_BYTES }]);
       await useOriginal('original', 'up-1');
       expect(swapPicture).toHaveBeenCalledExactlyOnceWith('up-1', 'original');
     });
