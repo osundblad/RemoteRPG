@@ -60,8 +60,10 @@ import tools.jackson.databind.json.JsonMapper;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 
@@ -123,6 +125,9 @@ class TravelShoreTests {
     UUID boardId;
     UUID travelId;
     UUID scan;
+
+    /** The sites {@link #save} has added. */
+    private final Set<UUID> added = new HashSet<>();
 
     @BeforeEach
     void setUp() {
@@ -252,6 +257,18 @@ class TravelShoreTests {
         assertThat(again).isNotEqualTo(theirs);
         assertShown(again);
         assertThat(upload(gm, "scan", ImageType.TOKEN)).isIn(theirs, again);
+    }
+
+    /** As of any background: players are sent one while something shows it to them. */
+    @Test
+    void takenOffTheMap_itIsStillTheGmsAlone_asIsEveryBackgroundNothingShows() {
+        travelMaps.setPicture(gm, sessionId, travelId, null);
+        assertHidden(scan);
+        assertHidden(upload(gm, "floor", ImageType.FLOOR));
+        assertShown(upload(gm, "orc", ImageType.TOKEN));
+
+        maps.setImage(gm, sessionId, boardId, scan, 1000, 800);
+        assertShown(scan);
     }
 
     /** As for an upload: the GM's own copy of the same sample is not theirs to get. */
@@ -465,8 +482,10 @@ class TravelShoreTests {
         return travelMaps.paint(gm, sessionId, travelId, hexes);
     }
 
+    /** Adds the site, and after that saves it, as the GM's page does. */
     private BoardEvent save(TravelSiteDto site) {
-        return travelMaps.saveSite(gm, sessionId, travelId, site);
+        return added.add(site.id()) ? travelMaps.addSite(gm, sessionId, travelId, site)
+                : travelMaps.saveSite(gm, sessionId, travelId, site);
     }
 
     /** The roads inside a hex: the first halves of its sides, the second ones, and the ways in from its corners. */

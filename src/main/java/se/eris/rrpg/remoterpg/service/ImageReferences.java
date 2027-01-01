@@ -66,12 +66,14 @@ public class ImageReferences {
     private final CampaignCreatureRepository creatures;
     /** The travel maps, which may be painted over a picture, and on which the parties may have one. */
     private final TravelMapRepository lands;
+    private final KnownPictures known;
 
     public ImageReferences(GameMapRepository maps, TokenRepository tokens, MapObjectRepository objects,
                            MapFloorRepository floors, BackgroundDesignRepository designs,
                            GameSessionRepository sessions, HandoutRepository handouts,
                            HandoutCommands handoutCommands, CampaignCreatureRepository creatures,
-                           TravelMapRepository lands) {
+                           TravelMapRepository lands, KnownPictures known) {
+        this.known = known;
         this.lands = lands;
         this.creatures = creatures;
         this.handouts = handouts;
@@ -153,8 +155,8 @@ public class ImageReferences {
     }
 
     /**
-     * Whether the picture is the GMs' alone: the background of maps the players have not been shown, or what a travel map
-     * is painted over while nothing the player may see shows it.
+     * Whether the picture is the GMs' alone: the background of maps the players have not been shown; or, while nothing the
+     * player may see shows it, one a travel map is painted over or any other background, also one not used any more.
      */
     @Transactional(readOnly = true)
     public boolean hiddenFrom(UUID playerId, UUID sessionId, UUID imageId) {
@@ -162,8 +164,9 @@ public class ImageReferences {
         if (!using.isEmpty()) {
             return using.stream().noneMatch(GameMap::isRevealed);
         }
-        // Asked for every picture a player loads: what shows it is looked for only when a map is painted over it
-        return lands.isPaintedOver(sessionId, imageId) && !shownTo(playerId, sessionId, imageId);
+        // Asked for every picture a player loads: what shows it is looked for only when it may be the GMs'
+        return (lands.isPaintedOver(sessionId, imageId) || known.isBackground(sessionId, imageId))
+                && !shownTo(playerId, sessionId, imageId);
     }
 
     /** Whether something other than a map's background shows the picture to the player, wherever there may be fog. */
@@ -172,17 +175,18 @@ public class ImageReferences {
                 .toList();
         Set<UUID> shownIds = shown.stream().map(GameMap::getId).collect(Collectors.toSet());
         return imageId.equals(sessions.require(sessionId).getRules().campaignImageId())
-                || shown.stream().flatMap(map -> land(map).stream()).flatMap(land -> land.getParties().stream())
-                .anyMatch(party -> !party.hidden() && imageId.equals(party.imageId()))
+                || floors.findAllBySessionId(sessionId).stream().anyMatch(floor -> imageId.equals(floor.getImageId())
+                && shownIds.contains(floor.getMapId()))
                 || tokens.findAllBySessionId(sessionId).stream().anyMatch(token -> imageId.equals(token.getImageId())
                 && (token.isRevealed() || token.getType() == TokenType.PC) && shownIds.contains(token.getMapId()))
                 || objects.findAllBySessionId(sessionId).stream().anyMatch(object -> object.isRevealed()
                 && (imageId.equals(object.getImageId()) || imageId.equals(object.getOverheadImageId()))
                 && shownIds.contains(object.getMapId()))
-                || floors.findAllBySessionId(sessionId).stream().anyMatch(floor -> imageId.equals(floor.getImageId())
-                && shownIds.contains(floor.getMapId()))
                 || handouts.findBySessionId(sessionId).stream().anyMatch(handout -> imageId.equals(handout.getImageId())
-                && handout.isFor(playerId));
+                && handout.isFor(playerId))
+                // Last, as it copies the travel maps' land
+                || shown.stream().flatMap(map -> land(map).stream()).flatMap(land -> land.getParties().stream())
+                .anyMatch(party -> !party.hidden() && imageId.equals(party.imageId()));
     }
 
     /**

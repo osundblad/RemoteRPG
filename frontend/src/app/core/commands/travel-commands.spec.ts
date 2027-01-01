@@ -188,8 +188,9 @@ describe('TravelCommands', () => {
   it('adds, moves and removes a site, each with the step back', () => {
     const { commands, store, travel } = setup();
     const site = travelSite();
-    const remove = commands.do('m1', { does: 'site', id: site.id, site });
+    const remove = commands.do('m1', { does: 'site', id: site.id, site, isNew: true });
     expect(travel().sites).toEqual([site]);
+    expect(store.sendToMap).toHaveBeenLastCalledWith('travel/site/add', site, 'm1');
     expect(remove).toEqual({ does: 'site', id: site.id, site: null });
 
     const back = commands.do('m1', { does: 'site', id: site.id, site: { ...site, name: 'Weiss' } });
@@ -203,6 +204,11 @@ describe('TravelCommands', () => {
     const flushed = store.flushThrottled.mock.invocationCallOrder.at(-1)!;
     expect(flushed).toBeLessThan(store.sendToMap.mock.invocationCallOrder.at(-1)!);
     expect(commands.do('m1', remove!)).toBeNull();
+
+    // Put back, it is not a new one: the server hides it when it does not know it any more.
+    commands.do('m1', back!);
+    const throttled = { item: site.id, ms: 400 };
+    expect(store.sendThrottled).toHaveBeenLastCalledWith('travel/site', site, 'm1', throttled);
   });
 
   it('moves a site and back, the rest of it as it is by then', () => {
