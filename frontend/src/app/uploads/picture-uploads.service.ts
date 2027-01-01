@@ -156,6 +156,7 @@ export class PictureUploads {
     }
     if (small) {
       this.offer(file, small, type, campaign, onBoard, () => {
+        // From the press on, not from when the smaller one was put there: a later choice that failed changed nothing.
         const unchanged = this.sameChoice(key);
         return async (original) => {
           if (!unchanged()) {
@@ -287,8 +288,8 @@ export class PictureUploads {
   /**
    * Uploads the original to the campaign it was chosen in and hands its id to {@code use}; says why when it cannot, and
    * when {@code use} gives false, that the picture has been changed since. Gives false when it is for the board
-   * ({@code onBoard}) and that is not the GM's, or not as the server has it: what it shows would be sent back with the
-   * picture, so nothing is changed then.
+   * ({@code onBoard}) and that is not as the server has it ({@link BoardStore.boardIsCurrent}): what it shows would be
+   * sent back with the picture, so nothing is changed then.
    */
   async putBack(
     file: File,

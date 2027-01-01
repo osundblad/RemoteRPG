@@ -307,7 +307,9 @@ export class BoardStore {
 
   /**
    * Whether the board here is the one its user works on, a GM's own or a player's, as the server has it, with no load
-   * of it under way, during which what others change waits; not while a GM looks at the players' (Player view). Asked before a whole thing of the board is sent back after a wait: what has changed since would be undone.
+   * of it under way, during which what others change waits; not while a GM looks at the players' (Player view). Asked
+   * before a whole thing of the board is sent back after a wait: what has changed since would be undone. It says
+   * nothing of whose board it is: whoever needs the GM asks {@link seesAsGm}.
    */
   boardIsCurrent(): boolean {
     return (
