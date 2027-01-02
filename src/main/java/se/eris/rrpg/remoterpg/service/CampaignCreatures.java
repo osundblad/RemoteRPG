@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -77,11 +78,11 @@ public class CampaignCreatures {
 
     /**
      * Adds and changes the creatures saved, removes those removed, and returns the library (GM). Creatures neither
-     * saved nor removed stay as they are; a removed one that is gone already is left at that. A creature's form is not
-     * checked beyond its length: one that cannot be filled in is saved all the same, and rolling it says what is wrong.
-     * The hit location tables the request brings are added first, those whose names the campaign lacks (see
-     * {@link HitLocations#addTables}), in the same transaction: an invalid one refuses the whole save, as does an
-     * invalid creature the tables.
+     * saved nor removed stay as they are; a removed one that the campaign does not have, or no longer has, is left at
+     * that. A creature's form is not checked beyond its length: one that cannot be filled in is saved all the same, and
+     * rolling it says what is wrong. The hit location tables the request brings are added first, those whose names the
+     * campaign lacks (see {@link HitLocations#addTables}), in the same transaction: an invalid one refuses the whole
+     * save, as does an invalid creature the tables.
      */
     public @NonNull Saved update(ParticipantPrincipal actor, UUID sessionId, UpdateCreaturesRequest request) {
         Authorization.requireGm(actor, sessionId);
@@ -95,8 +96,9 @@ public class CampaignCreatures {
             library.put(creature.getId(), creature);
         }
         int present = library.size();
-        List<UUID> removed = request.removed() == null ? List.of() : request.removed();
-        removed.forEach(library::remove);
+        // The campaign's own only: an id the request names may be that of another campaign's creature
+        List<CampaignCreature> removed = (request.removed() == null ? List.<UUID>of() : request.removed()).stream()
+                .map(library::remove).filter(Objects::nonNull).toList();
         List<CampaignCreature> saved = new ArrayList<>();
         for (CreatureDto dto : request.saved() == null ? List.<CreatureDto>of() : request.saved()) {
             if (dto == null) {
@@ -127,7 +129,7 @@ public class CampaignCreatures {
         }
         limits.requireRoom(Limit.CREATURES_PER_CAMPAIGN, present, library.size() - present);
         requireUniqueNames(library.values());
-        creatures.deleteAllById(removed);
+        creatures.deleteAll(removed);
         creatures.saveAll(saved);
         return new Saved(list(sessionId), hitPoints);
     }
