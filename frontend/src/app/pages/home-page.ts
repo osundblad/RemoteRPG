@@ -472,13 +472,6 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
               }
             }
             <ng-container *ngTemplateOutlet="guides" />
-            @if (isAdmin()) {
-              <p class="hint admin">
-                <a routerLink="/admin/users">Manage users</a> ·
-                <a routerLink="/admin">{{ allCampaigns() }}</a> ·
-                <a routerLink="/admin/limits">Limits</a>
-              </p>
-            }
           </div>
         </details>
       }
@@ -621,6 +614,22 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
           ><app-icon name="guest" [size]="16" /> Development sign-in</a
         >
       }
+      @if (isAdmin()) {
+        <!-- The server's own pages, apart from what is the user's. Limits is reached from both of them. -->
+        <div role="separator"></div>
+        <a
+          role="menuitem"
+          routerLink="/admin"
+          title="All campaigns: every campaign on this server, for its admins"
+          ><app-icon name="admin" [size]="16" /> {{ allCampaigns() }}</a
+        >
+        <a
+          role="menuitem"
+          routerLink="/admin/users"
+          title="Approve, block and manage the users of this server"
+          ><app-icon name="people" [size]="16" /> Manage users</a
+        >
+      }
       <div role="separator"></div>
       <button
         type="button"
@@ -656,7 +665,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
       <span class="intro">
         <span class="eyebrow">Are you a Game Master?</span>
         <h2>
-          {{ firstCampaign() && !isAdmin() ? 'Run your own game' : 'Game Master tools' }}
+          {{ firstCampaign() ? 'Run your own game' : 'Game Master tools' }}
         </h2>
         <span class="lead">{{
           firstCampaign()?.lead ?? 'Create a new campaign, manage your existing ones, and more.'

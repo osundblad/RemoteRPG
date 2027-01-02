@@ -1478,7 +1478,13 @@ describe('HomePage hosting gate', () => {
     [0, 'All campaigns'],
   ])('tells an admin how many campaigns have no owner: %s', async (count, link) => {
     const el = await render(
-      { loginRequired: true, canHost: true, email: 'a@example.com', role: 'ADMIN' },
+      {
+        loginRequired: true,
+        canHost: true,
+        email: 'a@example.com',
+        role: 'ADMIN',
+        displayName: 'A',
+      },
       [],
       undefined,
       undefined,
@@ -1486,19 +1492,30 @@ describe('HomePage hosting gate', () => {
     );
     await TestBed.inject(ApplicationRef).whenStable();
     TestBed.inject(ApplicationRef).tick();
-    expect(el.querySelector('a[href="#/admin"]')?.textContent).toBe(link);
+    expect(el.querySelector('a[href="#/admin"]')?.textContent?.trim()).toBe(link);
   });
 
-  it('links an admin to the users', async () => {
+  it("has the server's pages in an admin's menu, and nowhere else on the page", async () => {
     const admin = await render({
       loginRequired: true,
       canHost: true,
       email: 'boss@example.com',
-      role: 'SUPERADMIN',
+      role: 'ADMIN',
       displayName: 'Boss',
     });
-    expect(admin.querySelector('a[href="#/admin/users"]')?.textContent).toContain('Manage users');
-    expect(admin.querySelector('a[href="#/admin"]')?.textContent).toContain('All campaigns');
+    expect(menuItems(admin).map((i) => i.textContent?.trim())).toEqual([
+      'Settings',
+      'Change your name...',
+      'Your calendar address...',
+      'All campaigns',
+      'Manage users',
+      'Sign out',
+      'Delete account...',
+    ]);
+    expect(menuItem(admin, 'All campaigns').getAttribute('href')).toBe('#/admin');
+    expect(menuItem(admin, 'Manage users').getAttribute('href')).toBe('#/admin/users');
+    expect(admin.querySelectorAll('a[href^="#/admin"]')).toHaveLength(2);
+    expect(admin.querySelectorAll('app-account-menu [role="separator"]')).toHaveLength(2);
     TestBed.resetTestingModule();
 
     const user = await render({
@@ -1508,7 +1525,7 @@ describe('HomePage hosting gate', () => {
       role: 'USER',
       displayName: 'U',
     });
-    expect(user.querySelector('a[href="#/admin/users"]')).toBeNull();
+    expect(user.querySelector('a[href^="#/admin"]')).toBeNull();
   });
 
   it.each([
@@ -2754,12 +2771,11 @@ describe('HomePage for somebody without any campaign', () => {
     expect(card(el).querySelector('a[href="/api/auth/dev"]')).not.toBeNull();
   });
 
-  it("keeps the admins' name for the card, which holds their links", async () => {
+  it('offers an admin without campaigns a first one, as anybody else', async () => {
     const el = await render({ ...signedIn, role: 'ADMIN' });
 
-    expect(headings(el)).toEqual(['Join a game', 'Game Master tools']);
+    expect(headings(el)).toEqual(['Join a game', 'Run your own game']);
     expect(words(button(el))).toBe('Create your first campaign');
-    expect(card(el).querySelector('a[href="#/admin/users"]')).not.toBeNull();
   });
 
   it('shows neither the list nor the offer until both the campaigns and the trash are read', async () => {
