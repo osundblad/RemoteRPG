@@ -82,7 +82,7 @@ public class Participant {
         return rejoinKey;
     }
 
-    /** The SHA-256 of a rejoin key as 64 hex characters, as it is kept (and as migration V84 made it). */
+    /** The SHA-256 of a rejoin key as 64 hex characters, as it is kept. */
     public static String hashOf(String rejoinKey) {
         try {
             return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")

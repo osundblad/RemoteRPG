@@ -1,1 +1,0 @@
-ALTER TABLE map_object ALTER COLUMN image_id DROP NOT NULL;

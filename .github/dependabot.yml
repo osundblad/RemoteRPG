@@ -27,7 +27,8 @@ updates:
     schedule:
       interval: weekly
     ignore:
-      # A new major Postgres cannot read the old one's data files: it is a dump and restore (see README), planned on
-      # its own. Ignoring it here also lets the current major's new digests through, which a proposed major hides.
+      # A new major Postgres cannot read the old one's data files: it is a dump and restore (see docs/production.md),
+      # planned on its own. Ignoring it here also lets the current major's new digests through, which a proposed major
+      # hides.
       - dependency-name: postgres
         update-types: ["version-update:semver-major"]

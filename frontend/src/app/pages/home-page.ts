@@ -670,7 +670,7 @@ export const DEV_BUILD = new InjectionToken<boolean>('DEV_BUILD', { factory: () 
         at a time.
       </p>
     </ng-template>
-    <!-- Development builds only: the made-up users of the dev-sign-in profile (see README). -->
+    <!-- Development builds only: the made-up users of the dev-sign-in profile (see docs/develop.md). -->
     <ng-template #devSignIn>
       @if (offerDevSignIn()) {
         <p class="hint"><a [href]="devSignInUrl">Development sign-in</a>: switch made-up user</p>

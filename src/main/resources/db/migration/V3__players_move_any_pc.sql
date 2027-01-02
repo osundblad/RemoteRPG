@@ -1,1 +1,0 @@
-ALTER TABLE game_session ADD COLUMN players_move_any_pc BOOLEAN NOT NULL DEFAULT FALSE;

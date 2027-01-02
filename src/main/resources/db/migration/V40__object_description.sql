@@ -1,1 +1,0 @@
-ALTER TABLE map_object ADD COLUMN description VARCHAR(2000) NOT NULL DEFAULT '';

@@ -28,7 +28,7 @@ public class GeneratorOwner {
         this.users = users;
     }
 
-    /** The owner of the user's table projects (see migration V86). */
+    /** The owner of the user's table projects. */
     public static @NonNull String ofUser(UUID userId) {
         return USER + userId;
     }
@@ -52,7 +52,7 @@ public class GeneratorOwner {
 
     /**
      * {@code user:} and the signed-in user's id: projects belong to the user, whichever way they sign in and whatever
-     * their email (see migration V86). Null unless they are approved. The user and their role are read once.
+     * their email. Null unless they are approved. The user and their role are read once.
      */
     private @Nullable String approvedOwner(HttpServletRequest request) {
         return users.currentSignIn(request)

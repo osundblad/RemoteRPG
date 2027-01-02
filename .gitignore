@@ -49,6 +49,6 @@ src/main/resources/static/
 # Screenshots, snapshots and downloads of the Playwright MCP browser tool.
 .playwright-mcp/
 
-### database backups (see README, "Backups") ###
+### database backups (see docs/production.md, "Backups") ###
 /backups/
 

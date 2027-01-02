@@ -1,9 +1,10 @@
 # RemoteRPG
 
 A virtual tabletop: Spring Boot 4 / Java 25 backend (`src/`), Angular frontend (`frontend/`), Postgres, and the
-random-table generator (tables, forms, derived values). `README.md` covers running and hosting, `USAGE.md` the
-features as users see them (the help page), and `guides/` the step-by-step guides, one topic a page (`#/guide`, listed
-with their order and the guide each needs in `frontend/src/app/pages/guides/guide-list.ts`).
+random-table generator (tables, forms, derived values). `README.md` says which setup is for whom, and
+`docs/` how to do each (developing, hosting, production, stage, the settings), `USAGE.md` the features as users see them
+(the help page), and `guides/` the step-by-step guides, one topic a page (`#/guide`, listed with their order and the
+guide each needs in `frontend/src/app/pages/guides/guide-list.ts`).
 
 ## Tests
 
@@ -136,17 +137,20 @@ with their order and the guide each needs in `frontend/src/app/pages/guides/guid
 
 ## Database migrations
 
-- Flyway migrations (`src/main/resources/db/migration`) are never changed once deployed; fix with a new one, and test
-  a migration that rewrites data with a test that migrates to the version before, inserts rows, and migrates on (as
-  `ProjectOwnerMigrationTests`).
+- `V144__baseline.sql` makes a new database in one step; it replaced the migrations V1 to V144 (in git at the tag
+  `deployed-20270102-083735`). `BaselinedHistory` takes over the databases that ran those. New migrations start at V145.
+- Flyway migrations (`src/main/resources/db/migration`), the baseline too, are never changed once deployed; fix with a
+  new one, and test a migration that rewrites data with a test that migrates to the version before, inserts rows, and
+  migrates on (`MigrationDatabase`).
 - A migration that rewrites stored JSON (tables, forms, sheets) walks its structure, knowing which fields are which,
-  rather than matching field names in the text: V71 rewrote attributes named `value`, `name` or `result` wrongly.
+  rather than matching field names in the text: an early one rewrote attributes named `value`, `name` or `result`
+  wrongly.
   It does so in Java, never by casting the text with `::jsonb`: text stored before JSON coming in was refused NUL may
   hold its escape, which JSONB refuses, and the migration would stop the startup (the app reads it without the NUL,
   `store/StoredJson`).
 - A Java migration copies the app code it relies on, so that it stays what it was when it ran first. The exception is
   a value the app works out and looks rows up by (a key, a normal form): there the migration calls the app's own
-  code, since a frozen copy would store values the app no longer finds, as V125 does with `DisplayNames`. Its
+  code, since a frozen copy would store values the app no longer finds (the key of a display name, `DisplayNames`). Its
   Javadoc says so, and a later change to that code comes with a migration of its own that works the stored values
   out again.
 - The play state's rows are records of their tables (`store/Rows`, mapped in `store/Kinds`), and the foreign keys'
@@ -219,5 +223,5 @@ stopped.
 ## Development data
 
 `./mvnw spring-boot:test-run` keeps campaigns and table projects whose names start with "stable" between restarts and
-deletes the rest at startup (see README). Never run a second development instance against the same reused container:
-its startup cleanup would delete what the first one is using.
+deletes the rest at startup (see `docs/develop.md`). Never run a second development instance against the same reused
+container: its startup cleanup would delete what the first one is using.

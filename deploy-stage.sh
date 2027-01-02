@@ -1,13 +1,13 @@
 #!/bin/sh
 # Deploys the checkout as it is, uncommitted changes included, to stage: production's Compose stack on this computer,
-# under its own project name, so with containers and volumes of its own (see README, "Stage"). Unlike deploy.sh it takes
+# under its own project name, so with containers and volumes of its own (see docs/stage.md). Unlike deploy.sh it takes
 # any branch and tags nothing; the image is labeled with the commit, and "-dirty" when there were uncommitted changes.
 # Usage: ./deploy-stage.sh [env file, default .env.stage]
 set -eu
 cd "$(dirname "$0")"
 ENV_FILE="${1:-.env.stage}"
 if [ ! -f "$ENV_FILE" ]; then
-  echo "No env file $ENV_FILE (see README, \"Stage\")" >&2; exit 1
+  echo "No env file $ENV_FILE (see docs/stage.md)" >&2; exit 1
 fi
 # Stops when stage would be production, or could write to the real people it has a copy of
 CHECKED="$(./check-stage-env.sh "$ENV_FILE")"

@@ -167,7 +167,7 @@ class MailLimitTests {
         assertThat(sentAbout(limit, gone)).isEqualTo(2);
     }
 
-    /** What the README says of how many it takes. */
+    /** What docs/configuration.md says of how many it takes. */
     @ParameterizedTest
     @CsvSource({"false, 4", "true, 3"})
     void aFirstHalfIsUsedUpByAFewUsers(boolean withWaysOfBefore, int users) {

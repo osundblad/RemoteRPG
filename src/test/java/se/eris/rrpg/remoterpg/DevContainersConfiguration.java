@@ -128,10 +128,10 @@ class DevContainersConfiguration {
 
     /**
      * Publishes the database's port on this computer's loopback address alone, as the backend listens there too
-     * (README, "Development"): Docker would otherwise publish it on every network interface, where another device on
-     * the network could sign in with the container's default user. Testcontainers finds the container it keeps by
-     * how it was made, so one made before this rule is not used again: {@link #refuseOtherContainers} stops the start
-     * while it still runs, rather than letting a second Postgres open the same data.
+     * (docs/develop.md, "Who can reach it"): Docker would otherwise publish it on every network interface, where
+     * another device on the network could sign in with the container's default user. Testcontainers finds the container
+     * it keeps by how it was made, so one made before this rule is not used again: {@link #refuseOtherContainers} stops
+     * the start while it still runs, rather than letting a second Postgres open the same data.
      */
     static void onThisMachineOnly(CreateContainerCmd cmd) {
         cmd.getHostConfig()

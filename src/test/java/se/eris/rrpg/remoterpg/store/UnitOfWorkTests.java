@@ -32,6 +32,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
@@ -175,6 +176,39 @@ class UnitOfWorkTests {
                     .isEqualTo("Renamed");
             assertThat(committedToken().getX()).isEqualTo(10);
             assertThat(order.remembered()).isZero();
+        }
+
+        /** With what was worked out of it, which costs as much as the campaign is large. */
+        @Test
+        void theCampaignAsTheUnitChangedItIsTheSameUntilItChangesItAgain() {
+            Set<Kind<?>> kinds = Set.of(Kinds.TOKEN);
+            transactions.inTransaction(() -> {
+                Token found = state.find(Kinds.TOKEN, campaign.getId(), token.getId()).orElseThrow();
+                found.setX(99);
+                CampaignRows moved = state.current(campaign.getId(), kinds);
+                assertThat(state.current(campaign.getId(), kinds)).isSameAs(moved);
+
+                found.getStates().add(new TokenState(UUID.randomUUID(), 3)); // in place
+                CampaignRows inAState = state.current(campaign.getId(), kinds);
+                assertThat(inAState.get(Kinds.TOKEN, token.getId())).isEqualTo(Kinds.TOKEN.toStored().apply(found));
+                found.getStates().getFirst().setTurnsLeft(2);
+                assertThat(state.current(campaign.getId(), kinds).get(Kinds.TOKEN, token.getId()))
+                        .isEqualTo(Kinds.TOKEN.toStored().apply(found));
+
+                state.delete(Kinds.TOKEN, campaign.getId(), token.getId());
+                assertThat(state.current(campaign.getId(), kinds).get(Kinds.TOKEN, token.getId())).isNull();
+            });
+        }
+
+        @Test
+        void aChangeOfAnotherKindLeavesTheCampaignAsItIsForAReaderWithoutIt() {
+            transactions.inTransaction(() -> {
+                state.find(Kinds.TOKEN, campaign.getId(), token.getId()).orElseThrow().setX(99);
+                assertThat(state.current(campaign.getId(), Set.of(Kinds.CHARACTER_SHEET)))
+                        .isSameAs(state.committed(campaign.getId()));
+                assertThat(state.current(campaign.getId(), Set.of(Kinds.TOKEN)))
+                        .isNotSameAs(state.committed(campaign.getId()));
+            });
         }
 
         @Test

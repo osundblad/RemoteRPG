@@ -8,7 +8,7 @@ import { SupportNav } from './support-nav';
 
 /**
  * The terms of use of the server at eris.se (TERMS.md), for everybody: linked from the home page (also where it asks
- * people to sign in), the about page and the help. A server of one's own changes TERMS.md (see README).
+ * people to sign in), the about page and the help. A server of one's own changes TERMS.md (see docs/configuration.md).
  */
 @Component({
   selector: 'app-terms-page',

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Restores a RemoteRPG database backup. restore.sh runs it in a one-off container of the "backup" service
-# (docker-compose.yaml), which has the Postgres tools, the database's PG* settings and both backup folders; see README,
-# "Restoring a backup".
+# (docker-compose.yaml), which has the Postgres tools, the database's PG* settings and both backup folders; see
+# docs/production.md, "Restoring a backup".
 #
 # A backup is restored into a database of its own first (<live>_restore), while the live one ($PGDATABASE) is still in
 # use, and swapped in only after that worked, by renaming: the live database is kept as <live>_before_<time>, so a
@@ -22,6 +22,8 @@ set -eu
 LIVE="${PGDATABASE:?set PGDATABASE}"
 STAGING="${LIVE}_restore"
 RESTORER="${LIVE}_restorer"
+# The schema version the app's migrations start from (BaselinedHistory): it has none for a database from before it
+BASELINE=144
 FOLDERS="/backups/local /backups/google-drive"
 
 die() {
@@ -270,6 +272,16 @@ not_newer() {
     fi
 }
 
+# Refuses a database from before the baseline, which the running version cannot bring up to date. One that is from before
+# it itself can.
+not_before_the_baseline() {
+    from=$(version "$1") || exit 1
+    to=$(version "$LIVE") || exit 1
+    if [ -n "$from" ] && [ "$from" -lt "$BASELINE" ] && { [ -z "$to" ] || [ "$to" -ge "$BASELINE" ]; }; then
+        die "$1 is too old for this RemoteRPG (schema version $from, and its migrations start from $BASELINE): see \"A database from before the baseline\" in docs/production.md"
+    fi
+}
+
 check() {
     reopen
     candidate "$1"
@@ -280,6 +292,7 @@ check() {
     echo "To restore:  $1 ($restored)"
     echo "Live now:    $LIVE ($live)"
     not_newer "$1"
+    not_before_the_baseline "$1"
     if [ -n "$to" ] && [ "$from" != "$to" ]; then
         echo "The app migrates it from schema version $from to $to when it starts."
     fi
@@ -316,6 +329,7 @@ swap() {
     reopen
     candidate "$1"
     not_newer "$1"
+    not_before_the_baseline "$1"
     stamp=$(echo "select to_char(now(), 'YYYYMMDD_HH24MISS');" | q postgres) || exit 1
     kept="${LIVE}_before_$stamp"
     base="$kept"

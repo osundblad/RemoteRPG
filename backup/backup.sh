@@ -1,6 +1,7 @@
 #!/bin/sh
 # Backs up the RemoteRPG database: every night at BACKUP_HOUR (in BACKUP_TIME_ZONE), and whenever a superadmin asks
-# for one in the app. Runs in the "backup" service of docker-compose.yaml, next to the database; see README, "Backups".
+# for one in the app. Runs in the "backup" service of docker-compose.yaml, next to the database; see docs/production.md,
+# "Backups".
 #
 # Where the backups go is the app's setting (table backup_state): GOOGLE_DRIVE writes to /backups/google-drive, the
 # folder BACKUP_GOOGLE_DRIVE_DIR on the computer, which Google Drive syncs off it; LOCAL writes to /backups/local,

@@ -429,15 +429,13 @@ public class CharacterSheets {
     /** GM: grants the held experience of every character in the campaign; returns the sheets that had some. */
     public List<Change> grantAllHeldExperience(ParticipantPrincipal actor, UUID sessionId) {
         Authorization.requireGm(actor, sessionId);
-        List<Change> changes = new ArrayList<>();
-        SheetCampaign campaign = campaigns.load(sessionId); // read once for every sheet
+        List<CharacterSheet> changed = new ArrayList<>();
         for (CharacterSheet sheet : sheets.findBySessionId(sessionId)) {
             if (grant(sheet)) {
-                sheets.save(sheet);
-                changes.add(projection.change(campaign, sheet.getCharacterId(), sheet, false));
+                changed.add(sheets.save(sheet));
             }
         }
-        return changes;
+        return projection.changeAll(campaigns.load(sessionId), changed);
     }
 
     /** @return whether any skill had held experience */
@@ -494,13 +492,11 @@ public class CharacterSheets {
     }
 
     private List<Change> refreshSheets(SheetCampaign campaign, List<CharacterSheet> all) {
-        List<Change> changes = new ArrayList<>();
         for (CharacterSheet sheet : all) {
             rematch(campaign, sheet);
             sheets.save(sheet);
-            changes.add(projection.change(campaign, sheet.getCharacterId(), sheet, false));
         }
-        return changes;
+        return projection.changeAll(campaign, all);
     }
 
     /** The sheets {@link #refreshSheetsAndWounds} matched again, and the other tokens whose wounds it put on again. */
@@ -631,9 +627,7 @@ public class CharacterSheets {
                 sent.set(Sent.PERHAPS_OLD);
             }
             SheetCampaign campaign = now.after(before.get());
-            return sheets.findBySessionId(sessionId).stream()
-                    .map(sheet -> projection.change(campaign, sheet.getCharacterId(), sheet, false))
-                    .toList();
+            return projection.changeAll(campaign, sheets.findBySessionId(sessionId));
         }, made -> made.forEach(publish));
         return sent.get();
     }
@@ -684,8 +678,7 @@ public class CharacterSheets {
         }
         Map<String, String> renames = new HashMap<>();
         newByOldName.forEach((old, name) -> renames.put(key(old), name));
-        List<Change> changes = new ArrayList<>();
-        SheetCampaign campaign = campaigns.load(sessionId); // read once for every sheet
+        List<CharacterSheet> renamed = new ArrayList<>();
         for (CharacterSheet sheet : sheets.findBySessionId(sessionId)) {
             List<SkillValue> list = new ArrayList<>(sheet.getSkills());
             Set<String> had = list.stream().map(s -> key(s.name())).collect(Collectors.toSet());
@@ -701,11 +694,10 @@ public class CharacterSheets {
             }
             if (changed) {
                 sheet.setSkills(List.copyOf(list));
-                sheets.save(sheet);
-                changes.add(projection.change(campaign, sheet.getCharacterId(), sheet, false));
+                renamed.add(sheets.save(sheet));
             }
         }
-        return changes;
+        return projection.changeAll(campaigns.load(sessionId), renamed);
     }
 
     /** Deletes the sheets of characters that no longer have a token. */

@@ -59,9 +59,9 @@ All five phases below are built.
   left. A block after that keeps the oldest one left.
 
   **Being told of a change** (`SignInNotices`): when a way to sign in is added to a user who had one, or removed, the
-  user is told by the sign-in bot on Telegram and by email (when a mail server is set up, see README), at every
-  account that could sign in before the change (the five oldest at most; an email only when its provider verified it).
-  The message names the provider, never the name or email of the one added, and links to the list (`#/ways`). Where
+  user is told by the sign-in bot on Telegram and by email (when a mail server is set up, see docs/configuration.md), at
+  every account that could sign in before the change (the five oldest at most; an email only when its provider verified
+  it). The message names the provider, never the name or email of the one added, and links to the list (`#/ways`). Where
   the one removed is read, only a neutral line comes, as it may be a stranger's, and nothing of what changes later.
   Changes soon after each other are told together; those waiting when the server restarts are forgotten, and a message
   that cannot be sent is tried again for a day, unless the user's account is deleted meanwhile. Each says when it was

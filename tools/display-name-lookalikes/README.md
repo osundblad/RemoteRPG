@@ -16,7 +16,7 @@ edited by hand; make it again when Unicode publishes new confusables data or the
    network: `docker run --rm --network none -v "$PWD/tools/display-name-lookalikes:/tools:ro" -v "<scratch>:/gen"
    -w /gen <the Dockerfile's eclipse-temurin JDK image> java -cp /tools /tools/Gen.java /gen/protos.txt
    /gen/display-name-lookalikes.txt /tools/header.txt`, then copy the table into `src/main/resources/`.
-4. Run `DisplayNamesTests` and `DisplayNameKeyMigrationTests`, and look over the table's diff.
+4. Run `DisplayNamesTests`, and look over the table's diff.
 
 A changed table changes which stored names count as admin-like, not their keys: names already stored stay as they
 are, and the rule applies when a name is set or changed.

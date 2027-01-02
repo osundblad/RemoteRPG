@@ -8,14 +8,15 @@ spring:
     oauth2:
       client:
         registration:
-          # Google sign-in (see README). "unset" while not set up: the app then does not offer it (SignInClients).
+          # Google sign-in (see docs/configuration.md). "unset" while not set up: the app then does not offer it
+          # (SignInClients).
           google:
             client-id: ${GOOGLE_CLIENT_ID:unset}
             client-secret: ${GOOGLE_CLIENT_SECRET:unset}
             # The one Google knows. Spring's own takes a part of it from the request, as long as anybody likes.
             redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
             scope: openid, email, profile
-          # Discord sign-in (see README). "unset" while not set up: the app then does not offer it.
+          # Discord sign-in (see docs/configuration.md). "unset" while not set up: the app then does not offer it.
           discord:
             client-id: ${DISCORD_CLIENT_ID:unset}
             client-secret: ${DISCORD_CLIENT_SECRET:unset}
