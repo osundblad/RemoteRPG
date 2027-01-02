@@ -49,7 +49,7 @@ public interface ImageDataRepository extends JpaRepository<ImageData, UUID> {
 
     /**
      * At most {@code length} of these bytes, from number {@code start} (the first is 1); null when they are gone.
-     * Postgres reads no more of them than that, as they are stored uncompressed (V126).
+     * Postgres reads no more of them than that, as they are stored uncompressed (the column's storage is EXTERNAL).
      */
     @Query(value = "select substring(data from :start for :length) from image_data where id = :id",
             nativeQuery = true)

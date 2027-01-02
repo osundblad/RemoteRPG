@@ -22,6 +22,8 @@ set -eu
 LIVE="${PGDATABASE:?set PGDATABASE}"
 STAGING="${LIVE}_restore"
 RESTORER="${LIVE}_restorer"
+# The schema version the app's migrations start from (BaselinedHistory): it has none for a database from before it
+BASELINE=144
 FOLDERS="/backups/local /backups/google-drive"
 
 die() {
@@ -270,6 +272,16 @@ not_newer() {
     fi
 }
 
+# Refuses a database from before the baseline, which the running version cannot bring up to date. One that is from before
+# it itself can.
+not_before_the_baseline() {
+    from=$(version "$1") || exit 1
+    to=$(version "$LIVE") || exit 1
+    if [ -n "$from" ] && [ "$from" -lt "$BASELINE" ] && { [ -z "$to" ] || [ "$to" -ge "$BASELINE" ]; }; then
+        die "$1 is too old for this RemoteRPG (schema version $from, and its migrations start from $BASELINE): see \"A database from before the baseline\" in docs/production.md"
+    fi
+}
+
 check() {
     reopen
     candidate "$1"
@@ -280,6 +292,7 @@ check() {
     echo "To restore:  $1 ($restored)"
     echo "Live now:    $LIVE ($live)"
     not_newer "$1"
+    not_before_the_baseline "$1"
     if [ -n "$to" ] && [ "$from" != "$to" ]; then
         echo "The app migrates it from schema version $from to $to when it starts."
     fi
@@ -316,6 +329,7 @@ swap() {
     reopen
     candidate "$1"
     not_newer "$1"
+    not_before_the_baseline "$1"
     stamp=$(echo "select to_char(now(), 'YYYYMMDD_HH24MISS');" | q postgres) || exit 1
     kept="${LIVE}_before_$stamp"
     base="$kept"
