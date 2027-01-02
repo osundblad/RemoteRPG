@@ -597,20 +597,23 @@ On a new computer: start the stack once (`docker compose --env-file .env.prod up
 #### A database from before the baseline
 
 The migrations V1 to V144 were replaced by one that makes a new database at V144, the baseline. A database at V144 is
-taken over as the app starts. An older one (a backup from before 2027, say) is refused, by `restore.sh` and by the app,
-and nothing is changed: the last version before the baseline, `deployed-20270102-083735`, brings it to V144 first. Make a
-[backup](#backups) of what runs now if you want to keep it, and with everybody out of their games:
+taken over as the app starts. An older one (a backup from before 2027, or the database of a server not updated since) is
+refused, by `restore.sh` and by the app, and nothing is changed: the last version before the baseline,
+`deployed-20270102-083735`, brings it to V144 first. Take a [backup](#backups) of what runs now, then:
 
 ```bash
-git checkout deployed-20270102-083735
-docker compose --env-file .env.prod up -d --build      # the older version (see "Going back to an older version")
-./restore.sh <backup>                                  # restores it, and migrates it to V144
+docker compose --env-file .env.prod stop caddy                     # nobody gets in until the newest version runs again
+git fetch --tags && git checkout deployed-20270102-083735
+docker compose --env-file .env.prod up -d --build db app backup    # the older version, without Caddy
+./restore.sh <backup>                                              # only when it is a backup that is too old
 git checkout main
-docker compose --env-file .env.prod up -d --build      # the newest version takes it over
+docker compose --env-file .env.prod up -d --build                  # the newest version takes the database over
 ```
 
-On a server whose database was made new from the baseline the older version does not start, until the restore is done:
-start only its database and backup service there (`up -d --build db backup`), and the app once it is restored (`up -d`).
+Leave `restore.sh` out when the server's own database is the one that is too old: it would replace that one. The older
+version brings it to V144 as it starts; wait until `docker compose --env-file .env.prod ps` shows the app as healthy
+before you go on. On a server whose database was made new from the baseline, the older version cannot start until
+`restore.sh` has given it the backup: go on all the same.
 
 ## Stage
 

@@ -8,13 +8,18 @@ import org.springframework.boot.flyway.autoconfigure.FlywayMigrationStrategy;
 import org.springframework.stereotype.Component;
 
 import javax.sql.DataSource;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
-import java.util.stream.IntStream;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 
 /**
  * Takes over the databases from before the baseline: the migrations V1 to V144 were replaced by one,
@@ -35,13 +40,22 @@ public class BaselinedHistory implements FlywayMigrationStrategy {
     static final int BASELINE = 144;
 
     /**
-     * Flyway's checksum of the migration V144 the baseline replaced, {@code V144__wall_bends.sql}: a history with
-     * another is not from RemoteRPG's {@code main}.
+     * The SHA-256 of the history the migrations V1 to V144 of RemoteRPG's {@code main} leave, made of its
+     * {@linkplain Line#text lines}, sorted, with a line feed between them. Flyway compares each migration's checksum
+     * with its file, which is gone here: a database one of them ran on in another form is refused, as it was before.
      */
-    static final int LAST_CHECKSUM = -1621926801;
+    private static final String OLD_HISTORY = "d3fdadf2304b0204ba8d4bd5f4c19cad95fe9c2fa27ee471a81d15ed263db1b4";
+
+    /** What the refusal shows of a version, which a crafted backup can fill with anything: a plain number only. */
+    private static final Pattern NUMBER = Pattern.compile("[0-9]{1,9}");
 
     /** A line of Flyway's history; the version is null for what has none, and the checksum for a Java migration. */
-    private record Line(@Nullable String version, @Nullable Integer checksum, boolean success) {
+    private record Line(@Nullable String version, @Nullable String type, @Nullable Integer checksum, boolean success) {
+
+        /** The version, the type and the checksum ({@code -} for none), with a space between them. */
+        private @NonNull String text() {
+            return version + " " + type + " " + (checksum == null ? "-" : checksum);
+        }
     }
 
     @Override
@@ -85,9 +99,9 @@ public class BaselinedHistory implements FlywayMigrationStrategy {
         }
         if (!isComplete(history)) {
             throw new IllegalStateException(("The database has not run exactly the migrations V1 to V%1$d (the last it ran"
-                    + " is V%2$s), which this version of RemoteRPG starts from. Nothing was changed. Start the last"
+                    + " is %2$s), which this version of RemoteRPG starts from. Nothing was changed. Start the last"
                     + " version before the baseline on it first, which brings it to V%1$d: see \"A database from before"
-                    + " the baseline\" in the README").formatted(BASELINE, history.getLast().version()));
+                    + " the baseline\" in the README").formatted(BASELINE, shown(history.getLast().version())));
         }
         statement.executeUpdate("DELETE FROM flyway_schema_history");
         // As Flyway's own baseline command writes it
@@ -100,20 +114,31 @@ public class BaselinedHistory implements FlywayMigrationStrategy {
     private static @NonNull List<Line> history(@NonNull Statement statement) throws SQLException {
         List<Line> history = new ArrayList<>();
         try (ResultSet rows = statement.executeQuery(
-                "SELECT version, checksum, success FROM flyway_schema_history ORDER BY installed_rank")) {
+                "SELECT version, type, checksum, success FROM flyway_schema_history ORDER BY installed_rank")) {
             while (rows.next()) {
-                history.add(new Line(rows.getString(1), rows.getObject(2, Integer.class), rows.getBoolean(3)));
+                history.add(new Line(rows.getString(1), rows.getString(2), rows.getObject(3, Integer.class),
+                        rows.getBoolean(4)));
             }
         }
         return history;
     }
 
-    /** Whether the history is V1 to V144, each once and done, in any order, with the V144 the baseline replaced. */
+    private static @NonNull String shown(@Nullable String version) {
+        return version != null && NUMBER.matcher(version).matches() ? "V" + version : "one without a number";
+    }
+
+    /** Whether the history is that of V1 to V144, each once, done, and the one the baseline replaced. */
     private static boolean isComplete(@NonNull List<Line> history) {
-        List<String> versions = IntStream.rangeClosed(1, BASELINE).mapToObj(Integer::toString).sorted().toList();
-        return history.stream().allMatch(Line::success)
-                && history.stream().map(line -> String.valueOf(line.version())).sorted().toList().equals(versions)
-                && history.stream().anyMatch(line -> Integer.toString(BASELINE).equals(line.version())
-                        && Integer.valueOf(LAST_CHECKSUM).equals(line.checksum()));
+        String lines = history.stream().map(Line::text).sorted().collect(Collectors.joining("\n"));
+        return history.stream().allMatch(Line::success) && OLD_HISTORY.equals(sha256(lines));
+    }
+
+    private static @NonNull String sha256(@NonNull String text) {
+        try {
+            return HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("Every Java has SHA-256", e);
+        }
     }
 }
