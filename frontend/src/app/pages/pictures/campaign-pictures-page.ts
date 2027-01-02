@@ -22,7 +22,7 @@ import { BackLink, PageHeader } from '../../ui/page-header';
 import { RetryingPicture } from '../../ui/retrying-picture';
 import { TabItem, TabPanel, Tabs } from '../../ui/tabs';
 import { UnsavedWork } from '../../ui/unsaved-work';
-import { PictureUploads } from '../../uploads/picture-uploads.service';
+import { PictureUploads, StoredAfterLeaving } from '../../uploads/picture-uploads.service';
 import { PictureDetails } from './picture-details';
 import {
   byFolder,
@@ -994,24 +994,28 @@ export class CampaignPicturesPage {
     const added = new Set<string>();
     const failed: FailedFile[] = [];
     let [there, tried, failedInARow, shrunk, before, after] = [0, 0, 0, 0, 0, 0];
+    let gone = false;
     this.adding.set(true);
     // The files are kept nowhere but here: until the end, also once the page is left, no new version loads by itself
     const untrack = this.unsaved.trackOpen(this.adding);
     this.stopping.set(false);
     for (const file of files) {
       // Several in a row: the server is away, or the login has ended. A GM made a player meanwhile adds no more: a
-      // player's pictures are all stored as tokens'
+      // player may only upload pictures for tokens
       if (this.stopping() || !this.canAdd() || failedInARow === 3) {
         break;
       }
       this.progress.set({ done: tried++, of: files.length });
       try {
-        const { imageId, bytes } = await this.uploads.uploadQuietly(
-          file,
-          this.campaignId,
-          type,
-          this.tokenSize(),
-        );
+        const { imageId, bytes } = await this.uploads
+          .uploadQuietly(file, this.campaignId, type, this.tokenSize())
+          .catch((e: unknown) => {
+            if (e instanceof StoredAfterLeaving) {
+              gone = true;
+              return { imageId: e.imageId, bytes: null };
+            }
+            throw e;
+          });
         failedInARow = 0;
         // The server gives the picture the campaign has when it is the same one under the same name
         if (had.has(imageId) || added.has(imageId)) {
@@ -1075,11 +1079,12 @@ export class CampaignPicturesPage {
         unsure,
         ' Choose them again to be sure: one that is there already is not added twice.',
       ),
+      gone ? 'The campaign is no longer open in this tab.' : '',
       left > 0 ? `${left} ${left === 1 ? 'was' : 'were'} not tried.` : '',
     ]
       .filter(Boolean)
       .join(' ');
-    if (failed.length > 0) {
+    if (failed.length > 0 || gone) {
       this.notices.warning(text);
     } else if (count > 0) {
       this.notices.success(text);

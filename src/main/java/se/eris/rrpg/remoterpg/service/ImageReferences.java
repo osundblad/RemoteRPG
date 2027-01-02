@@ -168,19 +168,21 @@ public class ImageReferences {
      * Whether the picture is the GMs' alone: one a travel map is painted over, or any map's background, also one not used
      * any more, while neither a map the players have been shown nor anything else the player may see shows it. A player's
      * token does not show them the background of a hidden map: they may have given it the picture while the map was shown.
-     * One whose type changes meanwhile is the GMs' too, as its type and the maps may not be of the same state.
+     * One whose type changes meanwhile, or that another takes the place of, may be the GMs' too, as its type and the maps
+     * may not be of the same state: what shows it, which is of one state with the maps, then tells.
      */
     @Transactional(readOnly = true)
     public boolean hiddenFrom(UUID playerId, UUID sessionId, UUID imageId) {
-        long typeChange = known.typeChange(imageId); // before anything is read
+        long change = known.lastChange(imageId); // before anything is read
         List<GameMap> using = maps.findBySessionIdAndMapImageId(sessionId, imageId);
         if (using.stream().anyMatch(GameMap::isRevealed)) {
             return false;
         }
         // Asked for every picture a player loads: what shows it is looked for only when it may be the GMs'
-        boolean hidden = (!using.isEmpty() || lands.isPaintedOver(sessionId, imageId)
-                || known.isBackground(sessionId, imageId)) && !shownTo(playerId, sessionId, imageId, using.isEmpty());
-        return hidden || typeChange < 0 || known.typeChange(imageId) != typeChange;
+        boolean gms = !using.isEmpty() || lands.isPaintedOver(sessionId, imageId)
+                || known.isBackground(sessionId, imageId);
+        boolean changed = change < 0 || known.lastChange(imageId) != change; // once its type has been read
+        return (gms || changed) && !shownTo(playerId, sessionId, imageId, using.isEmpty());
     }
 
     /**

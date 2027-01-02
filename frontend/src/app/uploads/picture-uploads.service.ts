@@ -355,11 +355,16 @@ export class PictureUploads {
     return true;
   }
 
-  /** Uploads the file to the campaign, which has to be the one the tab is in, also once the picture is there. */
+  /**
+   * Uploads the file to the campaign, which has to be the one the tab is in, also once the picture is there: else this
+   * fails with {@link StoredAfterLeaving}.
+   */
   async send(file: File, type: ImageType, campaign: string): Promise<string> {
     this.requireStillIn(campaign);
     const imageId = await this.images.uploadImage(file, type);
-    this.requireStillIn(campaign);
+    if (!this.stillIn(campaign)) {
+      throw new StoredAfterLeaving(imageId);
+    }
     return imageId;
   }
 
@@ -376,9 +381,22 @@ export class PictureUploads {
 
   /** Making a picture smaller takes a while, and a notice outlives its page: another campaign may be open by then. */
   requireStillIn(campaign: string): void {
-    if (this.store.me()?.sessionId !== campaign) {
-      throw new Error('the campaign it was chosen in is no longer open');
+    if (!this.stillIn(campaign)) {
+      throw new Error(NO_LONGER_OPEN);
     }
+  }
+
+  private stillIn(campaign: string): boolean {
+    return this.store.me()?.sessionId === campaign;
+  }
+}
+
+const NO_LONGER_OPEN = 'the campaign it was chosen in is no longer open';
+
+/** The tab left the campaign while the picture was sent: the campaign has it, but nothing may be done with it here. */
+export class StoredAfterLeaving extends Error {
+  constructor(readonly imageId: string) {
+    super(NO_LONGER_OPEN);
   }
 }
 

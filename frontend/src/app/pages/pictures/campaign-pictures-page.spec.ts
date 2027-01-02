@@ -903,7 +903,13 @@ describe('CampaignPicturesPage', () => {
       });
       await page.choose(file('a'), file('b'));
       expect(page.uploadImage).toHaveBeenCalledTimes(1);
-      expect(told()[0].text).toContain('no longer open');
+      // The first is in the campaign: only what its page shows was left
+      expect(told()).toEqual([
+        {
+          kind: 'warning',
+          text: 'Added 1 of 2 pictures to Backgrounds. The campaign is no longer open in this tab. 1 was not tried.',
+        },
+      ]);
     });
   });
 

@@ -352,10 +352,21 @@ class TravelShoreTests {
         assertThat(upload(campaign.join(members, "Bo"), "face", ImageType.TOKEN)).isEqualTo(face);
     }
 
+    /** As a tab does that has not heard that its login is a player's now: nothing is stored as another kind than asked. */
+    @ParameterizedTest
+    @EnumSource(value = ImageType.class, names = "TOKEN", mode = EnumSource.Mode.EXCLUDE)
+    void aPlayersPictureForAnythingButTokensIsRefused(ImageType type) {
+        int before = images.list(sessionId).size();
+
+        refused(() -> upload(player, "cave", type), HttpStatus.FORBIDDEN, "Players may only upload pictures for tokens");
+
+        assertThat(images.list(sessionId)).hasSize(before);
+    }
+
     /** A picture that a player gets is one they may use. */
     @Test
     void aPlayerWhoUploadsTheSameFile_getsAPictureOfTheirOwn() {
-        UUID theirs = upload(player, "scan", ImageType.BACKGROUND);
+        UUID theirs = upload(player, "scan", ImageType.TOKEN);
         assertThat(theirs).isNotEqualTo(scan);
         assertShown(theirs);
         assertThat(images.listByType(gm, sessionId, ImageType.TOKEN)).extracting(ImageDto::id).containsExactly(theirs);

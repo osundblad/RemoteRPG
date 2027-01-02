@@ -135,8 +135,8 @@ public class ImageService {
     /**
      * Stores an uploaded picture in the campaign. The same bytes under the same name, as the same type, are the
      * picture the campaign has already; under another name, a picture of its own that shares the bytes stored. What a
-     * player uploads is for a token, whatever {@code type} says, and one the campaign has only when they know that it has
-     * it.
+     * player uploads is for a token, any other {@code type} refused rather than stored as another than asked for, and
+     * one the campaign has only when they know that it has it.
      */
     public UUID store(ParticipantPrincipal actor, UUID sessionId, MultipartFile file, ImageType type) {
         return store(actor, sessionId, file, type, null);
@@ -147,6 +147,9 @@ public class ImageService {
                        @Nullable String builtin) {
         // Players may upload too, so they can set a picture on their own token.
         Authorization.requireMember(actor, sessionId);
+        if (!actor.isGm() && type != ImageType.TOKEN) {
+            throw Errors.forbidden("Players may only upload pictures for tokens");
+        }
         Upload upload = actor.isGm() ? readImage(file, _ -> { })
                 : readImage(file, size -> limits.requirePictureSize(Limit.PLAYER_PICTURE_BYTES, size));
         String name = shortened(nameFromFilename(file.getOriginalFilename()), limits.of(Limit.PICTURE_NAME_LENGTH));
@@ -154,7 +157,7 @@ public class ImageService {
             requirePlayerRoom(sessionId, upload.data().length,
                     "The campaign's images are full; ask the game master to upload the picture");
         }
-        StoredImage image = new StoredImage(sessionId, name, actor.isGm() ? type : ImageType.TOKEN, upload.contentType());
+        StoredImage image = new StoredImage(sessionId, name, type, upload.contentType());
         if (builtin != null) {
             image.setBuiltin(builtin);
             image.setFolder(BUILTIN_FOLDER);
@@ -618,9 +621,11 @@ public class ImageService {
     /**
      * Points everything that shows a picture {@code replaced} maps, and things deleted lately that did, at the one it
      * maps it to. What explored land shows is the same as before for the undo of a map's picture, which would start
-     * the fog over for anything else that is changed there.
+     * the fog over for anything else that is changed there. No player gets the ones replaced until memory has all of it:
+     * else one that lay under a hidden map alone would be nobody's for a moment.
      */
     private List<BoardEvent> replacePictures(UUID sessionId, Map<UUID, UUID> replaced) {
+        changing(replaced.keySet());
         Set<UUID> boards = undo.mapsOfBoards(sessionId);
         Map<UUID, String> before = fog.shownOnExploredLand(sessionId, boards);
         List<BoardEvent> events = references.replace(sessionId, replaced);
@@ -722,10 +727,15 @@ public class ImageService {
         if (image.getType() == type) {
             return;
         }
-        known.changingType(image.getId(), true);
-        state.afterCompletion(() -> known.changingType(image.getId(), false));
+        changing(Set.of(image.getId()));
         image.setType(type);
         state.afterCommit(() -> known.deleted(image.getSessionId())); // which knows its type
+    }
+
+    /** No player gets the pictures until the transaction under way has ended and memory has all of its changes. */
+    private void changing(Set<UUID> imageIds) {
+        imageIds.forEach(id -> known.changing(id, true));
+        state.afterCompletion(() -> imageIds.forEach(id -> known.changing(id, false)));
     }
 
     /** Whether nothing but tokens shows the picture, nor anything else that undo can bring back. */

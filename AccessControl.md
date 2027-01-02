@@ -327,7 +327,8 @@ the answer does not tell which.
   They are told how long hexes take, and each may suggest one way for one of the players' parties on a map they see,
   drawn for everybody there, and take it away; a GM takes away anybody's. A way
   over land the players do not know is never refused for what is there, as that would tell them.
-- **Campaign images:** per campaign. GMs manage them; players can upload a picture for their own token, within limits,
+- **Campaign images:** per campaign. GMs manage them; players can upload a picture for their own token (for anything
+  else they are refused), within limits,
   and get one of their own rather than the campaign's same one, unless they got that before, lately, or a PC on a shown
   map has it. A background they see nowhere they are refused, used or not. In a campaign as full as players may make it they are refused every picture but
   a sample, also one it has already.
