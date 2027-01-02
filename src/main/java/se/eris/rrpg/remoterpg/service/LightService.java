@@ -202,7 +202,7 @@ public class LightService {
      * and kept with it (see {@code CampaignRows.view}), so everybody who enters or loads the board while nothing that
      * the light depends on changes gets what was worked out already, and those who ask at the same time what the first
      * of them worked out. Within a transaction that changed the map or what is on it, it is worked out from the changes,
-     * and not kept.
+     * and kept until the transaction changes them again.
      */
     Shone shone(GameMap map) {
         return shone(map, false);

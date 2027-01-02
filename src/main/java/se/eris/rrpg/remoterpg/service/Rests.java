@@ -171,7 +171,7 @@ public class Rests {
         if (pcs.isEmpty() && seconds == 0) {
             throw Errors.badRequest(map.isTravel() ? "The party has nobody to rest" : "There are no PCs on this map");
         }
-        List<CharacterSheets.Change> changes = new ArrayList<>();
+        List<CharacterSheet> changed = new ArrayList<>();
         Map<UUID, Step> steps = new HashMap<>();
         for (TokenDto pc : pcs) {
             // a PC without a sheet has what each resource starts with, and no hit points to heal
@@ -187,11 +187,11 @@ public class Rests {
             }
             Values after = Values.of(sheet);
             if (!after.equals(before)) {
-                sheets.save(sheet);
-                changes.add(projection.change(campaign, pc.characterId(), sheet, false));
+                changed.add(sheets.save(sheet));
                 steps.put(pc.characterId(), new Step(before, after));
             }
         }
+        List<CharacterSheets.Change> changes = projection.changeAll(campaign, changed);
         TravelParties.Spent spent = map.isTravel() && seconds != 0 ? parties.spend(map, request.partyId(), seconds) : null;
         TimeKeeper.Moved moved = time.pass(sessionId, spent == null ? seconds : spent.passed(), true);
         UUID id = UUID.randomUUID();
@@ -216,13 +216,13 @@ public class Rests {
             throw Errors.notFound("Too late to take the rest back");
         }
         SheetCampaign campaign = campaigns.load(sessionId);
-        List<CharacterSheets.Change> changes = new ArrayList<>();
+        List<CharacterSheet> changed = new ArrayList<>();
         rest.steps().forEach((characterId, step) -> sheets.findIn(sessionId, characterId).ifPresent(sheet -> {
             if (putBack(sheet, step)) {
-                sheets.save(sheet);
-                changes.add(projection.change(campaign, characterId, sheet, false));
+                changed.add(sheets.save(sheet));
             }
         }));
+        List<CharacterSheets.Change> changes = projection.changeAll(campaign, changed);
         List<BoardEvent> events = new ArrayList<>(rest.spent() == null ? List.of() : parties.takeBack(rest.spent()));
         List<BoardEvent> timeBack = rest.timeId() == null ? null : time.takeBack(sessionId, rest.timeId());
         if (timeBack != null) {
