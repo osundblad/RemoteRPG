@@ -159,6 +159,18 @@ many are kept. `docker compose --env-file .env.prod logs backup` shows what it d
 A backup has what the app had written by then: a game in play may be up to half a minute ahead of it (see
 `RRPG_STORE_FLUSHDELAY`).
 
+### Backing up without the Users page
+
+On a server without sign-in, this asks for a backup, which is made within about half a minute:
+
+```bash
+docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg -c 'UPDATE backup_state SET requested_at = now()'
+docker compose --env-file .env.prod logs -f --since 1m backup
+```
+
+Wait for the line `Backed up remoterpg-...`, and end the log with Ctrl+C. When it says that the backup failed, it says
+why: most often that `BACKUP_GOOGLE_DRIVE_DIR` is not set.
+
 ### Restoring a backup
 
 `./restore.sh` puts a backup back (the env file is its second argument, `.env.prod` by default). This replaces every
@@ -212,14 +224,14 @@ refused, by `restore.sh` and by the app, and nothing is changed: the last versio
 ```bash
 # nobody gets in until the newest version runs again
 docker compose --env-file .env.prod stop caddy
-git fetch --tags && git checkout deployed-20270102-083735
-# the older version, without Caddy
-docker compose --env-file .env.prod up -d --build db app backup
+# the older version, without Caddy; go on only when this went well
+git fetch --tags && git checkout deployed-20270102-083735 &&
+  docker compose --env-file .env.prod up -d --build db app backup
 # only when it is a backup that is too old
 ./restore.sh <backup>
-git checkout main && git pull --ff-only
-# the newest version takes the database over
-docker compose --env-file .env.prod up -d --build
+# the newest version takes the database over; each step only when the one before it went well
+git checkout main && git pull --no-rebase &&
+  docker compose --env-file .env.prod up -d --build
 ```
 
 Leave `restore.sh` out when the server's own database is the one that is too old: it would replace that one. The older

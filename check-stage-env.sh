@@ -1,8 +1,8 @@
 #!/bin/sh
 # Says the Compose project of stage's env file and the folder of its backups, a line each, and stops when stage could be
-# production, write to real people or change production's backups with it: stage has a copy of production's campaigns,
-# with the players' real Discord channels, of its users, admins among them, whom a bot or a mail server would write to,
-# and of where its backups go.
+# production, write to real people, change production's backups or be open to its network with it: stage has a copy of
+# production's campaigns, with the players' real Discord channels, of its users, admins among them, whom a bot or a mail
+# server would write to, and of where its backups go.
 # deploy-stage.sh and stage-refresh.sh run it first.
 # Compose itself is asked how it reads the file, as there are many ways to write a line, and a command typed by hand
 # (docker compose --env-file .env.stage ...) goes by nothing else.
@@ -15,7 +15,7 @@ ENV_FILE="${1:?Usage: ./check-stage-env.sh ENV_FILE}"
 # another one when stage runs from another checkout than the file is in.
 SHELL_DIR="${BACKUP_LOCAL_DIR-}"
 unset COMPOSE_PROJECT_NAME COMPOSE_FILE RRPG_DISCORD_ENABLED TELEGRAM_BOT_TOKEN RRPG_MAIL_HOST
-unset BACKUP_LOCAL_DIR BACKUP_GOOGLE_DRIVE_DIR
+unset BACKUP_LOCAL_DIR BACKUP_GOOGLE_DRIVE_DIR PUBLISH_ADDRESS
 # Of what must not be set only whether it is, so that no secret is shown. The name here is the one Compose gives when
 # the file has none: production's, which is refused below.
 if ! READ="$(docker compose --env-file "$ENV_FILE" -f - config --format json 2>&1 <<'COMPOSE'
@@ -31,6 +31,7 @@ services:
       BACKUP_GOOGLE_DRIVE_DIR: "${BACKUP_GOOGLE_DRIVE_DIR:+set}"
       COMPOSE_FILE: "${COMPOSE_FILE:+set}"
       LOCAL_DIR: "${BACKUP_LOCAL_DIR-}"
+      PUBLISH_ADDRESS: "${PUBLISH_ADDRESS-}"
 COMPOSE
 )"; then
   # Compose's own words may quote the line, and so a secret
@@ -96,6 +97,10 @@ if [ -n "$SHELL_DIR" ]; then
     exit 1
   fi
   LOCAL_DIR="$SHELL_DIR"
+fi
+# Without it Docker opens stage's ports to every network this computer is on, whatever name stage has
+if ! is PUBLISH_ADDRESS '127\.0\.0\.1'; then
+  echo "$ENV_FILE must set PUBLISH_ADDRESS=127.0.0.1, or others on this computer's network reach stage" >&2; exit 1
 fi
 value PROJECT
 printf '%s\n' "$LOCAL_DIR"

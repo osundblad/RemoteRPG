@@ -68,8 +68,10 @@ may create games on your server:
   sign-in with Google or Discord as in
   [Restricting who can run a game](configuration.md#restricting-who-can-run-a-game), and put your own email in
   `RRPG_SUPERADMINS`. Without Google's or Discord's sign-in nobody can create a game, you included.
-- **Anyone who finds the address.** Leave the value empty: `SPRING_PROFILES_ACTIVE=`. No sign-in to set up, but anyone
-  may create campaigns and edit every table project: only for a server that people you trust alone can reach.
+- **Anyone.** Leave the value empty: `SPRING_PROFILES_ACTIVE=`. No sign-in to set up, but anyone who reaches the server
+  may create campaigns, edit every table project, and change and delete the pictures of the image library. That is
+  everybody once it is on the internet, as its certificate puts your domain name in public lists. So only for a server
+  that nobody but people you trust can reach, and not with the router opened in step 4.
 
 Players join with an invitation code and need not sign in, whichever you choose.
 
@@ -167,8 +169,9 @@ off then makes its backup soon after you start it, so *before* the evening's gam
 **Back up now** on the **Users** page, and wait until it says that the backup is done, before you stop. That page, for
 superadmins, also chooses where the backups go. They go to a Google Drive folder at first, and fail until you either set
 `BACKUP_GOOGLE_DRIVE_DIR` or choose **Local folder only**. Without sign-in there is no Users page: set
-`BACKUP_GOOGLE_DRIVE_DIR` to a folder then, which can be any outside this checkout. [Backups](production.md#backups) has
-the rest, with how to restore one.
+`BACKUP_GOOGLE_DRIVE_DIR` to a folder then, which can be any outside this checkout. To back up at once there, see
+[Backing up without the Users page](production.md#backing-up-without-the-users-page). [Backups](production.md#backups)
+has the rest, with how to restore one.
 
 **Updates.** Take a backup first, as going back to an older version
 [takes some steps](production.md#going-back-to-an-older-version). Then, in a checkout of `main` without changes of your
@@ -194,10 +197,12 @@ Each step runs only when the one before it went well: when Git reports a conflic
 ## Without port forwarding: tunnels and hosted servers
 
 - **Tunnels:** Cloudflare Tunnel or Tailscale Funnel expose the app to the internet without opening router
-  ports and give you HTTPS. Point the tunnel at `http://localhost:8080`; to do that, run the stack without Caddy
-  (see [Running without Docker](#running-without-docker)) or use `docker compose --env-file .env.prod up -d db app` and add a
-  `ports: ["8080:8080"]` entry to the `app` service. Set `SERVER_SERVLET_SESSION_COOKIE_SECURE=true` (already the
-  default in `docker-compose.yaml`) because the tunnel serves HTTPS.
+  ports and give you HTTPS. Point the tunnel at `http://localhost:8080`, and run the stack without Caddy: add
+  `ports: ["127.0.0.1:8080:8080"]` to the `app` service in `docker-compose.yaml`, and start it with
+  `docker compose --env-file .env.prod up -d --build db app backup`. Name those three each time you start it, or Caddy
+  starts too; `PUBLISH_ADDRESS=127.0.0.1` in `.env.prod` keeps it to this computer if it does. Keep the `127.0.0.1` of
+  the port as well: without it, others reach the app past the tunnel, unencrypted. Or run it
+  [without Docker](#running-without-docker).
 - **A small VPS:** follow this page from step 2, without the trial, on a cloud server and point your domain at it. Only
   ports 80 and 443 need to be open in its firewall.
 
@@ -219,9 +224,43 @@ DB_URL=jdbc:postgresql://localhost:5432/remoterpg DB_USER=remoterpg DB_PASSWORD=
 
 The app listens on port **8080**. The database schema is created automatically.
 
-This serves plain HTTP. That is fine on your own network, but for internet play put it behind HTTPS (Caddy,
-nginx, or a tunnel). If you forward port 8080 directly you get **unencrypted** traffic, including the session
-cookies. Only do that for a quick, private test with people you trust.
+Started so, the app does **not** read `.env.prod`: nobody signs in, and anyone who reaches it may create games, whatever
+you chose in step 3. It also serves plain HTTP. Both are fine on your own network, with people you trust.
+
+For internet play, put it behind HTTPS on the same computer (Caddy, nginx, or a tunnel) and start it with sign-in. Put
+what is yours in a file `.env.jar`, which Git ignores as it holds passwords. Keep the single quotes, and use no `'` in a
+value:
+
+```
+DB_URL='jdbc:postgresql://localhost:5432/remoterpg'
+DB_USER='remoterpg'
+DB_PASSWORD='a-long-password-of-your-own'
+GOOGLE_CLIENT_ID='your-google-client-id'
+GOOGLE_CLIENT_SECRET='your-google-client-secret'
+RRPG_SUPERADMINS='you@example.com'
+RRPG_PUBLIC_URL='https://myrpg.duckdns.org'
+```
+
+The settings that keep the server safe are in the command, where they win over the file's, and it stops when the file
+cannot be read:
+
+```bash
+(set -aeu; . ./.env.jar; exec java -jar target/RemoteRPG-0.0.1-SNAPSHOT.jar \
+  --spring.profiles.active=prod \
+  --rrpg.auth.require-sign-in=true \
+  --server.address=127.0.0.1 \
+  --server.forward-headers-strategy=native \
+  --server.servlet.session.cookie.secure=true \
+  --server.servlet.session.cookie.name=__Host-SESSION)
+```
+
+In order: hosting a game asks for a sign-in; only the proxy or tunnel on this computer reaches the app; players who type
+wrong codes are told apart by the address the proxy gives; and the session cookie is sent over HTTPS only, and taken from
+this site alone.
+
+The proxy must set `X-Forwarded-For` and `X-Forwarded-Proto` itself rather than pass on what a client sends, as the
+`Caddyfile` of this repository does. Never forward port 8080 on your router: the traffic would be **unencrypted**,
+including the session cookies.
 
 ## Troubleshooting
 

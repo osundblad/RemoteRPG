@@ -11,6 +11,8 @@ COMPOSE_PROJECT_NAME=remoterpg-stage
 # A subdomain of the real one, reached through this computer's hosts file only; Caddy's local CA certifies it.
 DOMAIN=stage.example.com
 CADDY_LOCAL_CERTS=local_certs
+# Only this computer reaches it: without this line, others on its network can too.
+PUBLISH_ADDRESS=127.0.0.1
 SPRING_PROFILES_ACTIVE=prod
 POSTGRES_PASSWORD=...
 # Production's sign-in clients, each with https://<DOMAIN>/login/oauth2/code/<google|discord> added as a redirect.
@@ -35,9 +37,10 @@ Leave `TELEGRAM_BOT_TOKEN` and `RRPG_MAIL_HOST` out of `.env.stage`: stage has a
 write to real people. `deploy-stage.sh` and `stage-refresh.sh` stop when either is set, however the line is written:
 they ask Compose how it reads the file (`check-stage-env.sh`). Without them it sends no Telegram messages and no emails.
 Both also stop when it sets `BACKUP_GOOGLE_DRIVE_DIR`, as stage's backups could take the place of production's there, or
-`COMPOSE_FILE`, as another Compose file could set all of this, and unless `BACKUP_LOCAL_DIR` is a folder named `stage`
-(e.g. `./backups/stage`): the backups delete old ones where they are put. Exported in the shell it wins, as for a deploy
-from another checkout than the env file is in.
+`COMPOSE_FILE`, as another Compose file could set all of this, unless `PUBLISH_ADDRESS` is `127.0.0.1`, as Docker
+otherwise opens stage to the whole network, and unless `BACKUP_LOCAL_DIR` is a folder named `stage` (e.g.
+`./backups/stage`): the backups delete old ones where they are put. Exported in the shell it wins, as for a deploy from
+another checkout than the env file is in.
 
 Once, on the development computer:
 

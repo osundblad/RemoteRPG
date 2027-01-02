@@ -16,3 +16,15 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
 });
+
+/*
+ * jsdom's own answers to two things only a real browser knows. Its screen is 1024 pixels wide, so a page would show its
+ * layout for narrow windows: without matchMedia it shows the wide one, and a test of another stubs it. And it has no
+ * pointer that is down, so it refuses to capture the one of a drag a test makes up.
+ */
+Object.defineProperty(window, 'matchMedia', {
+  configurable: true,
+  writable: true,
+  value: undefined,
+});
+Element.prototype.setPointerCapture = () => undefined;
