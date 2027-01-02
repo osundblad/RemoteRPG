@@ -114,13 +114,25 @@ public class TokenCache {
 
     /**
      * A token as a {@link TokenDto}: with the description set on it by the code that changed it in this request, or
-     * else its character's.
+     * else its character's. Only its character's sheet is looked up, as many tokens may be changed at once: to go through
+     * the campaign's other things for each would take as long as the square of how many they are.
      */
     public TokenDto dto(Token token) {
+        UUID sessionId = token.getSessionId();
+        CharacterSheet sheet = state.find(Kinds.CHARACTER_SHEET, sessionId, token.getCharacterId()).orElse(null);
         String description = token.getDescription() != null ? token.getDescription()
-                : descriptionOf(token.getSessionId(), token.getCharacterId());
-        return TokenDto.from(token, description,
-                shared(state.current(token.getSessionId(), READS), token.getType(), token.getCharacterId()));
+                : sheet == null ? "" : sheet.getDescription();
+        return TokenDto.from(token, description, token.getType() == TokenType.PC ? shared(sessionId, sheet) : List.of());
+    }
+
+    /** The resources everybody sees of a PC with this sheet (null: none), as the transaction under way has them. */
+    private List<ResourceDto> shared(UUID sessionId, @Nullable CharacterSheet sheet) {
+        CampaignRules rules = state.find(Kinds.GAME_SESSION, sessionId, sessionId).map(GameSession::getRules)
+                .orElse(CampaignRules.DEFAULT);
+        if (rules.resources().stream().noneMatch(Resource::everyone)) {
+            return List.of();
+        }
+        return SheetResources.shared(rules, state.findAll(Kinds.CAMPAIGN_STAT, sessionId, null), sheet, true);
     }
 
     private static Campaign campaign(@Nullable CampaignRows rows) {

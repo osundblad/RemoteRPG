@@ -77,6 +77,13 @@ public class SheetProjection {
      */
     CharacterSheets.@NonNull Change change(SheetCampaign campaign, UUID characterId, CharacterSheet sheet,
                                            boolean described) {
+        return change(campaign, characterId, sheet, described,
+                tokens.findByCharacterId(campaign.session().getId(), characterId));
+    }
+
+    /** As {@link #change(SheetCampaign, UUID, CharacterSheet, boolean)}, for many sheets: {@link #changeAll}. */
+    private CharacterSheets.@NonNull Change change(SheetCampaign campaign, UUID characterId, CharacterSheet sheet,
+                                                   boolean described, List<Token> characterTokens) {
         UUID sessionId = campaign.session().getId();
         // Worked out once, for the weapons on the tokens and both views of the sheet.
         List<CharacterSheetDto.Value> values = derivedValues(campaign, sheet);
@@ -84,7 +91,6 @@ public class SheetProjection {
         List<TokenWeapon> weapons = weapons(sheet, () -> values, true);
         List<BoardEvent> tokenEvents = new ArrayList<>();
         Set<UUID> owners = new HashSet<>();
-        List<Token> characterTokens = tokens.findByCharacterId(sessionId, characterId);
         for (Token token : characterTokens) {
             if (token.getType() == TokenType.PC && token.getOwnerParticipantId() != null) {
                 owners.add(token.getOwnerParticipantId());
@@ -105,6 +111,20 @@ public class SheetProjection {
                 BoardEvent.sheetChanged(dto(campaign, characterId, tokenIds, sheet, true, values, pc)),
                 BoardEvent.sheetChanged(dto(campaign, characterId, tokenIds, sheet, false, values, pc)), owners,
                 tokenEvents);
+    }
+
+    /**
+     * The events of many changed sheets, in their order, as {@link #change(SheetCampaign, UUID, CharacterSheet,
+     * boolean)} gives those of one, none of them with a new description. The campaign's tokens are gone through once.
+     */
+    @NonNull List<CharacterSheets.Change> changeAll(SheetCampaign campaign, List<CharacterSheet> sheets) {
+        if (sheets.isEmpty()) {
+            return List.of();
+        }
+        Map<UUID, List<Token>> byCharacter = tokens.findBySessionId(campaign.session().getId()).stream()
+                .collect(Collectors.groupingBy(Token::getCharacterId));
+        return sheets.stream().map(sheet -> change(campaign, sheet.getCharacterId(), sheet, false,
+                byCharacter.getOrDefault(sheet.getCharacterId(), List.of()))).toList();
     }
 
     /**

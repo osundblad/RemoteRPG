@@ -45,10 +45,16 @@ final class UnitOfWork implements TransactionSynchronization {
     private final Map<Kind<?>, Set<UUID>> deleted = new HashMap<>();
     /** Other campaigns as first read, so that a unit sees each the same throughout. */
     private final Map<UUID, Optional<CampaignRows>> seen = new HashMap<>();
+    /** What {@link #current} gave last, by the kinds it was asked for. */
+    private final Map<Set<Kind<?>>, Current> currents = new HashMap<>();
     private boolean locked;
     private Commit commit;
     /** Whether nothing else writes the campaign's changes until this unit has told how its commit ended. */
     private boolean writing;
+
+    /** The campaign with these changes: the same again, with what was worked out of it, while the changes are the same. */
+    private record Current(Map<Kind<?>, Map<UUID, Stored>> changes, CampaignRows rows) {
+    }
 
     /**
      * What {@link #beforeCommit} made ready for after the commit: {@code written} when the changes are written in the
@@ -184,8 +190,17 @@ final class UnitOfWork implements TransactionSynchronization {
             return rows;
         }
         Map<Kind<?>, Map<UUID, Stored>> changes = changes(kinds);
-        CampaignRows now = changes.isEmpty() ? base : base.with(Cascades.apply(base, changes));
+        CampaignRows now = changes.isEmpty() ? base : with(kinds, changes);
         return now.get(Kinds.GAME_SESSION, campaign) == null ? null : now;
+    }
+
+    private CampaignRows with(@Nullable Set<Kind<?>> kinds, Map<Kind<?>, Map<UUID, Stored>> changes) {
+        Current last = currents.get(kinds);
+        if (last == null || !last.changes().equals(changes)) {
+            last = new Current(changes, base.with(Cascades.apply(base, changes)));
+            currents.put(kinds, last);
+        }
+        return last.rows();
     }
 
     /** Whether the unit holds the thing (changed or not, or deleted), so that it is of the unit's campaign. */
@@ -230,17 +245,19 @@ final class UnitOfWork implements TransactionSynchronization {
     /** {@link #changes()}, of these kinds and the campaign itself only (null: all), and every deletion. */
     private Map<Kind<?>, Map<UUID, Stored>> changes(@Nullable Set<Kind<?>> kinds) {
         Map<Kind<?>, Map<UUID, Stored>> changes = new HashMap<>();
-        tracked.forEach((kind, byId) -> byId.forEach((id, entity) -> {
+        tracked.forEach((kind, byId) -> {
             if (kinds != null && kind != Kinds.GAME_SESSION && !kinds.contains(kind)) {
                 return;
             }
-            Stored now = toStored(kind, id, entity);
-            if (!now.equals(base.get(kind, id))) {
-                TextWithoutNul.check(now);
-                StorableTimes.check(now, base.get(kind, id));
-                changes.computeIfAbsent(kind, _ -> new HashMap<>()).put(id, now);
-            }
-        }));
+            byId.forEach((id, entity) -> {
+                Stored now = toStored(kind, id, entity);
+                if (!now.equals(base.get(kind, id))) {
+                    TextWithoutNul.check(now);
+                    StorableTimes.check(now, base.get(kind, id));
+                    changes.computeIfAbsent(kind, _ -> new HashMap<>()).put(id, now);
+                }
+            });
+        });
         deleted.forEach((kind, ids) -> ids.forEach(id -> changes.computeIfAbsent(kind, _ -> new HashMap<>())
                 .put(id, null)));
         return changes;

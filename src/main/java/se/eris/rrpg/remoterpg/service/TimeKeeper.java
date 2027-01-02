@@ -140,9 +140,10 @@ public class TimeKeeper {
         if (!sessions.require(sessionId).getTime().playersSee()) {
             return List.of();
         }
-        return tokens.findBySessionId(sessionId).stream()
-                .filter(t -> t.getLight() != null && t.getLight().burnsFor() != null)
-                .map(t -> BoardEvent.tokenUpdated(t.getMapId(), tokenCache.dto(t))).toList();
+        return tokens.findBySessionId(sessionId).stream().map(Token::getMapId).distinct()
+                .flatMap(mapId -> tokenCache.onMap(sessionId, mapId).stream()
+                        .filter(t -> t.light() != null && t.light().burnsFor() != null)
+                        .map(t -> BoardEvent.tokenUpdated(mapId, t))).toList();
     }
 
     /**
