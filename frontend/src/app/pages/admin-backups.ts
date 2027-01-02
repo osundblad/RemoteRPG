@@ -32,8 +32,8 @@ const DESTINATION_LABELS: Record<BackupDestination, string> = {
 };
 
 /**
- * The database backups, for superadmins (see README, "Backups"): where they go, how the last one went, and a backup
- * now. The backups themselves are made every night by the backup container next to the database.
+ * The database backups, for superadmins (see docs/production.md, "Backups"): where they go, how the last one went, and
+ * a backup now. The backups themselves are made every night by the backup container next to the database.
  */
 @Component({
   selector: 'app-admin-backups',

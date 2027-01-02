@@ -13,7 +13,7 @@ import se.eris.rrpg.remoterpg.service.Backups;
 
 import java.security.Principal;
 
-/** The database backups, for superadmins only (see AccessControl.md and README, "Backups"). */
+/** The database backups, for superadmins only (see AccessControl.md and docs/production.md, "Backups"). */
 @RestController
 @RequestMapping("/api/admin/backup")
 public class BackupController {

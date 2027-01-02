@@ -57,7 +57,7 @@ import static org.springframework.web.util.HtmlUtils.htmlEscape;
  * A sign-in for development only, where Google, Discord and Telegram are not set up: the page {@value #PATH} signs the
  * browser in as one of a few made-up users, as if Google had (see {@link Persona}). It is on with the
  * {@code dev-sign-in} profile ({@code ./mvnw spring-boot:test-run -Dspring-boot.run.profiles=dev-sign-in}), which also
- * turns the hosting gate on and makes the superadmin persona a superadmin (see README). Like
+ * turns the hosting gate on and makes the superadmin persona a superadmin (see docs/develop.md). Like
  * {@link DevContainersConfiguration} it lives in the test sources, so it never reaches the production jar; a
  * functional route rather than a controller, so the component scan of the tests never picks it up.
  */
@@ -131,13 +131,13 @@ class DevSignInConfiguration {
      * anyone who reaches the backend from elsewhere could otherwise sign in as the made-up superadmin of the
      * development data. The development backend listens on this machine's loopback address only (the
      * {@code loopback} profile of {@link TestRemoteRpgApplication}), but a developer may open it to the network on
-     * purpose (see README), and the tests' servers listen on every network interface. For others the page is not there
-     * at all: neither its filter chain nor its routes match, so they get the app's own answer for an unknown path,
-     * headers and body alike, and cannot tell that a development backend runs here. The request must also name this
-     * machine as its host, so that a web page whose own name was pointed at 127.0.0.1 (DNS rebinding) is turned away,
-     * as is a browser on the network that opens this machine's address, and carry no forwarding header, so that what a
-     * proxy on this machine says it forwards is too (Angular's proxy keeps the host, localhost, and adds none). The
-     * host is what the client says: a relay of this machine's loopback put on the network (ng serve --host 0.0.0.0,
+     * purpose (see docs/develop.md), and the tests' servers listen on every network interface. For others the page is
+     * not there at all: neither its filter chain nor its routes match, so they get the app's own answer for an unknown
+     * path, headers and body alike, and cannot tell that a development backend runs here. The request must also name
+     * this machine as its host, so that a web page whose own name was pointed at 127.0.0.1 (DNS rebinding) is turned
+     * away, as is a browser on the network that opens this machine's address, and carry no forwarding header, so that
+     * what a proxy on this machine says it forwards is too (Angular's proxy keeps the host, localhost, and adds none).
+     * The host is what the client says: a relay of this machine's loopback put on the network (ng serve --host 0.0.0.0,
      * ssh -L or -R bound to every interface, socat, kubectl port-forward --address 0.0.0.0) connects from loopback and
      * lets a client that writes "localhost" through, which no header check can tell apart, so keep those off the
      * network.

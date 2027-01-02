@@ -33,8 +33,8 @@ import java.util.concurrent.TimeoutException;
 import java.util.function.BooleanSupplier;
 
 /**
- * Sends emails through the mail server of the configuration ({@code rrpg.mail}, see README), always over an encrypted
- * connection. Without a mail server and an address to send from nothing is sent.
+ * Sends emails through the mail server of the configuration ({@code rrpg.mail}, see docs/configuration.md), always over
+ * an encrypted connection. Without a mail server and an address to send from nothing is sent.
  * <p>
  * As a Telegram message ({@link TelegramMessages}), an email is sent on a virtual thread of its own, a few at once at
  * most, and so many in a day ({@link MailLimit}); a failure is logged, never thrown, and the email sent once more

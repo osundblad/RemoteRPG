@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 BACKUP="${1:-}"
 ENV_FILE="${2:-.env.stage}"
 if [ ! -f "$ENV_FILE" ]; then
-  echo "No env file $ENV_FILE (see README, \"Stage\")" >&2; exit 1
+  echo "No env file $ENV_FILE (see docs/stage.md)" >&2; exit 1
 fi
 setting() {
   sed -n "s/^$1=//p" "$ENV_FILE" | tr -d "\"'"

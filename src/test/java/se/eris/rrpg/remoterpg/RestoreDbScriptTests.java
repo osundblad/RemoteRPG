@@ -28,9 +28,9 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * backup/restore-db.sh, which restore.sh runs next to the database (README, "Restoring a backup"), in the Postgres
- * image of the backup service: a backup is restored beside the live database and swapped in by renaming, the replaced
- * database is kept to swap back, and the app's migrations then bring an older backup up to date.
+ * backup/restore-db.sh, which restore.sh runs next to the database (docs/production.md, "Restoring a backup"), in the
+ * Postgres image of the backup service: a backup is restored beside the live database and swapped in by renaming, the
+ * replaced database is kept to swap back, and the app's migrations then bring an older backup up to date.
  */
 @Tag(TestTags.DOCKER)
 @Tag(TestTags.SLOW)

@@ -72,8 +72,8 @@ services:
       # The client address and https come from Caddy's X-Forwarded-For and X-Forwarded-Proto, believed only from a
       # proxy on a private network (Caddy here); a client cannot set them, nor a Forwarded header (Caddy drops it).
       SERVER_FORWARD_HEADERS_STRATEGY: native
-      # Addresses that stand for many people, which the join throttle does not count on their own (see README). Docker
-      # Desktop on a Mac hands every player to Caddy from its gateway, 192.168.65.1.
+      # Addresses that stand for many people, which the join throttle does not count on their own (see
+      # docs/configuration.md). Docker Desktop on a Mac hands every player to Caddy from its gateway, 192.168.65.1.
       RRPG_JOIN_SHARED_ADDRESSES: ${RRPG_JOIN_SHARED_ADDRESSES:-192.168.65.1}
       # At most 4 glibc malloc arenas (the default is 8 per core): each keeps the memory freed in it, so many of them
       # let the memory outside the Java heap creep up. The JVM rarely mallocs, so fewer cost it nothing to speak of.
@@ -86,12 +86,12 @@ services:
       SERVER_SERVLET_SESSION_COOKIE_NAME: "__Host-SESSION"
       # Must be set in the env file, so open hosting is never what a forgotten setting gives: "prod" requires a sign-in
       # from an approved account for hosting a game; empty lets anyone host, and edit every table project.
-      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE?Set SPRING_PROFILES_ACTIVE in the env file - prod, or empty to let anyone host (see README)}
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE?Set SPRING_PROFILES_ACTIVE in the env file - prod, or empty to let anyone host (see docs/configuration.md)}
       # Comma-separated superadmins' emails (only used with the prod profile; see AccessControl.md).
       RRPG_SUPERADMINS: ${RRPG_SUPERADMINS:-}
-      # The ways to sign in (see README); each is offered only when set. The prod profile needs Google's or Discord's,
-      # or both: Telegram gives no email, by which a superadmin is known. "unset" (also for an empty value) leaves one
-      # out.
+      # The ways to sign in (see docs/configuration.md); each is offered only when set. The prod profile needs Google's
+      # or Discord's, or both: Telegram gives no email, by which a superadmin is known. "unset" (also for an empty
+      # value) leaves one out.
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-unset}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-unset}
       DISCORD_CLIENT_ID: ${DISCORD_CLIENT_ID:-unset}
@@ -99,7 +99,7 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       # false on stage: the campaigns' Discord channels are in the database, so a copy of production's has real ones.
       RRPG_DISCORD_ENABLED: ${RRPG_DISCORD_ENABLED:-true}
-      # The mail server for emails about a user's ways to sign in (see README); without it none are sent.
+      # The mail server for emails about a user's ways to sign in (see docs/configuration.md); without it none are sent.
       RRPG_MAIL_HOST: ${RRPG_MAIL_HOST:-}
       RRPG_MAIL_PORT: ${RRPG_MAIL_PORT:-587}
       RRPG_MAIL_USER: ${RRPG_MAIL_USER:-}
@@ -117,7 +117,7 @@ services:
       # Where what could not be written when the app stopped (the database away) is saved: in the volume below, as a
       # deployment throws the container away.
       RRPG_STORE_UNWRITTENDIR: /var/lib/rrpg
-      # What suits this server's hardware and habits (see README), each the app's own default unless set.
+      # What suits this server's hardware and habits (see docs/configuration.md), each the app's own default unless set.
       RRPG_STORE_LOGSINMEMORY: ${RRPG_STORE_LOGSINMEMORY:-32MB}
       RRPG_FOG_THREADS: ${RRPG_FOG_THREADS:-2}
       RRPG_FOG_REQUESTTHREADS: ${RRPG_FOG_REQUESTTHREADS:-}
@@ -127,8 +127,9 @@ services:
     volumes:
       - app-data:/var/lib/rrpg
 
-  # Backs up the database every night, to Google Drive or a local folder as superadmins choose in the app (see README,
-  # "Backups"). Set BACKUP_GOOGLE_DRIVE_DIR to a folder that Google Drive syncs, so the backups leave this computer.
+  # Backs up the database every night, to Google Drive or a local folder as superadmins choose in the app (see
+  # docs/production.md, "Backups"). Set BACKUP_GOOGLE_DRIVE_DIR to a folder that Google Drive syncs, so the backups
+  # leave this computer.
   backup:
     image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
     restart: unless-stopped

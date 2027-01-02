@@ -13,9 +13,10 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * The database backups, which the backup container makes (backup/backup.sh, see README "Backups"): superadmins choose
- * where they go and may ask for one now, and see how the last one went. For a caller who has checked that the actor is
- * a superadmin. Only the destination and the request are written, and only they (see {@link BackupStateRepository}).
+ * The database backups, which the backup container makes (backup/backup.sh, see docs/production.md "Backups"):
+ * superadmins choose where they go and may ask for one now, and see how the last one went. For a caller who has checked
+ * that the actor is a superadmin. Only the destination and the request are written, and only they (see
+ * {@link BackupStateRepository}).
  */
 @Service
 @Transactional

@@ -272,7 +272,7 @@ lets them.
   or configures an agent, an IDE, git or a shell, at any depth, is reviewed like the rest of the diff: the expert
   names each and checks that it weakens nothing; one made by anyone but the owner is a finding. Such files are
   `CLAUDE.md`, `AGENTS.md`, `AGENT.md`, `GEMINI.md`, the files `CLAUDE.md` sends an agent to (these rules,
-  `AccessControl.md`, `UxPersonas.md`, `SECURITY.md`, `README.md`, `USAGE.md`, `guides/`,
+  `AccessControl.md`, `UxPersonas.md`, `SECURITY.md`, `README.md`, `docs/`, `USAGE.md`, `guides/`,
   `frontend/src/app/pages/guides/guide-list.ts`, `frontend/.prettierrc` and `.github/workflows/ci.yml`, and any it
   names later, the build files it has an agent run among them, which are read as below), `*.iml`, `*.ipr`, `*.iws`,
   `*.code-workspace`, `.claude/`, `.cursor/`, `.junie/`, `.aiassistant/`, `.gemini/`, `.mcp.json`, `.aiignore`,
