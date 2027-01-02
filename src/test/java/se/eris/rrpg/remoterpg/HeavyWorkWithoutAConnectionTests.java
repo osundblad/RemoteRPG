@@ -332,10 +332,18 @@ class HeavyWorkWithoutAConnectionTests {
         assertThat(generator.upload(gm, owner, project, Map.of("camp.json5", bytes("{table: {name: 'camp', entries: ["
                 + "{weight: 1, result: 'a band', forms: {'band.txt': '1'}}]}}")), true).errors()).isEmpty();
 
-        holdsNoConnectionIn(TableJson.class, () -> generator.saveForm(gm, owner, project, "band.txt",
-                new GeneratorFormRequest("gang.txt", "$[many]")));
+        String name = "band.txt";
+        int seen = 0;
+        for (int i = 0; i < 20 && seen == 0; i++) { // it may be quicker than the first look at it
+            String from = name;
+            String to = "gang" + i + ".txt";
+            seen = timesSeenIn(TableJson.class, () -> generator.saveForm(gm, owner, project, from,
+                    new GeneratorFormRequest(to, "$[many]")));
+            name = to;
+        }
 
-        assertThat(generator.table(gm, owner, project, "camp").table().rollsForm("gang.txt")).isTrue();
+        assertThat(seen).as("times seen in TableJson").isPositive();
+        assertThat(generator.table(gm, owner, project, "camp").table().rollsForm(name)).isTrue();
     }
 
     /** A change waits for another of the same project before it takes a connection. */
