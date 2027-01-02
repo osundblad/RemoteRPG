@@ -176,6 +176,29 @@ class CreatureLibraryTests {
                     .library()).isEmpty();
         }
 
+        /** Another campaign's creature is as unknown here as one that is gone, be that campaign in memory or not. */
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void removingAnotherCampaignsCreature_leavesItThere_andSavesTheRest(boolean inMemory) {
+            TestCampaign other = TestCampaign.create(sessions, snapshots, "Other creatures");
+            List<CreatureDto> theirs = creatures.update(other.gm(), other.sessionId(),
+                    new UpdateCreaturesRequest(List.of(creature("Troll")), null)).library();
+            CreatureDto orc = save(creature("Orc")).getFirst();
+            if (!inMemory) {
+                StoreProbe.forget(state, other.sessionId());
+            }
+
+            List<CreatureDto> library = creatures.update(gm, sessionId, new UpdateCreaturesRequest(
+                    List.of(creature("Goblin")), List.of(theirs.getFirst().id(), orc.id()))).library();
+
+            assertThat(library).extracting(CreatureDto::name).containsExactly("Goblin");
+            assertThat(StoreProbe.loaded(state, other.sessionId())).as("read for it").isEqualTo(inMemory);
+            if (inMemory) {
+                StoreProbe.forget(state, other.sessionId()); // read back from the database
+            }
+            assertThat(creatures.list(other.gm(), other.sessionId())).isEqualTo(theirs);
+        }
+
         @Test
         void changingOneThatIsNotInTheLibrary_isRefused() {
             refused(() -> save(new CreatureDto(UUID.randomUUID(), "Orc", "", null, null, "#123456", null, null)),
