@@ -15,9 +15,10 @@ import type {
   TravelWay,
 } from '../../core/models';
 import type { Point } from '../../core/point';
+import { GoingAlong, goingAlong } from '../../travel/going-along';
 import { hexFacts } from '../../travel/hex-facts';
 import { LandGrid } from '../../travel/land-grid';
-import { firstParty, partyById, peopleIn, playerParties } from '../../travel/parties';
+import { firstParty, partyById, playerParties } from '../../travel/parties';
 import {
   firstPart,
   hexCount,
@@ -30,7 +31,7 @@ import {
 } from '../../travel/travel-time';
 import { NoticeService } from '../../ui/notices';
 import { BoardTokens } from './board-tokens';
-import { BoardTravel, whose } from './board-travel';
+import { BoardTravel } from './board-travel';
 import { BoardUndo } from './board-undo';
 
 /** How long the party stands in each hex before it goes on, and the longest a whole journey takes on the screen. */
@@ -39,6 +40,19 @@ const JOURNEY_MS = 8_000;
 
 /** The color of the way to the hex picked. */
 const PICKED_WAY_COLOR = '#ffffff';
+
+/**
+ * From where everyone is taken to a map: from the site it belongs to, on the travel map shown; from where the party met
+ * something; or later, when they are there already, for those who were not taken along.
+ */
+export type Departure = 'SITE' | 'MET' | 'LATER';
+
+/** Which party leaves which travel map, and the hex it leaves from, where parties of NPCs may be too. */
+interface Leaving {
+  readonly mapId: string;
+  readonly party: TravelParty;
+  readonly hex: number | null;
+}
 
 /** A way drawn on a travel map, from hex to hex. */
 export interface ShownWay {
@@ -295,13 +309,16 @@ export class BoardJourney {
     this.meeting.set(null);
   }
 
-  /** GM: takes everyone to a map for what was met, from which there is a way back to the journey. */
-  takeEveryoneToMet(localMapId: string): void {
+  /**
+   * GM: takes everyone to a map for what was met, from which there is a way back to the journey, and adds the tokens
+   * of those who come along.
+   */
+  takeEveryoneToMet(localMapId: string, tokenIds: readonly string[] = []): void {
     const met = this.meeting();
     if (met) {
       this.metOn.set({ mapId: met.mapId, localMapId });
       this.meeting.set(null);
-      this.takeAlong(localMapId, met.mapId, met.party);
+      this.takeAlong(localMapId, { mapId: met.mapId, party: met.party, hex: null }, tokenIds);
     }
   }
 
@@ -434,51 +451,114 @@ export class BoardJourney {
 
   /**
    * GM: takes everyone to a site's map: it is shown to the players, their view goes there, to the PCs there or where
-   * new ones arrive, and a notice tells which PCs of the party there are not on it, with a button that adds them.
+   * new ones arrive, and the tokens of those who come along ({@link goingAlong}) are added to it. {@code siteAt}: the site's hex,
+   * as several sites may have the same map.
    */
-  takeEveryone(mapId: string): void {
-    const travel = this.travel();
+  takeEveryone(
+    mapId: string,
+    tokenIds: readonly string[] = [],
+    siteAt: number | null = null,
+  ): void {
     const from = this.store.activeMap();
-    const selected = this.boardTravel.party();
-    if (travel && from && selected) {
-      const hex = travel.sites.find((site) => site.localMapId === mapId)?.hex;
-      const there = playerParties(travel).filter((party) => party.hex === hex);
-      const travels = selected.kind === 'PLAYERS' ? selected : firstParty(travel);
-      const party = there.find(({ id }) => id === selected.id) ?? there[0] ?? travels;
-      this.takeAlong(mapId, from.id, party);
+    const leaving = this.leavingFor(mapId, siteAt);
+    if (from && leaving) {
+      this.takeAlong(mapId, { mapId: from.id, ...leaving }, tokenIds);
     }
   }
 
-  /** The travel map everyone was taken from last, and the party that left it, to which they go back. */
-  private readonly left = signal<{ mapId: string; partyId: string } | null>(null);
+  /** The party that goes from the travel map shown to a site's map, and the site's hex. */
+  private leavingFor(
+    mapId: string,
+    siteAt: number | null,
+  ): { party: TravelParty; hex: number | null } | null {
+    const travel = this.travel();
+    const selected = this.boardTravel.party();
+    if (!travel || !selected) {
+      return null;
+    }
+    const hex = siteAt ?? siteHex(travel, mapId);
+    const there = playerParties(travel).filter((party) => party.hex === hex);
+    const travels = selected.kind === 'PLAYERS' ? selected : firstParty(travel);
+    return { party: there.find(({ id }) => id === selected.id) ?? there[0] ?? travels, hex };
+  }
 
-  private takeAlong(mapId: string, travelMapId: string, party: TravelParty): void {
+  /** GM: who can be added to a map as everyone is taken there, or, later, to the map shown. */
+  goingAlong(mapId: string, departure: Departure, siteAt: number | null = null): GoingAlong[] {
+    const to = this.mapOf(mapId);
+    const leaving = to && this.leaving(mapId, departure, siteAt);
+    const from = leaving && this.mapOf(leaving.mapId);
+    const hitPoints = this.store.board()?.hitPoints;
+    return from
+      ? goingAlong(
+          this.store.board()?.maps ?? [],
+          from,
+          to!,
+          leaving,
+          !!hitPoints?.enabled && hitPoints.totalHpUsed,
+        )
+      : [];
+  }
+
+  private leaving(mapId: string, departure: Departure, siteAt: number | null): Leaving | null {
+    if (departure === 'SITE') {
+      const from = this.store.activeMapId();
+      const leaving = this.leavingFor(mapId, siteAt);
+      return from && leaving ? { mapId: from, ...leaving } : null;
+    }
+    const met = departure === 'MET' ? this.meeting() : null;
+    const map = departure === 'MET' ? met && this.mapOf(met.mapId) : this.journeyMap();
+    if (!map?.travel) {
+      return null;
+    }
+    // As the party is now: it has traveled since it was told what it meets
+    const party = met ? partyById(map.travel, met.party.id) : this.leftParty(map);
+    const left = this.left();
+    const site = met
+      ? null
+      : left?.mapId === map.id && left.localMapId === mapId
+        ? left.hex
+        : siteHex(map.travel, mapId);
+    return party && { mapId: map.id, party, hex: site ?? party.hex };
+  }
+
+  /** GM: whether somebody of the parties can still be added to the map shown, which the party left the journey for. */
+  readonly mayAddHere = computed(() => {
+    const here = this.store.activeMapId();
+    return !!here && this.goingAlong(here, 'LATER').length > 0;
+  });
+
+  /** GM: adds those of the parties to the map shown, with a notice that has Undo. */
+  addHere(tokenIds: readonly string[]): void {
+    if (tokenIds.length) {
+      this.tokens.importTokens(tokenIds, true);
+    }
+  }
+
+  /**
+   * The travel map everyone was taken from last, and the party that left it, to which they go back; the map they were
+   * taken to, and the hex of its site (null: none).
+   */
+  private readonly left = signal<{
+    mapId: string;
+    partyId: string;
+    localMapId: string;
+    hex: number | null;
+  } | null>(null);
+
+  private takeAlong(
+    mapId: string,
+    { mapId: travelMapId, party, hex }: Leaving,
+    tokenIds: readonly string[],
+  ): void {
     const map = this.mapOf(mapId);
-    const travel = this.mapOf(travelMapId)?.travel;
-    if (!map || !travel) {
+    if (!map) {
       return;
     }
-    this.left.set({ mapId: travelMapId, partyId: party.id });
-    const there = map.tokens.filter((t) => t.type === 'PC');
+    this.left.set({ mapId: travelMapId, partyId: party.id, localMapId: mapId, hex });
     const { pc } = placementAreas(map);
-    const player = there.find((t) => t.ownerParticipantId);
+    const player = map.tokens.find((t) => t.type === 'PC' && t.ownerParticipantId);
     this.gather(map, player ?? { x: pc.x + pc.width / 2, y: pc.y + pc.height / 2 });
-    const missing = peopleIn(
-      travel,
-      party,
-      this.boardTravel.pcs(),
-      this.mapOf(travelMapId)?.tokens,
-    ).filter((pc) => !there.some((t) => whose(t) === whose(pc)));
-    if (missing.length) {
-      const names = new Intl.ListFormat('en').format(missing.map((t) => t.label));
-      this.notices.info(`${names} ${missing.length === 1 ? 'is' : 'are'} not on ${map.name} yet`, {
-        label: missing.length === 1 ? 'Add the PC' : 'Add them',
-        run: () => {
-          this.store.selectMap(mapId);
-          this.tokens.importTokens(missing.map((t) => t.id));
-        },
-      });
-    }
+    this.addHere(tokenIds);
   }
 
   /**
@@ -536,6 +616,11 @@ export class BoardJourney {
       act(map.id);
     }
   }
+}
+
+/** The hex of the site whose own map it is; null when the travel map has none. */
+function siteHex(travel: TravelMap, localMapId: string): number | null {
+  return travel.sites.find((site) => site.localMapId === localMapId)?.hex ?? null;
 }
 
 /** Where a party stands on a travel map, in board pixels. */

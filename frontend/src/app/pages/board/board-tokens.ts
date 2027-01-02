@@ -337,8 +337,9 @@ export class BoardTokens {
   /**
    * Copies the chosen tokens from other maps onto the shown one, keeping their look, owner and description: to free
    * squares of the map's PC or NPC area, or beside the party, as new ones (see {@link arrivals}).
+   * {@code told}: a notice with Undo says how many were added to the map, rather than one of those out of view.
    */
-  importTokens(ids: string[]): void {
+  importTokens(ids: readonly string[], told = false): void {
     const map = this.store.activeMap();
     if (!map) {
       return;
@@ -358,11 +359,13 @@ export class BoardTokens {
       const spots = arrivals(map, type, copied, standing);
       indexes.forEach((index, n) => (positions[index] = { x: spots[n].x, y: spots[n].y }));
       standing.push(...spots.map(({ x, y }, n) => ({ x, y, size: copied[n].size })));
-      this.placing.announceArrivals(
-        type,
-        copied.map((t) => t.label),
-        spots,
-      );
+      if (!told) {
+        this.placing.announceArrivals(
+          type,
+          copied.map((t) => t.label),
+          spots,
+        );
+      }
     }
     const center = this.view().viewCenter();
     this.tokenCommands.copyTokens(
@@ -370,7 +373,11 @@ export class BoardTokens {
       center.x,
       center.y,
       positions,
-      this.undo.adding(map.id)('token'),
+      this.undo.adding(
+        map.id,
+        false,
+        told ? (count) => `${count} added to ${map.name}` : undefined,
+      )('token'),
     );
   }
 

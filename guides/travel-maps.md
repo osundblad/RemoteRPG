@@ -1,6 +1,6 @@
 # Travel across a land
 
-A land of hexes that the party travels over as one, and explores on the way.
+A land of hexes that the party explores as it travels.
 
 Travel maps are in beta, and may change.
 
@@ -26,7 +26,7 @@ Travel maps are in beta, and may change.
 ## Try it
 
 Give a site one of your maps under **Its own map**, and send the party there. Then press
-**Take everyone there**. **Back to the journey**, in **Play**, takes them back.
+**Take everyone there**: who is ticked above it is added. **Back to the journey**, in **Play**, returns.
 
 To split up, press **+ Party** in **Parties**, on the right. The party you click there travels. **+ Add**
 brings in NPCs.

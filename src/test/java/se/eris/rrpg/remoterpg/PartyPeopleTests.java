@@ -557,6 +557,25 @@ class PartyPeopleTests {
         }
     }
 
+    @Nested
+    class GoingAlongToAnotherMap {
+
+        @Test
+        void isTheSameCharacter_andAnNpcArrivesHidden_alsoOneThePlayersSeeInTheParty() {
+            TokenDto guide = npc(travelId, "Guide");
+            reveal(guide, true);
+
+            tokens.copyTokens(gm, sessionId, boardId, Dtos.copyTokens(List.of(guide.id()), 35, 35));
+
+            assertThat(boardOf(gm, boardId).tokens()).singleElement().satisfies(copy -> {
+                assertThat(copy.characterId()).isEqualTo(guide.characterId());
+                assertThat(copy.revealed()).isFalse();
+            });
+            assertThat(boardOf(player, boardId).tokens()).isEmpty();
+            assertThat(travel(gm).tokens()).extracting(TokenDto::label).containsExactly("Guide");
+        }
+    }
+
     /** Who is in the party, by name, as the GM has it. */
     private List<String> partyTokens(UUID party) {
         List<UUID> members = partyOf(gm, party).members();

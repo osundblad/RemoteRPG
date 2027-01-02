@@ -4,6 +4,7 @@ import { BoardJourney } from '../pages/board/board-journey';
 import { BoardTravel } from '../pages/board/board-travel';
 import { Icon } from '../ui/icon';
 import { HexFacts } from './hex-facts';
+import { WhoComes } from './who-comes';
 import { siteKind, siteName } from './site-kinds';
 
 /**
@@ -13,7 +14,7 @@ import { siteKind, siteName } from './site-kinds';
  */
 @Component({
   selector: 'app-hex-details',
-  imports: [Icon, MarkdownPipe],
+  imports: [Icon, MarkdownPipe, WhoComes],
   template: `
     @let hex = facts();
     @if (hex.site; as site) {
@@ -76,11 +77,12 @@ import { siteKind, siteName } from './site-kinds';
         @if (hex.site; as site) {
           <button type="button" class="small" (click)="travel.open(site.id)">Open site</button>
           @if (travel.mayChange() && site.localMapId; as mapId) {
+            <app-who-comes #who [mapId]="mapId" [hex]="site.hex" />
             <button
               type="button"
               class="small"
               title="Show the site's map to the players and move everybody there"
-              (click)="journey.takeEveryone(mapId)"
+              (click)="journey.takeEveryone(mapId, who.tokenIds(), site.hex)"
             >
               Take everyone there
             </button>

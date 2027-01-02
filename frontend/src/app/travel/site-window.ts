@@ -20,6 +20,7 @@ import { FloatingWindow } from '../ui/floating-window';
 import { Icon } from '../ui/icon';
 import { seedTexts, Settled, UnsavedText } from '../ui/unsaved-text';
 import { SITE_KINDS, siteKind, siteName } from './site-kinds';
+import { WhoComes } from './who-comes';
 
 /**
  * A floating window for one site of a travel map. The GM edits it there: its name, what kind of place it is, whether
@@ -27,7 +28,7 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
  */
 @Component({
   selector: 'app-site-window',
-  imports: [FloatingWindow, Icon, MarkdownPipe, UnsavedText],
+  imports: [FloatingWindow, Icon, MarkdownPipe, UnsavedText, WhoComes],
   template: `
     <app-floating-window
       class="text-window"
@@ -112,11 +113,12 @@ import { SITE_KINDS, siteKind, siteName } from './site-kinds';
               <button type="button" class="small" (click)="mapRequested.emit(mapId)">
                 Go to map
               </button>
+              <app-who-comes #who [mapId]="mapId" [hex]="site().hex" />
               <button
                 type="button"
                 class="small"
                 title="Show the site's map to the players and move everybody there"
-                (click)="everyoneRequested.emit(mapId)"
+                (click)="everyoneRequested.emit({ mapId, tokenIds: who.tokenIds() })"
               >
                 Take everyone there
               </button>
@@ -254,8 +256,8 @@ export class SiteWindow {
   /** Whether the players are not to know of it. */
   readonly hiddenChanged = output<boolean>();
   readonly mapRequested = output<string>();
-  /** Everyone is to go to the site's own map. */
-  readonly everyoneRequested = output<string>();
+  /** Everyone is to go to the site's own map, where the tokens of those who come along are added. */
+  readonly everyoneRequested = output<{ mapId: string; tokenIds: readonly string[] }>();
   readonly moveRequested = output<void>();
   readonly deleteRequested = output<void>();
   readonly closed = output<void>();

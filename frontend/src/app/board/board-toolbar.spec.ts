@@ -440,6 +440,18 @@ describe('BoardToolbar', () => {
       expect(button()!.title).toContain('The March');
       button()!.click();
       expect(back).toBe(1);
+
+      const add = () =>
+        [...root.querySelectorAll('button')].find(
+          (b) => b.textContent!.trim() === 'Add from the parties...',
+        );
+      expect(add()).toBeUndefined();
+      fixture.componentRef.setInput('mayAddFromParties', true);
+      fixture.detectChanges();
+      let asked = 0;
+      fixture.componentInstance.addFromParties.subscribe(() => asked++);
+      add()!.click();
+      expect(asked).toBe(1);
     });
 
     it('on a hex map has no Square template, and says hexes in the templates, the ruler and Move', () => {

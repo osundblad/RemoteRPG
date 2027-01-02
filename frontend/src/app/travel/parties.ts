@@ -1,4 +1,5 @@
-import type { Token, TravelMap, TravelParty } from '../core/models';
+import type { MapState, Token, TravelMap, TravelParty } from '../core/models';
+import { NUMBERED_ORDER } from '../core/name-order';
 
 /** How many parties a travel map may have, those of NPCs too, as the server's TravelParties. */
 export const MAX_PARTIES = 20;
@@ -52,6 +53,38 @@ export function peopleIn(
   kept: readonly Token[] = [],
 ): Token[] {
   return people.filter((who) => partyOf(travel, who, kept).id === party.id);
+}
+
+/** Whose token it is: tokens of one character on several maps are the same. */
+export function whose(token: Token): string {
+  return token.characterId ?? token.id;
+}
+
+/** As the PCs and NPCs are listed: Orc 2 before Orc 10. */
+export function byLabel(a: Token, b: Token): number {
+  return NUMBERED_ORDER.compare(a.label, b.label);
+}
+
+/**
+ * The PCs in the parties of a travel map (null: of any), each character once, by name, as far as the viewer knows:
+ * those kept there, and those the players control, wherever they stand.
+ */
+export function pcsOf(maps: readonly MapState[], travelMap: MapState | null): Token[] {
+  const characters = new Map<string, Token>();
+  const elsewhere = maps
+    .filter((map) => map.id !== travelMap?.id)
+    .flatMap((map) => map.tokens ?? [])
+    .filter((token) => token.ownerParticipantId);
+  const all = [...(travelMap?.tokens ?? []), ...elsewhere];
+  for (const token of all.filter(({ type }) => type === 'PC')) {
+    // The players are not told which tokens are the same character: theirs of one name are taken to be
+    const { characterId, ownerParticipantId, label, id } = token;
+    const who = characterId ?? (ownerParticipantId ? `${ownerParticipantId} ${label}` : id);
+    if (!characters.has(who)) {
+      characters.set(who, token);
+    }
+  }
+  return [...characters.values()].sort(byLabel);
 }
 
 /** The parties with these, each in place of the one with its id, new ones last. */

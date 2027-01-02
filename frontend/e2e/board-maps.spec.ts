@@ -1106,6 +1106,93 @@ test('NPCs of another map join the parties, and the players are told of one only
   await expect.poll(async () => (await keptBy(gm)).length).toBe(4);
 });
 
+test('the party and a patrol in the same hex are added to the map everyone is taken to, the patrol hidden', async ({
+  browser,
+}) => {
+  const gm = await (await browser.newContext()).newPage();
+  await gm.goto('/');
+  await createGame(gm, 'The Ambush');
+  await expectConnected(gm);
+  await dismissGettingStarted(gm);
+  const code = await joinCodeOf(gm);
+  await gm.keyboard.press('Escape');
+  const mapId = (await snapshotOf(gm)).maps[0].id;
+  await gm.getByRole('button', { name: 'Add map' }).click();
+  await gm.getByRole('menuitem', { name: 'Travel map...' }).click();
+  await gm
+    .locator('app-new-travel-map-dialog')
+    .getByLabel('Name', { exact: true })
+    .fill('The land');
+  await gm.getByRole('button', { name: 'Make map' }).click();
+  await expect(gm.getByRole('radiogroup', { name: 'How to paint' })).toBeVisible();
+  const at = await onLand(gm);
+  const click = async () => gm.mouse.click(at(2, 4).x, at(2, 4).y);
+  const card = gm.locator('app-hex-card');
+  const parties = gm.locator('app-parties-panel');
+  await gm.waitForTimeout(300);
+  await click();
+  await card.getByRole('button', { name: 'Start here' }).click();
+  await gm.getByRole('button', { name: 'Show The land to players' }).click();
+  const player = await (await browser.newContext()).newPage();
+  await player.goto(`/#/join/${code}`);
+  await joinAs(player, 'Alice');
+  await expectConnected(player);
+  const onMap = async (page: Page) =>
+    (await snapshotOf(page)).maps
+      .filter((m: { id: string }) => m.id === mapId)
+      .flatMap((m: { tokens: { label: string }[] }) => m.tokens.map(({ label }) => label))
+      .sort();
+
+  // A PC in the party, and two orcs in a patrol, all of them on no map of their own: with nobody on another map to
+  // bring, + Add opens the form for a new one.
+  await show(gm, 'Parties');
+  await parties.getByRole('button', { name: 'Add to The party' }).click();
+  await parties.getByLabel('Name', { exact: true }).fill('Ari');
+  await parties.getByRole('button', { name: 'Add to The party', exact: true }).last().click();
+  await expect(parties.getByText('Ari', { exact: true }).first()).toBeVisible();
+  await gm.getByRole('button', { name: '+ NPC party' }).click();
+  await gm.getByRole('form', { name: 'New party' }).getByLabel('Name').fill('Patrol');
+  await gm.getByRole('form', { name: 'New party' }).getByRole('button', { name: 'Add' }).click();
+  await parties.getByRole('button', { name: 'Add to Patrol' }).click();
+  await parties.getByLabel('Name', { exact: true }).fill('Orc');
+  await parties.getByLabel('Count').fill('2');
+  await parties.getByRole('button', { name: 'Add to Patrol', exact: true }).last().click();
+  await click();
+  await card.getByRole('button', { name: 'Start Patrol here' }).click();
+
+  await expect(gm.locator('app-notice-card').getByText('Patrol placed here')).toBeVisible();
+
+  // A site there, with the first map as its own. Clicked too soon after the last, it would be a double-click.
+  await gm.waitForTimeout(600);
+  await click();
+  await card.getByRole('button', { name: '+ Site' }).click();
+  const site = gm.locator('app-site-window');
+  await site.getByLabel('Its own map').selectOption(mapId);
+  await site.getByRole('button', { name: 'Close site' }).click();
+  const here = gm.locator('app-travel-panel app-hex-details');
+  await expect(here.getByLabel('Add Ari to the map')).toBeChecked();
+  await expect(here.getByLabel('Add Patrol (2), hidden')).not.toBeChecked();
+  await here.getByRole('button', { name: 'Take everyone there' }).click();
+  await expect.poll(() => onMap(gm)).toEqual(['Ari']);
+  await expect.poll(() => onMap(player)).toEqual(['Ari']);
+
+  // The patrol was forgotten: it comes later, unseen by the players, and can be taken away again.
+  await show(gm, 'Play');
+  await gm.getByRole('button', { name: 'Add from the parties...' }).click();
+  const dialog = gm.getByRole('dialog', { name: 'Add from the parties' });
+  await dialog.getByLabel('Add Patrol (2), hidden').check();
+  await dialog.getByRole('button', { name: 'Add 2' }).click();
+  await expect.poll(async () => (await onMap(gm)).length).toBe(3);
+  expect(await onMap(player)).toEqual(['Ari']);
+  await expect(gm.getByRole('button', { name: 'Add from the parties...' })).toHaveCount(0);
+  await gm
+    .locator('app-notice-card')
+    .filter({ hasText: '2 added to' })
+    .getByRole('button', { name: 'Undo' })
+    .click();
+  await expect.poll(() => onMap(gm)).toEqual(['Ari']);
+});
+
 test('the GM paints a land over a picture the players are never told of, with a road on the bank of a river and a site at its mouth', async ({
   browser,
 }) => {

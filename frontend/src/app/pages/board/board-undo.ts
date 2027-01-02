@@ -649,6 +649,9 @@ export class BoardUndo {
       label: action,
       run: () => {
         this.undoNotice = null;
+        if (step.kind === 'take-added' && !this.showMapOf(step)) {
+          return; // Ctrl+Z has it still
+        }
         const way = noticeOnly ? null : this.history.take(step);
         if (noticeOnly || way) {
           const done = this.apply(step);
@@ -666,6 +669,22 @@ export class BoardUndo {
       },
     });
     this.undoNotice = { id, step };
+  }
+
+  /**
+   * Shows the map of what was added, which is undone there; whether it can be. In the player view it cannot, as the
+   * GM does not see all of it: that is said.
+   */
+  private showMapOf({ mapId }: UndoStep): boolean {
+    if (this.store.viewAsPlayers()) {
+      this.store.showError('Leave the player view to undo that.');
+      return false;
+    }
+    const maps = this.store.board()?.maps ?? [];
+    if (this.store.activeMap()?.id !== mapId && maps.some(({ id }) => id === mapId)) {
+      this.store.selectMap(mapId);
+    }
+    return true;
   }
 
   private dropNotice(): void {
@@ -711,11 +730,13 @@ export class BoardUndo {
   /**
    * PCs/NPCs or objects are about to be added on {@code mapId} (the shown map by default): gives the request id to send
    * with each command that adds them, so that Ctrl+Z takes away what they added, as one step, and Ctrl+Shift+Z puts it
-   * back (a {@link RecordAdding}). {@code fresh}: they are new to a party of a travel map.
+   * back (a {@link RecordAdding}). {@code fresh}: they are new to a party of a travel map. {@code told}: what a notice
+   * with Undo says of how many were added, once the server has added them.
    */
   adding(
     mapId = this.store.activeMap()?.id,
     fresh = false,
+    told?: (count: number) => string,
   ): (of: 'token' | 'object') => string | undefined {
     if (!mapId) {
       return () => undefined;
@@ -729,7 +750,12 @@ export class BoardUndo {
     // Kept now, in the order things were done; it is filled in as the server says what was added.
     this.history.push(step);
     return (of) =>
-      this.store.whenAdded((things) => step.things.push(...things.map((t) => ({ ...t, of }))));
+      this.store.whenAdded((things) => {
+        step.things.push(...things.map((t) => ({ ...t, of })));
+        if (told && things.length) {
+          this.showNotice({ step, text: told(step.things.length) });
+        }
+      });
   }
 
   /**
