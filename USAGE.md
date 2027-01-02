@@ -1599,7 +1599,8 @@ To sign in, press **Sign in** beside **Help** at the top right of the home page 
 (whichever the server offers). Players sign in too, to find their campaigns under **Your campaigns** on every device;
 running games of your own waits for an admin's approval. Once signed in, that button shows your name and opens a menu
 (arrow keys move in it, Escape closes it): **Settings**, **Change your name...**, **Your calendar address...**,
-**Ways to sign in...**, **Sign out** and **Delete account...**. A name has 1-50 characters
+**Ways to sign in...**, **Sign out** and **Delete account...**; admins also have
+[**All campaigns** and **Manage users**](#admin-tools-admin) there. A name has 1-50 characters
 and no emoji, and only an admin's may read as admin, moderator, staff and the like.
 
 If an admin sets your own account back to waiting for approval, you still run your campaigns, download them and play.
@@ -2287,7 +2288,9 @@ chosen a file with **Upload...**:
   original** uploads the file as you chose it (a token's only up to 2 MB), and **Cancel** uploads nothing.
 - Untick **Show this at every upload** to turn the setting off from there.
 
-It does not open for a ZIP or map file, a picture from the library, or one that moves.
+It does not open for a ZIP or map file, a picture from the library, or one that moves. Nor does it for **Make smaller** on
+the [Pictures page](#the-campaigns-pictures), which never crops: to crop a picture the campaign has, use the
+[Picture tool](#picture-tool) and add the result as a new picture.
 Should the dialog not load, nothing is uploaded, and a notice says so: reload the page, or turn the setting off.
 
 ### Name
@@ -2460,12 +2463,13 @@ section lists who is which. Rolls are not posted.
 
 ### Admin tools (admin)
 
-Admins also find **Manage users** and **All campaigns** in the Game Master tools. The **All campaigns** page lists every
+Admins find **All campaigns** and **Manage users** in the menu with their name at the top right of the home page; both
+pages have a button to the server's **Limits**. The **All campaigns** page lists every
 campaign on the server, to rename, download, delete (it asks as for [a campaign of your own](#deleting-a-campaign)) or
 give to another owner, and imports campaign files. Its **Trash** lists every deleted campaign, to restore or delete for
 good; one that an admin deleted, its owner sees in their own trash but can't restore.
 
-Campaigns without an owner come first, with the day their owner left, and the link on the home page says how many there
+Campaigns without an owner come first, with the day their owner left, and the link in that menu says how many there
 are, as in _All campaigns (2 without an owner)_. An owner who deletes their account can leave them to the group; admins
 who signed in with Telegram get a message then. **Download** shows you what is in one, **Give to...** makes somebody its
 owner (yourself too: you come first in the list, marked _You_), and **Delete...** deletes it.

@@ -92,7 +92,7 @@ import { LimitsService } from '../../core/limits';
       <button
         type="button"
         [disabled]="shrinking()"
-        title="A smaller file takes its place everywhere, and the original stays as an unused picture"
+        title="A smaller file of the same picture takes its place everywhere, and the original stays as an unused picture"
         (click)="shrink.emit()"
       >
         {{ shrinking() ? 'Making smaller...' : 'Make smaller' }}
