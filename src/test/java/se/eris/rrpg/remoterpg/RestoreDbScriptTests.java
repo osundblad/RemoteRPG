@@ -41,6 +41,9 @@ class RestoreDbScriptTests {
     private static final String VERSION =
             "SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank DESC LIMIT 1";
 
+    /** What an older backup is at; the latest has a migration of the tests' own after the app's. */
+    private static final String BASELINE = "144";
+
     static PostgreSQLContainer postgres;
 
     @BeforeAll
@@ -53,7 +56,7 @@ class RestoreDbScriptTests {
                 .withCopyFileToContainer(MountableFile.forHostPath("backup/restore-db.sh"), SCRIPT);
         postgres.start();
         // The databases the tests start from, migrated once; as templates they are neither listed nor dropped
-        for (String version : List.of("85", "latest")) {
+        for (String version : List.of(BASELINE, "latest")) {
             execute("postgres", "CREATE DATABASE " + template(version));
             migrate(template(version), version);
             execute("postgres", "ALTER DATABASE " + template(version) + " IS_TEMPLATE true");
@@ -91,9 +94,9 @@ class RestoreDbScriptTests {
         ExecResult check = script("check", "remoterpg_restore");
         assertThat(check.getExitCode()).isZero();
         assertThat(check.getStdout())
-                .contains("remoterpg_restore (schema version 85, campaigns: 1, users: 1)")
+                .contains("remoterpg_restore (schema version 144, campaigns: 1, users: 1)")
                 .contains("remoterpg (schema version " + latest + ", campaigns: 1, users: 2)")
-                .contains("migrates it from schema version 85 to " + latest);
+                .contains("migrates it from schema version 144 to " + latest);
 
         ExecResult swap;
         // A connection to the live database (the app's, or a database tool's) does not hold the swap up
@@ -137,7 +140,7 @@ class RestoreDbScriptTests {
 
     @Test
     void refusesADatabaseFromANewerRemoteRpg() throws Exception {
-        migrated("remoterpg", "85");
+        migrated("remoterpg", BASELINE);
         migrated("remoterpg_restore", "latest");
 
         ExecResult check = script("check", "remoterpg_restore");
@@ -147,13 +150,47 @@ class RestoreDbScriptTests {
         assertThat(check.getStderr()).contains("is from a newer RemoteRPG");
         assertThat(swap.getExitCode()).isNotZero();
         assertThat(databases()).containsExactlyInAnyOrder("remoterpg", "remoterpg_restore");
-        assertThat(value("remoterpg", VERSION)).isEqualTo("85");
+        assertThat(value("remoterpg", VERSION)).isEqualTo(BASELINE);
+    }
+
+    /** The app has no migrations for it any more (BaselinedHistory); over an empty database as over one in use. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void refusesADatabaseFromBeforeTheBaseline(boolean emptyServer) throws Exception {
+        if (!emptyServer) {
+            migrated("remoterpg", BASELINE);
+        }
+        migrated("remoterpg_restore", BASELINE);
+        execute("remoterpg_restore", "UPDATE flyway_schema_history SET version = '143'");
+
+        for (String command : List.of("check", "swap")) {
+            ExecResult refused = script(command, "remoterpg_restore");
+
+            assertThat(refused.getExitCode()).as(command).isNotZero();
+            assertThat(refused.getStderr()).contains("is too old for this RemoteRPG (schema version 143,",
+                    "A database from before the baseline");
+        }
+        assertThat(databases()).containsExactlyInAnyOrder("remoterpg", "remoterpg_restore");
+    }
+
+    /** As long as the version from before the baseline runs, which has the migrations. */
+    @Test
+    void aDatabaseFromBeforeTheBaselineIsRestoredOverAnother() throws Exception {
+        migrated("remoterpg", BASELINE);
+        execute("remoterpg", "UPDATE flyway_schema_history SET version = '143'");
+        migrated("remoterpg_restore", BASELINE);
+        execute("remoterpg_restore", "UPDATE flyway_schema_history SET version = '142'");
+
+        ExecResult swap = script("swap", "remoterpg_restore");
+
+        assertThat(swap.getExitCode()).as(swap.getStderr()).isZero();
+        assertThat(value("remoterpg", VERSION)).isEqualTo("142");
     }
 
     @Test
     void aBackupThatDoesNotRestoreChangesNothing() throws Exception {
         migrated("remoterpg", "latest");
-        execute("remoterpg", insertLatestUser("Ann"));
+        execute("remoterpg", insertUser("Ann"));
         inContainer("pg_dump", "-Fc", "-f", "/tmp/whole.dump");
         inContainer("sh", "-c", "head -c $(($(stat -c %s /tmp/whole.dump) / 2)) /tmp/whole.dump > " + BACKUP);
 
@@ -177,7 +214,7 @@ class RestoreDbScriptTests {
         assertThat(roles()).isEmpty();
     }
 
-    /** The database works it out again (V143): a backup does not hold it. */
+    /** The database works it out again: a backup does not hold it. */
     @Test
     void aTableCountsAsMuchOnceRestored() throws Exception {
         String size = "SELECT size_once_read FROM generator_table";
@@ -510,7 +547,7 @@ class RestoreDbScriptTests {
     /** On a server whose app never started: the live database is empty, and is kept all the same. */
     @Test
     void restoresOverAnEmptyDatabase() throws Exception {
-        migrated("remoterpg_restore", "85");
+        migrated("remoterpg_restore", BASELINE);
         execute("remoterpg_restore", insertUser("Ann"));
 
         ExecResult check = script("check", "remoterpg_restore");
@@ -573,27 +610,21 @@ class RestoreDbScriptTests {
         assertThat(script("list").getStdout()).containsSubsequence("Backups", "none", "Databases", "none");
     }
 
-    /** Live at the newest schema with Ann and Bob, and a backup from schema version 85, when only Ann was there. */
+    /** Live at the newest schema with Ann and Bob, and a backup from schema version 144, when only Ann was there. */
     private void liveWithAnOlderBackup() throws Exception {
-        migrated("remoterpg", "85");
+        migrated("remoterpg", BASELINE);
         execute("remoterpg", insertUser("Ann"), "INSERT INTO game_session (id, name, join_code, created_at, rules) "
                         + "VALUES (gen_random_uuid(), 'Old campaign', 'OLDCODE1', now(), '{}')",
                 // The backup container says a backup is under way while it makes it, so the backup holds that
                 "UPDATE backup_state SET last_started_at = now(), last_finished_at = null, last_succeeded = null");
         inContainer("pg_dump", "-Fc", "-f", BACKUP);
         migrate("remoterpg", "latest");
-        execute("remoterpg", insertLatestUser("Bob"), "UPDATE backup_state SET destination = 'LOCAL',"
+        execute("remoterpg", insertUser("Bob"), "UPDATE backup_state SET destination = 'LOCAL',"
                 + " last_succeeded = true, last_finished_at = now(), last_file = 'remoterpg-2026-11-21-0400.dump'");
     }
 
-    /** A user as schema version 85 holds one. */
+    /** A user, with the key of their display name (plain letters: lower case). */
     private static String insertUser(String name) {
-        return "INSERT INTO app_user (id, email, status, created_at, last_signed_in_at, display_name) VALUES "
-                + "(gen_random_uuid(), '" + name.toLowerCase() + "@example.com', 'APPROVED', now(), now(), '" + name + "')";
-    }
-
-    /** A user as the newest schema holds one, with the key of their display name (plain letters: lower case). */
-    private static String insertLatestUser(String name) {
         return "INSERT INTO app_user (id, email, status, created_at, last_signed_in_at, display_name,"
                 + " display_name_key) VALUES (gen_random_uuid(), '" + name.toLowerCase() + "@example.com', 'APPROVED',"
                 + " now(), now(), '" + name + "', '" + name.toLowerCase() + "')";
@@ -615,7 +646,7 @@ class RestoreDbScriptTests {
     /** A backup of a database at the newest schema with Ann, changed by the statements before it is made. */
     private static void backupWith(String... statements) throws Exception {
         migrated("remoterpg", "latest");
-        execute("remoterpg", insertLatestUser("Ann"));
+        execute("remoterpg", insertUser("Ann"));
         execute("remoterpg", statements);
         inContainer("pg_dump", "-Fc", "-f", BACKUP);
         migrated("remoterpg", "latest");
@@ -654,7 +685,7 @@ class RestoreDbScriptTests {
     }
 
     /**
-     * Makes the database anew as migrated from empty to the version, 85 or the latest: a copy of the template migrated
+     * Makes the database anew as migrated from empty to the version, the baseline or the latest: a copy of the template migrated
      * once for the class, which is quicker than migrating each time.
      */
     private static void migrated(String database, String version) throws SQLException {
@@ -665,6 +696,7 @@ class RestoreDbScriptTests {
     private static void migrate(String database, String target) {
         Flyway.configure()
                 .dataSource(url(database), postgres.getUsername(), postgres.getPassword())
+                .locations("classpath:db/migration", "classpath:later-migrations")
                 .target(target)
                 .load()
                 .migrate();

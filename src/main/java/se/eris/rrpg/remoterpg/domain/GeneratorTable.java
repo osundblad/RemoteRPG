@@ -52,7 +52,7 @@ public class GeneratorTable extends NewEntity {
      * How large the table counts as for what may be read at once: a twelfth of the memory it takes once read, at the
      * most, or the bytes of its text when that is more, as it is for long texts. A table of usual rows counts as about
      * its text, and one of short rows usually as up to four times that. The database works it out when the table is
-     * saved (V143, with the numbers), so it is 0 here until the table is read again.
+     * saved (see its column in V144__baseline.sql, with the numbers), so it is 0 here until the table is read again.
      */
     @Column(insertable = false, updatable = false)
     @Setter(AccessLevel.NONE)

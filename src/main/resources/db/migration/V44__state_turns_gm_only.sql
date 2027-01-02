@@ -1,1 +1,0 @@
-ALTER TABLE game_map ADD COLUMN state_turns_gm_only BOOLEAN NOT NULL DEFAULT TRUE;

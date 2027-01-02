@@ -307,7 +307,11 @@ site is down once Caddy starts again (after a crash or a reboot, say) and reads 
 server, where a changed file stops the next deployment (stage deploys its checkout as it is). One it can read but not
 start with (an address the server does not have, say) is found only by those ten seconds.
 
-Going back to an older version: one from before the HTTP sessions were kept as JSON (V130) cannot read those this one
+Going back to an older version: one from before the baseline (V144, see
+[A database from before the baseline](#a-database-from-before-the-baseline)) still runs on a database that it once ran
+on, but refuses one that was made new from the baseline.
+
+One from before the HTTP sessions were kept as JSON (V130) cannot read those this one
 keeps, and every request of a browser signed in or logged in to a campaign would fail until its session runs out
 (12 hours unused). So, as you go back past V130, empty them too (everybody signs in again):
 `docker compose --env-file .env.prod exec db psql -U remoterpg -d remoterpg -c 'DELETE FROM spring_session'`.
@@ -589,6 +593,27 @@ restored database never ran it, so the fixed one is what runs.
 
 On a new computer: start the stack once (`docker compose --env-file .env.prod up -d`), then
 `./restore.sh <path of the backup>`.
+
+#### A database from before the baseline
+
+The migrations V1 to V144 were replaced by one that makes a new database at V144, the baseline. A database at V144 is
+taken over as the app starts. An older one (a backup from before 2027, or the database of a server not updated since) is
+refused, by `restore.sh` and by the app, and nothing is changed: the last version before the baseline,
+`deployed-20270102-083735`, brings it to V144 first. Take a [backup](#backups) of what runs now, then:
+
+```bash
+docker compose --env-file .env.prod stop caddy                     # nobody gets in until the newest version runs again
+git fetch --tags && git checkout deployed-20270102-083735
+docker compose --env-file .env.prod up -d --build db app backup    # the older version, without Caddy
+./restore.sh <backup>                                              # only when it is a backup that is too old
+git checkout main
+docker compose --env-file .env.prod up -d --build                  # the newest version takes the database over
+```
+
+Leave `restore.sh` out when the server's own database is the one that is too old: it would replace that one. The older
+version brings it to V144 as it starts; wait until `docker compose --env-file .env.prod ps` shows the app as healthy
+before you go on. On a server whose database was made new from the baseline, the older version cannot start until
+`restore.sh` has given it the backup: go on all the same.
 
 ## Stage
 
