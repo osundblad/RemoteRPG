@@ -12,4 +12,12 @@ describe('test setup', () => {
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
   });
+
+  it('leaves the screen to the tests that are about it', () => {
+    expect(typeof matchMedia).toBe('undefined');
+  });
+
+  it('lets a made-up pointer be captured', () => {
+    expect(() => document.createElement('div').setPointerCapture(7)).not.toThrow();
+  });
 });

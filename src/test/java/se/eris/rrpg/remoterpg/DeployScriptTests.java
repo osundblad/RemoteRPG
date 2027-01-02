@@ -59,7 +59,7 @@ class DeployScriptTests {
             asked="$*"
             printf '%s\\n' "$asked" >> "$FAKE_DIR/docker.log"
             echo "${COMPOSE_PROJECT_NAME-} ${RRPG_DISCORD_ENABLED-} ${TELEGRAM_BOT_TOKEN-}${RRPG_MAIL_HOST-}\
-            ${BACKUP_GOOGLE_DRIVE_DIR-} ${COMPOSE_FILE-}${COMPOSE_PATH_SEPARATOR-} ${BACKUP_LOCAL_DIR-}" \\
+            ${BACKUP_GOOGLE_DRIVE_DIR-} ${COMPOSE_FILE-}${COMPOSE_PATH_SEPARATOR-} ${BACKUP_LOCAL_DIR-} ${PUBLISH_ADDRESS-}" \\
               >> "$FAKE_DIR/docker-env.log"
             case "$*" in
               *"exec -T app printenv RRPG_DISCORD_ENABLED TELEGRAM_BOT_TOKEN RRPG_MAIL_HOST") cat "$FAKE_DIR/discord" ;;
@@ -77,9 +77,11 @@ class DeployScriptTests {
               *" ps -q "*)
                 service="${asked##* }"
                 [ "$(cat "$FAKE_DIR/state-$service" 2>/dev/null)" = NONE ] || echo "id-$service" ;;
+              *" ps -aq caddy") cat "$FAKE_DIR/caddy-containers" 2>/dev/null || true ;;
               *" ps -aq "*)
                 cat "$FAKE_DIR/backup-containers" 2>/dev/null ||
                   [ "$(cat "$FAKE_DIR/backup-made" 2>/dev/null)" = NONE ] || echo id-backup ;;
+              inspect*PortBindings*) PATH="${PATH#*:}" exec docker "$@" ;;
               inspect*GOOGLE_DRIVE_SET*)
                 [ ! -f "$FAKE_DIR/backup-containers" ] || PATH="${PATH#*:}" exec docker "$@"
                 cat "$FAKE_DIR/backup-made" 2>/dev/null || echo /srv/backups/stage ;;
@@ -313,7 +315,8 @@ class DeployScriptTests {
         void mainAsPushed() throws Exception {
             answerAlways(connected(0, 0, 0));
             Files.writeString(dir.resolve("test.env"), "COMPOSE_PROJECT_NAME=test-stage\n"
-                    + "RRPG_DISCORD_ENABLED=false\nBACKUP_LOCAL_DIR=./backups/stage\nDOMAIN=stage.example.com\n");
+                    + "RRPG_DISCORD_ENABLED=false\nBACKUP_LOCAL_DIR=./backups/stage\nPUBLISH_ADDRESS=127.0.0.1\n"
+                    + "DOMAIN=stage.example.com\n");
             run("git", "init", "-q", "--bare", "-b", "main", dir.resolve("origin.git").toString());
             git("init", "-q", "-b", "main");
             git("add", ".");
@@ -789,6 +792,25 @@ class DeployScriptTests {
         assertThat(docker()).isEmpty();
     }
 
+    /** Docker opens the ports to every network the computer is on, unless the file names the computer's own address. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "PUBLISH_ADDRESS=", "PUBLISH_ADDRESS=0.0.0.0", "PUBLISH_ADDRESS=127a0b0c1",
+            "PUBLISH_ADDRESS=192.168.1.20", "#PUBLISH_ADDRESS=127.0.0.1",
+            "PUBLISH_ADDRESS=127.0.0.1\nexport PUBLISH_ADDRESS='0.0.0.0'"})
+    void stageIsLeftAloneWhileItsNetworkWouldReachIt(String setting) throws Exception {
+        Files.copy(Path.of("stage-refresh.sh"), work.resolve("stage-refresh.sh"), StandardCopyOption.COPY_ATTRIBUTES);
+        Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
+                + "RRPG_DISCORD_ENABLED=false\nBACKUP_LOCAL_DIR=./backups/stage\n" + setting + "\n");
+
+        for (String script : List.of("./deploy-stage.sh", "./stage-refresh.sh")) {
+            Run run = run(script);
+
+            assertThat(run.exit()).as(script).isEqualTo(1);
+            assertThat(run.err()).as(script).contains("must set PUBLISH_ADDRESS=127.0.0.1");
+        }
+        assertThat(docker()).isEmpty();
+    }
+
     /** The shell's wins over the env file's. */
     @ParameterizedTest
     @ValueSource(strings = {"/drive/production", "/drive/production\n/stage", "/drive/stage:/backups/google-drive",
@@ -848,23 +870,23 @@ class DeployScriptTests {
                 + "export RRPG_DISCORD_ENABLED='false'\n"
                 + "TELEGRAM_BOT_TOKEN=\nRRPG_MAIL_HOST=\"\"\n#RRPG_MAIL_HOST=smtp.example.com\n"
                 + "BACKUP_LOCAL_DIR=\"./backups/${GIT_COMMIT:+production/}stage\"\n"
-                + "COMPOSE_FILE=${GIT_COMMIT:+production.yaml}\nCOMPOSE_PATH_SEPARATOR=-\n");
+                + "COMPOSE_FILE=${GIT_COMMIT:+production.yaml}\nCOMPOSE_PATH_SEPARATOR=-\nPUBLISH_ADDRESS=127.0.0.1\n");
         run("git", "init", "-q", "-b", "main");
         git("add", ".");
         git("commit", "-q", "-m", "What runs");
 
         run("env", "COMPOSE_PROJECT_NAME=remoterpg", "RRPG_DISCORD_ENABLED=true", "TELEGRAM_BOT_TOKEN=1:a",
                 "RRPG_MAIL_HOST=smtp.example.com", "BACKUP_GOOGLE_DRIVE_DIR=/drive/production",
-                "COMPOSE_FILE=production.yaml", "COMPOSE_PATH_SEPARATOR=.", script);
+                "COMPOSE_FILE=production.yaml", "COMPOSE_PATH_SEPARATOR=.", "PUBLISH_ADDRESS=0.0.0.0", script);
 
         assertThat(Files.readAllLines(fake.resolve("docker-env.log"))).isNotEmpty()
-                .containsOnly("remoterpg-stage false  docker-compose.yaml: ./backups/stage");
+                .containsOnly("remoterpg-stage false  docker-compose.yaml: ./backups/stage 127.0.0.1");
 
         Files.delete(fake.resolve("docker-env.log"));
         run("env", "BACKUP_LOCAL_DIR=/main/backups/stage", script);
 
         assertThat(Files.readAllLines(fake.resolve("docker-env.log"))).as("deployed from another checkout").isNotEmpty()
-                .containsOnly("remoterpg-stage false  docker-compose.yaml: /main/backups/stage");
+                .containsOnly("remoterpg-stage false  docker-compose.yaml: /main/backups/stage 127.0.0.1");
     }
 
     /** However long the folder's name is, and whatever YAML would write in another way. */
@@ -873,7 +895,7 @@ class DeployScriptTests {
             "/a folder with a name so long that it is more than a line of eighty characters/and one more/stage"})
     void stageTakesAnyFolderOfThatName(String folder) throws Exception {
         Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
-                + "RRPG_DISCORD_ENABLED=false\nBACKUP_LOCAL_DIR=\"" + folder + "\"\n");
+                + "RRPG_DISCORD_ENABLED=false\nBACKUP_LOCAL_DIR=\"" + folder + "\"\nPUBLISH_ADDRESS=127.0.0.1\n");
 
         Run run = run("./check-stage-env.sh", ".env.stage");
 
@@ -909,6 +931,7 @@ class DeployScriptTests {
                     COMPOSE_PROJECT_NAME=remoterpg-stage
                     RRPG_DISCORD_ENABLED=false
                     BACKUP_LOCAL_DIR=./backups/stage
+                    PUBLISH_ADDRESS=127.0.0.1
                     STAGE_PROD_SSH=production
                     STAGE_PROD_BACKUP_DIR=/srv/backups
                     """);
@@ -1001,6 +1024,26 @@ class DeployScriptTests {
             }
         }
 
+        /** Nothing makes Caddy anew, so the ports it opened when it was made stay so. Asked of real containers. */
+        @ParameterizedTest
+        @CsvSource({"127.0.0.1:80:80, 127.0.0.1:443:443, 0", "80:80, 443:443, 1", "127.0.0.1:80:80, 443:443, 1",
+                "127.0.0.1:80:80, 0.0.0.0:443:443, 1"})
+        void fillsNoStageItsNetworkReaches(String http, String https, int exit) throws Exception {
+            List<String> ids = new ArrayList<>();
+            try {
+                ids.add(container("stage", "-p", http, "-p", https));
+                Files.write(fake.resolve("caddy-containers"), ids);
+
+                Run run = run("./stage-refresh.sh");
+
+                assertThat(run.exit()).as(run.err()).isEqualTo(exit);
+                assertThat(log("restore.log")).hasSize(1 - exit);
+                assertThat(run.err().contains("run ./deploy-stage.sh first")).isEqualTo(exit == 1);
+            } finally {
+                remove(ids);
+            }
+        }
+
         /** Removes the containers, running or not, with the volumes their image had made for them. */
         private void remove(List<String> ids) throws Exception {
             for (String id : ids) {
@@ -1080,7 +1123,7 @@ class DeployScriptTests {
         void refusesAHostOrFolderThatIsNotAPlainName(String host, String folder, String message) throws Exception {
             Files.writeString(work.resolve(".env.stage"), "COMPOSE_PROJECT_NAME=remoterpg-stage\n"
                     + "RRPG_DISCORD_ENABLED=false\nBACKUP_LOCAL_DIR=./backups/stage\nSTAGE_PROD_SSH=" + host
-                    + "\nSTAGE_PROD_BACKUP_DIR=" + folder + "\n");
+                    + "\nSTAGE_PROD_BACKUP_DIR=" + folder + "\nPUBLISH_ADDRESS=127.0.0.1\n");
 
             Run run = run("./stage-refresh.sh");
 
