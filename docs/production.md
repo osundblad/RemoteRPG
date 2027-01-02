@@ -1,7 +1,8 @@
 # Run it in production
 
 For a server that is always on, on a machine of its own (a NUC or another small computer at home, or a hosted server).
-First set it up as in [Host a game from your own computer](host.md), on that machine; this page is what comes after. To
+First set it up as in [Host a game from your own computer](host.md), on that machine, from [step
+2](host.md#2-what-you-need-to-let-friends-in) on (the trial is for your own computer); this page is what comes after. To
 try changes on a copy of it, see [Stage](stage.md).
 
 - [Updating](#updating)

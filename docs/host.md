@@ -27,8 +27,8 @@ docker compose --env-file .env.dev up -d --build
 ```
 
 The first start builds the app, which takes a few minutes. Then open <https://localhost>. Your browser warns about the
-certificate once, as it is Caddy's own local one. Nobody else can reach the server this way, and you
-create games without signing in.
+certificate once, as it is Caddy's own local one. Games are created without signing in here, so use the trial to look
+around, not to play.
 
 When you are done trying, remove it **with its data**:
 
@@ -36,9 +36,9 @@ When you are done trying, remove it **with its data**:
 docker compose --env-file .env.dev down -v
 ```
 
-Do this before you go on to step 3: the database keeps the password it was first started with, so the trial's database
-would refuse the one in your own settings. To keep a campaign you made, download it first (**Campaign** page, **Files**,
-**Download campaign**), and import it later.
+Do this before step 5, as the trial and your real server use the same ports. The trial has a database of its own, so
+this leaves the real server's campaigns alone, as long as the command names `.env.dev`. To keep a campaign you made in
+the trial, download it first (**Campaign** page, **Files**, **Download campaign**), and import it later.
 
 ## 2. What you need to let friends in
 
@@ -158,12 +158,12 @@ Everything (campaigns and their pictures) is in the Docker volume `db-data`. Wha
 stopped is in `app-data`. Removing them, with `down -v` or by resetting Docker, deletes every campaign, and the only
 copy of what was not saved.
 
-**Backups.** The database is backed up once a day while the server runs, at 4 in the morning (UTC). A server that was off
-then makes its backup soon after you start it, so *before* the evening's game: to have the game in it too, press **Back up
-now** on the **Users** page before you stop. That page, for superadmins, also chooses where the backups go. They go to a
-Google Drive folder at first, and fail until you either set `BACKUP_GOOGLE_DRIVE_DIR` or choose **Local folder only**.
-Without sign-in there is no Users page: set `BACKUP_GOOGLE_DRIVE_DIR` to a folder then, which can be any on your computer.
-[Backups](production.md#backups) has the rest, with how to restore one.
+**Backups.** The database is backed up once a day while the server runs, at 4 in the morning (UTC). A server that was
+off then makes its backup soon after you start it, so *before* the evening's game: to have the game in it too, press
+**Back up now** on the **Users** page before you stop. That page, for superadmins, also chooses where the backups go.
+They go to a Google Drive folder at first, and fail until you either set `BACKUP_GOOGLE_DRIVE_DIR` or choose **Local
+folder only**. Without sign-in there is no Users page: set `BACKUP_GOOGLE_DRIVE_DIR` to a folder then, which can be any
+outside this checkout. [Backups](production.md#backups) has the rest, with how to restore one.
 
 **Updates.** Take a backup first, as going back to an older version
 [takes some steps](production.md#going-back-to-an-older-version). Then, in a checkout of `main` without changes of your
@@ -175,7 +175,8 @@ git pull
 ```
 
 It stops when somebody has a board open. It also refuses a checkout with changes of your own, such as your own terms of
-use. Commit those, and when nobody is playing, run this instead:
+use. Commit the files you changed by name (`git commit TERMS.md`), never all there is (`git add -A`), which may take in
+backups or copies of your settings. Then, when nobody is playing, run this instead:
 
 ```bash
 git pull --no-rebase

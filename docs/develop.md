@@ -36,9 +36,10 @@ window. Each browser profile holds one login.
 
 ## From an IDE
 
-Instead of the first terminal, run the class `TestRemoteRpgApplication` (in `src/test/java`) from your IDE: it is the same
-backend, with a database of its own in Docker. Use it rather than `RemoteRpgApplication`, which has no database to start
-with. For the [made-up users](#signing-in-during-development), turn on the profile `dev-sign-in` (the environment variable
+Instead of the first terminal, run the class `TestRemoteRpgApplication` (in `src/test/java`) from your IDE: it is the
+same backend, with the same [development data](#development-data), so never run both at once: the second would delete
+what the first is using. Use it rather than `RemoteRpgApplication`, which has no database to start with. For the
+[made-up users](#signing-in-during-development), turn on the profile `dev-sign-in` (the environment variable
 `SPRING_PROFILES_ACTIVE=dev-sign-in`). Angular still needs `npm start`, in a terminal or as the `start` script of
 `frontend/package.json`.
 
