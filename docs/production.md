@@ -165,10 +165,14 @@ A backup has what the app had written by then: a game in play may be up to half 
 campaign and user with the backup's, so whatever changed since the backup was made is lost.
 
 ```bash
-./restore.sh                                              # the backups, and the databases kept by earlier restores
-./restore.sh newest                                       # restores the newest backup
-./restore.sh remoterpg-2026-11-20-0400.dump               # one by name (local/<name> or google-drive/<name> picks the folder)
-./restore.sh ~/Downloads/remoterpg-2026-11-20-0400.dump   # a backup file anywhere on this computer
+# the backups, and the databases kept by earlier restores
+./restore.sh
+# restores the newest backup
+./restore.sh newest
+# one by name (local/<name> or google-drive/<name> picks the folder)
+./restore.sh remoterpg-2026-11-20-0400.dump
+# a backup file anywhere on this computer
+./restore.sh ~/Downloads/remoterpg-2026-11-20-0400.dump
 ```
 
 It first restores the backup into a database of its own, `remoterpg_restore`, while the app keeps running, so a damaged
@@ -206,12 +210,16 @@ refused, by `restore.sh` and by the app, and nothing is changed: the last versio
 `deployed-20270102-083735`, brings it to V144 first. Take a [backup](#backups) of what runs now, then:
 
 ```bash
-docker compose --env-file .env.prod stop caddy                     # nobody gets in until the newest version runs again
+# nobody gets in until the newest version runs again
+docker compose --env-file .env.prod stop caddy
 git fetch --tags && git checkout deployed-20270102-083735
-docker compose --env-file .env.prod up -d --build db app backup    # the older version, without Caddy
-./restore.sh <backup>                                              # only when it is a backup that is too old
+# the older version, without Caddy
+docker compose --env-file .env.prod up -d --build db app backup
+# only when it is a backup that is too old
+./restore.sh <backup>
 git checkout main && git pull --ff-only
-docker compose --env-file .env.prod up -d --build                  # the newest version takes the database over
+# the newest version takes the database over
+docker compose --env-file .env.prod up -d --build
 ```
 
 Leave `restore.sh` out when the server's own database is the one that is too old: it would replace that one. The older

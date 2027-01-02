@@ -50,8 +50,10 @@ Once, on the development computer:
 
    ```bash
    docker compose --env-file .env.stage exec -T caddy cat /data/caddy/pki/authorities/local/root.crt > /tmp/stage-root.crt
-   security add-trusted-cert -r trustRoot -p ssl -k ~/Library/Keychains/login.keychain-db /tmp/stage-root.crt   # macOS
-   security dump-trust-settings | grep -A3 'Caddy Local Authority'   # trusted for SSL, not merely in the keychain
+   # macOS
+   security add-trusted-cert -r trustRoot -p ssl -k ~/Library/Keychains/login.keychain-db /tmp/stage-root.crt
+   # trusted for SSL, not merely in the keychain
+   security dump-trust-settings | grep -A3 'Caddy Local Authority'
    ```
 
    Then quit and restart the browser: Chrome remembers a certificate it has refused. Firefox keeps certificates of its
@@ -62,8 +64,10 @@ Once, on the development computer:
 Then:
 
 ```bash
-./deploy-stage.sh       # builds and starts the checkout as it is, uncommitted changes included
-./stage-refresh.sh      # replaces stage's data with production's newest backup (asks first, as restore.sh)
+# builds and starts the checkout as it is, uncommitted changes included
+./deploy-stage.sh
+# replaces stage's data with production's newest backup (asks first, as restore.sh)
+./stage-refresh.sh
 ```
 
 `deploy-stage.sh` takes any branch and tags nothing; the image's `revision` label is the commit, with `-dirty` when

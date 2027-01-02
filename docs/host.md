@@ -148,8 +148,10 @@ yours, or take them away, before others use it.
 The server need not run between the sessions. Stop and start it with:
 
 ```bash
-docker compose --env-file .env.prod down        # stop (data is kept in Docker volumes)
-docker compose --env-file .env.prod up -d       # start again
+# stop (data is kept in Docker volumes)
+docker compose --env-file .env.prod down
+# start again
+docker compose --env-file .env.prod up -d
 ```
 
 Stop it with `down` rather than by turning the computer off: a planned stop writes everything first, while a crash may
@@ -184,7 +186,7 @@ backups or copies of your settings. Then, when nobody is playing, run this inste
 ```bash
 git pull --no-rebase && ./check-caddyfile.sh .env.prod &&
   docker compose --env-file .env.prod up -d --build &&
-  ./recreate-changed.sh .env.prod                # starts Caddy and the backups again if their files changed
+  ./recreate-changed.sh .env.prod
 ```
 
 Each step runs only when the one before it went well: when Git reports a conflict, solve it first.

@@ -144,17 +144,21 @@ how to draw or add parts.
 ## Tests
 
 ```bash
-./mvnw test                                   # backend (needs Docker for Testcontainers), in two JVMs at once;
-                                              # -DforkCount=1 runs the tests in one
-./mvnw test -DexcludedGroups='docker | slow'  # the quick ones only, without Docker (tags: spring, docker, slow,
-                                              # local-only; see TestTags in the test sources)
-cd frontend && npx ng test --watch=false      # frontend unit tests
-cd frontend && npm run test:coverage          # the same, with a coverage report in frontend/coverage/
-cd frontend && npx ng lint                    # ESLint, with the Angular template and accessibility rules
-cd frontend && npm run test:scripts           # the development scripts' own tests (dev:local)
+# backend (needs Docker for Testcontainers), in two JVMs at once; -DforkCount=1 runs the tests in one
+./mvnw test
+# the quick ones only, without Docker (tags: spring, docker, slow, local-only; see TestTags in the test sources)
+./mvnw test -DexcludedGroups='docker | slow'
+# frontend unit tests
+cd frontend && npx ng test --watch=false
+# the same, with a coverage report in frontend/coverage/
+cd frontend && npm run test:coverage
+# ESLint, with the Angular template and accessibility rules
+cd frontend && npx ng lint
+# the development scripts' own tests (dev:local)
+cd frontend && npm run test:scripts
 
-# End-to-end browser test (GM + player). Start the backend and `npm start` first:
-cd frontend && npx playwright install chromium   # once
+# End-to-end browser test (GM + player). Start the backend and `npm start` first; the browser is installed once
+cd frontend && npx playwright install chromium
 npm run e2e
 ```
 
