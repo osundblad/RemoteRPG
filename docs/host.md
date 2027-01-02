@@ -36,9 +36,10 @@ When you are done trying, remove it **with its data**:
 docker compose --env-file .env.dev down -v
 ```
 
-Do this before step 5, as the trial and your real server use the same ports. The trial has a database of its own, so
-this leaves the real server's campaigns alone, as long as the command names `.env.dev`. To keep a campaign you made in
-the trial, download it first (**Campaign** page, **Files**, **Download campaign**), and import it later.
+**Do this before you open your router in step 4**: in the trial anyone may create games. It also uses the ports your
+real server needs. The trial has a database of its own, so this leaves the real server's campaigns alone, as long as the
+command names `.env.dev`. To keep a campaign you made in the trial, download it first (**Campaign** page, **Files**,
+**Download campaign**), and import it later.
 
 ## 2. What you need to let friends in
 
