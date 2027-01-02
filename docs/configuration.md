@@ -28,7 +28,7 @@ nobody could approve anyone. Telegram can be offered [beside them](#more-ways-to
    - **Discord:** create an application at <https://discord.com/developers/applications>, open **OAuth2**, and add
      the redirect `https://<DOMAIN>/login/oauth2/code/discord`. Its client id and secret go in `DISCORD_CLIENT_ID` and
      `DISCORD_CLIENT_SECRET`.
-2. Add these to your `.env.prod` (leave out the lines of the one you did not set up):
+2. Set these in your `.env.prod`, each once, with your own values (leave out the lines of the one you did not set up):
 
 ```
 SPRING_PROFILES_ACTIVE=prod
@@ -36,7 +36,7 @@ GOOGLE_CLIENT_ID=your-google-client-id
 GOOGLE_CLIENT_SECRET=your-google-client-secret
 DISCORD_CLIENT_ID=your-discord-client-id
 DISCORD_CLIENT_SECRET=your-discord-client-secret
-RRPG_SUPERADMINS=example@gmail.com,another.gm.example@gmail.com
+RRPG_SUPERADMINS=you@example.com,another.gm@example.com
 ```
 
 Now the home page's **Game Master tools** (**Run your own game** for somebody without campaigns) show a
@@ -171,7 +171,8 @@ The sign-in gate for hosting is on only with the `prod` profile (`SPRING_PROFILE
 [Restricting who can run a game](#restricting-who-can-run-a-game).
 
 Used by `docker-compose.yaml`: `DOMAIN` (default `localhost`), `POSTGRES_PASSWORD` (required) and
-`SPRING_PROFILES_ACTIVE` (required, `prod` or empty); optionally the sign-in settings (`GOOGLE_CLIENT_ID`,
+`SPRING_PROFILES_ACTIVE` (required, `prod` or empty); optionally `PUBLISH_ADDRESS` (the address of this computer that
+ports 80 and 443 are open on, every one unless set; `127.0.0.1` for this computer only), the sign-in settings (`GOOGLE_CLIENT_ID`,
 `GOOGLE_CLIENT_SECRET`, `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, `TELEGRAM_BOT_TOKEN`, `RRPG_SUPERADMINS`), the
 [mail](#emails-about-the-ways-to-sign-in) ones (`RRPG_MAIL_...`) and the [backup](production.md#backups) ones. Supply
 them with an env file: `docker compose --env-file .env.prod up -d --build` (or `--env-file .env.dev` for a local

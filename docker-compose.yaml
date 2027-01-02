@@ -162,8 +162,10 @@ services:
       app:
         condition: service_healthy
     ports:
-      - "80:80"
-      - "443:443"
+      # On every network interface, unless PUBLISH_ADDRESS names one address: 127.0.0.1 for the trial and stage, which
+      # only this computer is to reach. The name in DOMAIN keeps nobody out, as it is the client that sends it.
+      - "${PUBLISH_ADDRESS:+${PUBLISH_ADDRESS}:}80:80"
+      - "${PUBLISH_ADDRESS:+${PUBLISH_ADDRESS}:}443:443"
     environment:
       DOMAIN: ${DOMAIN:-localhost}
       # "local_certs" on stage only (see the Caddyfile)

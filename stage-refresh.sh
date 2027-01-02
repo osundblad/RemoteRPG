@@ -21,6 +21,7 @@ BACKUP_LOCAL_DIR="$(printf '%s\n' "$CHECKED" | sed -n 2p)"
 # What Compose finds in the environment wins over the env file: it works on what was checked (see deploy-stage.sh)
 export COMPOSE_PROJECT_NAME="$PROJECT" RRPG_DISCORD_ENABLED=false TELEGRAM_BOT_TOKEN= RRPG_MAIL_HOST=
 export BACKUP_LOCAL_DIR BACKUP_GOOGLE_DRIVE_DIR= COMPOSE_FILE=docker-compose.yaml COMPOSE_PATH_SEPARATOR=:
+export PUBLISH_ADDRESS=127.0.0.1
 compose() {
   docker compose --env-file "$ENV_FILE" "$@"
 }
@@ -42,6 +43,15 @@ done)"
 if [ -z "$MADE_WITH" ] || printf '%s\n' "$MADE_WITH" | grep -Eqv '/stage$|^$'; then
   echo "Stage's backup service is not there, or could write among production's backups: run ./deploy-stage.sh first" >&2
   exit 1
+fi
+# And Caddy's, which nothing here makes anew: its ports stay open where they were opened when it was made
+# (a line for each port, with the address it is open on: none for every network this computer is on)
+OPEN_ON="$(compose ps -aq caddy </dev/null | while read -r ID; do
+  docker inspect -f '{{range .HostConfig.PortBindings}}{{range .}}on {{println .HostIp}}{{end}}{{end}}' "$ID" ||
+    echo unknown
+done)"
+if printf '%s\n' "$OPEN_ON" | grep -Eqv '^on 127\.0\.0\.1$|^$'; then
+  echo "Others on this computer's network can reach stage as it was started: run ./deploy-stage.sh first" >&2; exit 1
 fi
 
 TMP=""

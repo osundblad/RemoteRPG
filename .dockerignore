@@ -4,7 +4,6 @@ target
 frontend/node_modules
 frontend/dist
 frontend/.angular
-HELP.md
 backups
 # Settings and secrets never go into the image; the app gets them from Compose.
 .env

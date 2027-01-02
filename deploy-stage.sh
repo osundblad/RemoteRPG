@@ -19,6 +19,7 @@ export COMPOSE_PROJECT_NAME="$PROJECT" RRPG_DISCORD_ENABLED=false TELEGRAM_BOT_T
 # With the Compose file named, no docker-compose.override.yaml is taken either; the separator is what would split its
 # name into several.
 export BACKUP_LOCAL_DIR BACKUP_GOOGLE_DRIVE_DIR= COMPOSE_FILE=docker-compose.yaml COMPOSE_PATH_SEPARATOR=:
+export PUBLISH_ADDRESS=127.0.0.1
 GIT_COMMIT="$(git rev-parse HEAD)"
 DIRTY=""
 if [ -n "$(git status --porcelain)" ]; then
