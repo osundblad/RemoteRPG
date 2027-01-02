@@ -25,4 +25,14 @@ class TrialEnvFileTests {
         assertThat(projects).containsExactly(PROJECT + "remoterpg-trial");
         assertThat(Files.readAllLines(Path.of(".env.example"))).doesNotContain(projects.getFirst());
     }
+
+    /** Named in the command too: in a checkout whose .env.dev has no name yet, it would be the real server's. */
+    @Test
+    void theCommandsOfThePageNameTheProject() throws IOException {
+        List<String> commands = Files.readAllLines(Path.of("docs", "host.md")).stream()
+                .filter(line -> line.startsWith("docker compose") && line.contains(".env.dev")).toList();
+
+        assertThat(commands).hasSize(2)
+                .allSatisfy(command -> assertThat(command).startsWith("docker compose -p remoterpg-trial "));
+    }
 }

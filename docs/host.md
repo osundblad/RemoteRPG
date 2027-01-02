@@ -14,7 +14,8 @@ command, and open it to your friends after that.
 - [Running without Docker](#running-without-docker)
 - [Troubleshooting](#troubleshooting)
 
-For a server that is always on, do the same on that machine, and then read [Run it in production](production.md).
+For a server that is always on, read [Run it in production](production.md) first: it says what to do here, without the
+trial.
 
 ## 1. Try it on your own computer
 
@@ -23,7 +24,7 @@ Install [Docker](https://docs.docker.com/get-started/get-docker/) and Git, then:
 ```bash
 git clone https://github.com/osundblad/RemoteRPG.git
 cd RemoteRPG
-docker compose --env-file .env.dev up -d --build
+docker compose -p remoterpg-trial --env-file .env.dev up -d --build
 ```
 
 The first start builds the app, which takes a few minutes. Then open <https://localhost>. Your browser warns about the
@@ -33,13 +34,13 @@ around, not to play.
 When you are done trying, remove it **with its data**:
 
 ```bash
-docker compose --env-file .env.dev down -v
+docker compose -p remoterpg-trial --env-file .env.dev down -v
 ```
 
 **Do this before you open your router in step 4**: in the trial anyone may create games. It also uses the ports your
 real server needs. The trial has a database of its own, so this leaves the real server's campaigns alone, as long as the
-command names `.env.dev`. To keep a campaign you made in the trial, download it first (**Campaign** page, **Files**,
-**Download campaign**), and import it later.
+command names the trial (`-p remoterpg-trial`). To keep a campaign you made in the trial, download it first
+(**Campaign** page, **Files**, **Download campaign**), and import it later.
 
 ## 2. What you need to let friends in
 
@@ -161,10 +162,11 @@ copy of what was not saved.
 
 **Backups.** The database is backed up once a day while the server runs, at 4 in the morning (UTC). A server that was
 off then makes its backup soon after you start it, so *before* the evening's game: to have the game in it too, press
-**Back up now** on the **Users** page before you stop. That page, for superadmins, also chooses where the backups go.
-They go to a Google Drive folder at first, and fail until you either set `BACKUP_GOOGLE_DRIVE_DIR` or choose **Local
-folder only**. Without sign-in there is no Users page: set `BACKUP_GOOGLE_DRIVE_DIR` to a folder then, which can be any
-outside this checkout. [Backups](production.md#backups) has the rest, with how to restore one.
+**Back up now** on the **Users** page, and wait until it says that the backup is done, before you stop. That page, for
+superadmins, also chooses where the backups go. They go to a Google Drive folder at first, and fail until you either set
+`BACKUP_GOOGLE_DRIVE_DIR` or choose **Local folder only**. Without sign-in there is no Users page: set
+`BACKUP_GOOGLE_DRIVE_DIR` to a folder then, which can be any outside this checkout. [Backups](production.md#backups) has
+the rest, with how to restore one.
 
 **Updates.** Take a backup first, as going back to an older version
 [takes some steps](production.md#going-back-to-an-older-version). Then, in a checkout of `main` without changes of your
@@ -180,10 +182,12 @@ use. Commit the files you changed by name (`git commit TERMS.md`), never all the
 backups or copies of your settings. Then, when nobody is playing, run this instead:
 
 ```bash
-git pull --no-rebase
-docker compose --env-file .env.prod up -d --build
-./recreate-changed.sh .env.prod                  # starts Caddy and the backups again if their files changed
+git pull --no-rebase && ./check-caddyfile.sh .env.prod &&
+  docker compose --env-file .env.prod up -d --build &&
+  ./recreate-changed.sh .env.prod                # starts Caddy and the backups again if their files changed
 ```
+
+Each step runs only when the one before it went well: when Git reports a conflict, solve it first.
 
 ## Without port forwarding: tunnels and hosted servers
 
@@ -192,7 +196,7 @@ docker compose --env-file .env.prod up -d --build
   (see [Running without Docker](#running-without-docker)) or use `docker compose --env-file .env.prod up -d db app` and add a
   `ports: ["8080:8080"]` entry to the `app` service. Set `SERVER_SERVLET_SESSION_COOKIE_SECURE=true` (already the
   default in `docker-compose.yaml`) because the tunnel serves HTTPS.
-- **A small VPS:** do the same on a cloud server and point your domain at it. Only
+- **A small VPS:** follow this page from step 2, without the trial, on a cloud server and point your domain at it. Only
   ports 80 and 443 need to be open in its firewall.
 
 ## Running without Docker
