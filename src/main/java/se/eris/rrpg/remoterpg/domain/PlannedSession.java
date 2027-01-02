@@ -55,7 +55,7 @@ public class PlannedSession {
     /** Its start before it was last moved; null when it was never moved. */
     private @Nullable Instant movedFrom;
 
-    /** When it was canceled; null while it is on. The column keeps the spelling it was made with (V116). */
+    /** When it was canceled; null while it is on. The column keeps the spelling it was made with. */
     @Column(name = "cancelled_at")
     private @Nullable Instant canceledAt;
 

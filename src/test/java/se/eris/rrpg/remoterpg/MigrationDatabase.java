@@ -1,7 +1,6 @@
 package se.eris.rrpg.remoterpg;
 
 import org.flywaydb.core.Flyway;
-import org.flywaydb.core.api.callback.Callback;
 import org.junit.jupiter.api.extension.BeforeAllCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -15,6 +14,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 /**
  * An empty database of its own for each migration test class, in the run's one Postgres container
@@ -50,15 +50,23 @@ public final class MigrationDatabase implements BeforeAllCallback {
 
     /**
      * Migrates the database to the version {@code target} with the app's migrations ({@code db/migration} on the
-     * classpath), with the given Flyway callbacks (the app's guards, for one).
+     * classpath).
      */
-    public void migrate(String target, Callback... callbacks) {
-        Flyway.configure()
+    public void migrate(String target) {
+        flyway(target).migrate();
+    }
+
+    /**
+     * Flyway on the database, up to the version {@code target}, with the app's migrations and those of the other
+     * {@code locations}.
+     */
+    public Flyway flyway(String target, String... locations) {
+        return Flyway.configure()
                 .dataSource(url(), postgres.getUsername(), postgres.getPassword())
                 .target(target)
-                .callbacks(callbacks)
-                .load()
-                .migrate();
+                .locations(Stream.concat(Stream.of("classpath:db/migration"), Stream.of(locations))
+                        .toArray(String[]::new))
+                .load();
     }
 
     /** Runs one SQL statement, on a connection of its own. */
