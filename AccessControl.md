@@ -482,7 +482,7 @@ while signed in.
    can sign in; status is checked per request. Until the admin page of phase 3, only superadmins can host.
 2. **Membership** (done): participants linked to users (guests have none), campaigns to their owner. Signing in lists
    the user's campaigns, on any device. Existing campaigns went to the first superadmin when they signed in (no more).
-3. **Admin** (done): a **Users** page (`#/admin/users`, linked from the home page for admins) to approve, block and
+3. **Admin** (done): a **Users** page (`#/admin/users`, in the home page's account menu for admins) to approve, block and
    unblock users, and for superadmins to make admins (whoever opens it without being signed in as an admin is asked to
    sign in, or told that only admins can open it); the **All campaigns** page shows each campaign's owner and lets
    an admin rename it and give it to another approved user. Admins use both pages without being in any campaign.
