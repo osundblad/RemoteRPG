@@ -12,7 +12,7 @@ public class TestRemoteRpgApplication {
     /**
      * The profiles it always runs with: {@code dev} (src/main/resources/application-dev.yaml) and {@code loopback}
      * (src/test/resources/application-loopback.yaml), which keeps it to this machine's loopback address, so that other
-     * devices on the network cannot reach it unless a developer opens it on purpose (see README).
+     * devices on the network cannot reach it unless a developer opens it on purpose (see docs/develop.md).
      */
     static final String[] PROFILES = {"dev", "loopback"};
 

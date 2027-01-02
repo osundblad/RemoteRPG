@@ -101,7 +101,7 @@ public class BaselinedHistory implements FlywayMigrationStrategy {
             throw new IllegalStateException(("The database has not run exactly the migrations V1 to V%1$d (the last it ran"
                     + " is %2$s), which this version of RemoteRPG starts from. Nothing was changed. Start the last"
                     + " version before the baseline on it first, which brings it to V%1$d: see \"A database from before"
-                    + " the baseline\" in the README").formatted(BASELINE, shown(history.getLast().version())));
+                    + " the baseline\" in docs/production.md").formatted(BASELINE, shown(history.getLast().version())));
         }
         statement.executeUpdate("DELETE FROM flyway_schema_history");
         // As Flyway's own baseline command writes it

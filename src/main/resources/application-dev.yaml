@@ -5,4 +5,4 @@ rrpg:
     # As in production (the tests write at once; see src/test/resources/config/application.yaml).
     flush-delay: 30s
   # Development needs no sign-in (application.yaml leaves the gate off), so you can run a game straight away; the
-  # dev-sign-in profile of the test sources turns it on with made-up users (see README).
+  # dev-sign-in profile of the test sources turns it on with made-up users (see docs/develop.md).

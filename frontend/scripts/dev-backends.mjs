@@ -141,8 +141,8 @@ const USAGE = `the options are --replace, --open and --sign-in=<${Object.keys(PE
 
 /**
  * What npm run dev:local is asked for: --replace (stop another development backend first); the made-up users of the
- * dev-sign-in profile (see README), unless --open asks for the server where anybody may host and nobody signs in;
- * and --sign-in=<who> to sign the browser in as one of them ({@code as}, the page's key; null for none). --sign-in
+ * dev-sign-in profile (see docs/develop.md), unless --open asks for the server where anybody may host and nobody signs
+ * in; and --sign-in=<who> to sign the browser in as one of them ({@code as}, the page's key; null for none). --sign-in
  * alone, which once turned the made-up users on, is still taken. They come from the arguments after -- or, typed
  * without the --, from the npm_config_* variables npm turns them into ("true", or the value after =). An error names
  * what it does not know, or what does not go together.

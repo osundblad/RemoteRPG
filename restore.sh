@@ -1,8 +1,9 @@
 #!/bin/sh
-# Restores the database from a backup, or puts back the database an earlier restore replaced (see README, "Restoring
-# a backup"). The backup is restored beside the live database while the app keeps running, and compared with it; once
-# you confirm, the app stops for about a minute while the restored database takes the live one's place, and migrates
-# it to its own schema version as it starts. The replaced database is kept, so ./restore.sh <its name> undoes a restore.
+# Restores the database from a backup, or puts back the database an earlier restore replaced (see docs/production.md,
+# "Restoring a backup"). The backup is restored beside the live database while the app keeps running, and compared with
+# it; once you confirm, the app stops for about a minute while the restored database takes the live one's place, and
+# migrates it to its own schema version as it starts. The replaced database is kept, so ./restore.sh <its name> undoes a
+# restore.
 #
 #   ./restore.sh                        lists the backups, and the databases kept by earlier restores
 #   ./restore.sh newest                 restores the newest backup

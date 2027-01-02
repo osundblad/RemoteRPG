@@ -101,7 +101,7 @@ export interface AdminMessages {
  */
 export type TestMessageSent = 'TAKEN' | 'REFUSED' | 'NOT_NOW' | 'NO_ANSWER' | 'NO_BOT';
 
-/** The database backups as superadmins see them (see README, "Backups"). */
+/** The database backups as superadmins see them (see docs/production.md, "Backups"). */
 export interface BackupStatus {
   destination: BackupDestination;
   /** Whether the backup container has looked in within the last few minutes. */

@@ -194,7 +194,7 @@ class KeptSessionsInTheDatabaseTests {
         assertThat(sessions.findById(id)).isNull();
     }
 
-    /** By hand, which is done with the server stopped (README): a running one finds out when it writes. */
+    /** By hand, which is done with the server stopped (docs/production.md): a running one finds out when it writes. */
     @Test
     void aSessionWhoseRowWasDeletedThereIsLetGoByTheFlushAfterItsUse() {
         String id = loggedIn(login());

@@ -58,9 +58,9 @@ function start(command, args, cwd, label, env = process.env) {
 }
 
 // --replace stops another development backend of this user first, as Ctrl+C would; without it the script will not
-// start while one runs. The backend has the made-up users to sign in as (README, "Signing in during development"),
-// unless --open asks for the server where anybody may host and nobody signs in. Once both answer, the browser opens
-// on the page to choose one, or with --sign-in=<who> signed in as that one.
+// start while one runs. The backend has the made-up users to sign in as (docs/develop.md, "Signing in during
+// development"), unless --open asks for the server where anybody may host and nobody signs in. Once both answer, the
+// browser opens on the page to choose one, or with --sign-in=<who> signed in as that one.
 const options = devLocalOptions(process.argv.slice(2), process.env);
 if (options.error) {
   console.error(options.error);
@@ -90,7 +90,7 @@ if (other) {
     `Not starting: ${other}. Stop it first, or run npm run dev:local -- --replace to stop it; a second development`,
   );
   console.error(
-    'backend on the same database would delete what the first one is using (see README, "Development data").',
+    'backend on the same database would delete what the first one is using (see docs/develop.md, "Development data").',
   );
   process.exit(1);
 }

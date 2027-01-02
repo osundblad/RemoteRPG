@@ -1,7 +1,7 @@
 #!/bin/sh
 # Restores a RemoteRPG database backup. restore.sh runs it in a one-off container of the "backup" service
-# (docker-compose.yaml), which has the Postgres tools, the database's PG* settings and both backup folders; see README,
-# "Restoring a backup".
+# (docker-compose.yaml), which has the Postgres tools, the database's PG* settings and both backup folders; see
+# docs/production.md, "Restoring a backup".
 #
 # A backup is restored into a database of its own first (<live>_restore), while the live one ($PGDATABASE) is still in
 # use, and swapped in only after that worked, by renaming: the live database is kept as <live>_before_<time>, so a
@@ -278,7 +278,7 @@ not_before_the_baseline() {
     from=$(version "$1") || exit 1
     to=$(version "$LIVE") || exit 1
     if [ -n "$from" ] && [ "$from" -lt "$BASELINE" ] && { [ -z "$to" ] || [ "$to" -ge "$BASELINE" ]; }; then
-        die "$1 is too old for this RemoteRPG (schema version $from, and its migrations start from $BASELINE): see \"A database from before the baseline\" in the README"
+        die "$1 is too old for this RemoteRPG (schema version $from, and its migrations start from $BASELINE): see \"A database from before the baseline\" in docs/production.md"
     fi
 }
 

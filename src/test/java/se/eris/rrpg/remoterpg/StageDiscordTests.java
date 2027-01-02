@@ -20,6 +20,6 @@ class StageDiscordTests {
                 .contains("RRPG_DISCORD_ENABLED: ${RRPG_DISCORD_ENABLED:-true}");
         assertThat(Files.readString(Path.of("src/main/resources/application.yaml")))
                 .contains("enabled: ${RRPG_DISCORD_ENABLED:true}");
-        assertThat(Files.readString(Path.of("README.md"))).contains("\nRRPG_DISCORD_ENABLED=false\n");
+        assertThat(Files.readString(Path.of("docs/stage.md"))).contains("\nRRPG_DISCORD_ENABLED=false\n");
     }
 }
